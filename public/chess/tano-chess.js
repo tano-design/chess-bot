@@ -229,7 +229,7 @@ function pickWeighted(items, weightOf) {
 function trollMove(mv, ply, inCheck) {
   if (mv.piece === "n" && /^[ah]/.test(mv.to) && !mv.captured) return true;
   if (mv.piece === "p" && /^[ah]/.test(mv.from) && !mv.captured && ply < 12) return true;
-  return false;   // king walks (Ke2) are allowed: tano trolls with them, then plays it out properly
+  return false;   // king walks: only the bongcloud, see kingWander()
 }
 const uciOf = (mv) => mv.from + mv.to + (mv.promotion || "");
 const FREE_GAP_CP = 150;        // a capture this much better than any quiet move = free material
@@ -252,6 +252,15 @@ function lossOf(lines, uci) {
   const l = lines.find((x) => x.uci === uci);
   return l ? moveLoss(lines[0].cp, l.cp) : null;
 }
+// tano's rule: the only king walk allowed is the bongcloud (Ke2 / Ke7 in the first couple of moves).
+// otherwise, while the bot can still castle, it never wanders its king around (out of check, or the engine's top move, is fine)
+function kingWander(chess, mv) {
+  if (mv.piece !== "k" || /^O-O/.test(mv.san) || chess.inCheck() || phaseOf(chess) === "endgame") return false;
+  const ply = chess.history().length;
+  if (ply <= 3 && (mv.san === "Ke2" || mv.san === "Ke7")) return false;   // bongcloud
+  const rights = chess.fen().split(" ")[2] || "-";
+  return chess.turn() === "w" ? /[KQ]/.test(rights) : /[kq]/.test(rights);
+}
 function bookMove(chess, lines) {
   if (!BOOK || chess.history().length >= BOOK_PLIES) return null;
   const entry = BOOK.book[fen4(chess.fen())];
@@ -259,7 +268,7 @@ function bookMove(chess, lines) {
   const ply = chess.history().length, inCheck = chess.inCheck();
   const legal = entry.filter(([san]) => {
     let mv; try { mv = new Chess(chess.fen()).move(san); } catch (e) { return false; }
-    if (!mv || trollMove(mv, ply, inCheck)) return false;
+    if (!mv || trollMove(mv, ply, inCheck) || kingWander(chess, mv)) return false;
     const loss = lines ? lossOf(lines, uciOf(mv)) : null;
     return loss == null || loss < BOOK_VETO_LOSS;   // gambits lose a little and stay; hanging a piece doesn't
   });
@@ -290,6 +299,7 @@ function humanMove(chess, lines) {
       const after = new Chess(chess.fen()); after.move(mv.san);
       if (hungPiece(after)) continue;
     }
+    if (kingWander(chess, mv) && l !== lines[0]) continue;
     if (phase === "opening" && (loss >= OPENING_MAX_LOSS || trollMove(mv, chess.history().length, chess.inCheck())) && l !== lines[0]) continue;
     let b = edges.findIndex((e) => loss < e); if (b < 0) b = edges.length;
     const w = tagsOf(mv).reduce((a, t) => a * (style[t] || 1), 1);
