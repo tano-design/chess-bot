@@ -41,10 +41,10 @@ const MOBILE_TITLE_DOT_NUDGE = 0.5;   // same as TanoLLM
 // Board colors per theme. Pieces: --pl light body, --pk dark body, --ps outline, --pd black-piece details.
 const BOARD = {
   // dark squares are the site background, so the board melts into the page and flips with the toggle
-  dark:  { light: "#2e2e2e", dark: "#191919",
+  dark:  { light: "#2e2e2e", dark: "#191919", hatch: "#272727",   // hatch: desktop halftone lines on the dark squares (kept darker than the light squares so they still read black)
            white: { pl: "#ececec", pk: "#191919", ps: "#191919", pd: "#191919", kc: "#ececec" },
            black: { pl: "#0e0e0e", pk: "#6b3a7a", ps: "#0e0e0e", pd: "#0e0e0e", kc: "#6b3a7a", kcs: "#0e0e0e" } },   // kcs: purple king cross gets a black outline   // dark purple for now
-  light: { light: "#ececec", dark: "#D9D9D9",
+  light: { light: "#ececec", dark: "#D9D9D9", hatch: "#c4c4c4",
            white: { pl: "#ffffff", pk: "#191919", ps: "#191919", pd: "#191919", kc: "#191919" },
            black: { pl: "#191919", pk: "#191919", ps: "#191919", pd: "#ececec", pxfill: "#4a4a4a", kc: "#191919" } },  // pxfill: phone pixel pieces get a grey fill so the outline reads
 };
@@ -367,6 +367,34 @@ const css = `
                     border-radius: 50%; background: var(--pink); opacity: .75; pointer-events: none; }
   .sq.hint.cap::after { width: 80%; height: 80%; background: transparent; border: 2px solid var(--pink); opacity: .75; }
   .sq.over { box-shadow: inset 0 0 0 3px var(--pink); }
+  .evalbar { display: none; }
+  /* desktop only: tactical board. halftone dark squares, hairline grid, corner-bracket reticles, + crosshairs, thin eval bar */
+  @media (min-width: ${PIXEL_PIECES_BELOW + 1}px) {
+    .sq { box-shadow: inset 0 0 0 .5px var(--line); }
+    .sq.d { background: repeating-linear-gradient(135deg, var(--sq-hatch) 0 1px, transparent 1px 6px), var(--sq-dark); }
+    .sq.sel::before { background: none; }
+    .sq.sel::after, .sq.hint.cap::after { content: ""; position: absolute; inset: 5%; z-index: 3; pointer-events: none; opacity: 1; border: 0; border-radius: 0;
+      width: auto; height: auto; transform: none; --c: var(--pink); --k: 2px; --len: 24%;
+      background:
+        linear-gradient(var(--c), var(--c)) top left / var(--len) var(--k) no-repeat, linear-gradient(var(--c), var(--c)) top left / var(--k) var(--len) no-repeat,
+        linear-gradient(var(--c), var(--c)) top right / var(--len) var(--k) no-repeat, linear-gradient(var(--c), var(--c)) top right / var(--k) var(--len) no-repeat,
+        linear-gradient(var(--c), var(--c)) bottom left / var(--len) var(--k) no-repeat, linear-gradient(var(--c), var(--c)) bottom left / var(--k) var(--len) no-repeat,
+        linear-gradient(var(--c), var(--c)) bottom right / var(--len) var(--k) no-repeat, linear-gradient(var(--c), var(--c)) bottom right / var(--k) var(--len) no-repeat; }
+    .sq.hint.cap::after { inset: 14%; --len: 18%; }
+    .sq.hint:not(.cap)::after { width: 100%; height: 100%; border-radius: 0; opacity: 1;
+      background: linear-gradient(var(--pink), var(--pink)) center / 20% 2px no-repeat, linear-gradient(var(--pink), var(--pink)) center / 2px 20% no-repeat; }
+    .sq.over { box-shadow: inset 0 0 0 .5px var(--line); }
+    .sq.over::after { content: ""; position: absolute; inset: 5%; z-index: 3; pointer-events: none; border: 0; opacity: 1; width: auto; height: auto; transform: none; border-radius: 0;
+      --c: var(--pink); --k: 2px; --len: 24%;
+      background:
+        linear-gradient(var(--c), var(--c)) top left / var(--len) var(--k) no-repeat, linear-gradient(var(--c), var(--c)) top left / var(--k) var(--len) no-repeat,
+        linear-gradient(var(--c), var(--c)) top right / var(--len) var(--k) no-repeat, linear-gradient(var(--c), var(--c)) top right / var(--k) var(--len) no-repeat,
+        linear-gradient(var(--c), var(--c)) bottom left / var(--len) var(--k) no-repeat, linear-gradient(var(--c), var(--c)) bottom left / var(--k) var(--len) no-repeat,
+        linear-gradient(var(--c), var(--c)) bottom right / var(--len) var(--k) no-repeat, linear-gradient(var(--c), var(--c)) bottom right / var(--k) var(--len) no-repeat; }
+    .evalbar { display: block; position: relative; width: 100%; max-width: ${BOARD_MAX}; height: 3px; margin-top: 10px; background: var(--b-pk); }
+    .evalbar i { position: absolute; top: 0; bottom: 0; left: 0; width: 50%; background: var(--w-pl); transition: width .5s ease; }
+    .evalbar.flip i { left: auto; right: 0; }
+  }
   .pc { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
   .pc svg { width: 100%; height: 100%; display: block; fill: var(--pk); }
   .pc.w { --pl: var(--w-pl); --pk: var(--w-pk); --ps: var(--w-ps); --pd: var(--w-pd); --fc: var(--w-pl); --kc: var(--w-kc); }
@@ -535,6 +563,7 @@ function buildUI() {
         <div class="board"></div>
         <div class="promo" hidden><div class="row"></div></div>
       </div>
+      <div class="evalbar" aria-hidden="true"><i></i></div>
       </div>
       <div class="panel">
         <div class="title"><span class="dot"></span><span class="name">${NAME}</span></div>
@@ -579,6 +608,18 @@ function boot(base) {
   let me = "w";                 // the visitor's color
   let sidePref = "w";
   let orient = "w";
+  // thin eval bar under the board (desktop). white's share, from the engine's view of the bot's position
+  let evalWhite = 50;
+  const evalEl = $(".evalbar"), evalFill = $(".evalbar i");
+  function setEval(botCp) {
+    if (botCp == null) return;
+    const cp = clampCp(me === "w" ? -botCp : botCp);
+    evalWhite = winPct(cp); paintEval();
+  }
+  function paintEval() {
+    evalEl.classList.toggle("flip", orient === "b");
+    evalFill.style.width = (over && over.result ? (over.result === "draw" ? 50 : (over.result === "win") === (me === "w") ? 100 : 0) : evalWhite).toFixed(1) + "%";
+  }
   let undosLeft = UNDOS_PER_GAME;
   let lastQuip = "";
   let expectCp = null;
@@ -598,7 +639,7 @@ function boot(base) {
     wrap.classList.toggle("light", light);
     const t = BOARD[light ? "light" : "dark"];
     const s = wrap.style;
-    s.setProperty("--sq-light", t.light); s.setProperty("--sq-dark", t.dark);
+    s.setProperty("--sq-light", t.light); s.setProperty("--sq-dark", t.dark); s.setProperty("--sq-hatch", t.hatch);
     for (const k of ["pl", "pk", "ps", "pd", "kc"]) { s.setProperty("--w-" + k, t.white[k]); s.setProperty("--b-" + k, t.black[k]); }
     if (t.black.pxfill) s.setProperty("--b-pxfill", t.black.pxfill); else s.removeProperty("--b-pxfill");
     if (t.black.kcs) s.setProperty("--b-kcs", t.black.kcs); else s.removeProperty("--b-kcs");
@@ -662,6 +703,7 @@ function boot(base) {
     }
     if (anim && lm && !reduceMotion()) slide(lm);
     renderMoves();
+    paintEval();
   }
   function visualPos(sq) {
     const f = FILES.indexOf(sq[0]), r = +sq[1];
@@ -812,6 +854,7 @@ function boot(base) {
       if (!engine) engine = makeEngine();
       lines = await engine.analyse(chess.fen(), isMobile() ? DEPTH_MOBILE : DEPTH, MULTIPV);
       if (id !== gameId) return;
+      if (lines.length) setEval(lines[0].cp);
       youLost = expectCp != null && lines.length ? moveLoss(lines[0].cp, expectCp) : null;   // how much your last move gave away
       youBlundered = youLost != null && youLost >= BLUNDER_LOSS && hungPiece(chess);
       grab = freeGrab(chess, lines);
@@ -852,6 +895,7 @@ function boot(base) {
     lastQuip = "";
     const mine = mv && lines.find((l) => l.uci === uciOf(mv));
     expectCp = mine ? mine.cp : null;
+    setEval(expectCp);
     if (mv) {
       const castled = /^O-O/.test(mv.san);
       const youCanTake = mv.piece === "p" && chess.moves({ verbose: true }).some((m) => m.to === mv.to && m.captured);
@@ -899,7 +943,7 @@ function boot(base) {
 
   function newGame() {
     gameId++; botBusy = false; boardWrap.classList.remove("busy"); dot.classList.remove("think");
-    chess = new Chess(); over = null; selected = null; resignDecided = false; lastSource = null; started = false; undosLeft = UNDOS_PER_GAME; lastQuip = ""; expectCp = null; said = new Set(); gambitSq = null;
+    chess = new Chess(); over = null; selected = null; resignDecided = false; lastSource = null; started = false; undosLeft = UNDOS_PER_GAME; lastQuip = ""; expectCp = null; said = new Set(); gambitSq = null; evalWhite = 50;
     me = sidePref === "r" ? (Math.random() < 0.5 ? "w" : "b") : sidePref;
     orient = me;
     lastMain = "";
