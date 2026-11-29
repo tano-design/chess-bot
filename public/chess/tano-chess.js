@@ -42,11 +42,11 @@ const MOBILE_TITLE_DOT_NUDGE = 0.5;   // same as TanoLLM
 const BOARD = {
   // dark squares are the site background, so the board melts into the page and flips with the toggle
   dark:  { light: "#2e2e2e", dark: "#191919",
-           white: { pl: "#ececec", pk: "#191919", ps: "#191919", pd: "#191919" },
-           black: { pl: "#0e0e0e", pk: "#6b3a7a", ps: "#0e0e0e", pd: "#0e0e0e" } },   // dark purple for now
+           white: { pl: "#ececec", pk: "#191919", ps: "#191919", pd: "#191919", kc: "#ececec" },
+           black: { pl: "#0e0e0e", pk: "#6b3a7a", ps: "#0e0e0e", pd: "#0e0e0e", kc: "#6b3a7a" } },   // dark purple for now
   light: { light: "#ececec", dark: "#D9D9D9",
-           white: { pl: "#ffffff", pk: "#191919", ps: "#191919", pd: "#191919" },
-           black: { pl: "#191919", pk: "#191919", ps: "#191919", pd: "#ececec", pxfill: "#4a4a4a" } },  // pxfill: phone pixel pieces get a grey fill so the outline reads
+           white: { pl: "#ffffff", pk: "#191919", ps: "#191919", pd: "#191919", kc: "#191919" },
+           black: { pl: "#191919", pk: "#191919", ps: "#191919", pd: "#ececec", pxfill: "#4a4a4a", kc: "#191919" } },  // pxfill: phone pixel pieces get a grey fill so the outline reads
 };
 
 // ── Bot settings ────────────────────────────────────────────────────────────
@@ -369,8 +369,8 @@ const css = `
   .sq.over { box-shadow: inset 0 0 0 3px var(--pink); }
   .pc { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
   .pc svg { width: 100%; height: 100%; display: block; fill: var(--pk); }
-  .pc.w { --pl: var(--w-pl); --pk: var(--w-pk); --ps: var(--w-ps); --pd: var(--w-pd); --fc: var(--w-pl); --kc: var(--w-pl); }
-  .pc.b { --pl: var(--b-pl); --pk: var(--b-pk); --ps: var(--b-ps); --pd: var(--b-pd); --fc: var(--b-pxfill, var(--b-pk)); --kc: #191919; }   /* --kc: king cross, white on white king, #191919 on black */
+  .pc.w { --pl: var(--w-pl); --pk: var(--w-pk); --ps: var(--w-ps); --pd: var(--w-pd); --fc: var(--w-pl); --kc: var(--w-kc); }
+  .pc.b { --pl: var(--b-pl); --pk: var(--b-pk); --ps: var(--b-ps); --pd: var(--b-pd); --fc: var(--b-pxfill, var(--b-pk)); --kc: var(--b-kc); }   /* --kc: king cross color per theme (BOARD.*.kc) */
   .pc.lift { opacity: .3; }
   .pc.slide { transition: transform .19s cubic-bezier(.3,.6,.3,1); }
   .ghost { position: absolute; z-index: 10; pointer-events: none; width: 12.5%; height: 12.5%; transform: translate(-50%, -50%) scale(1.12); }
@@ -599,7 +599,7 @@ function boot(base) {
     const t = BOARD[light ? "light" : "dark"];
     const s = wrap.style;
     s.setProperty("--sq-light", t.light); s.setProperty("--sq-dark", t.dark);
-    for (const k of ["pl", "pk", "ps", "pd"]) { s.setProperty("--w-" + k, t.white[k]); s.setProperty("--b-" + k, t.black[k]); }
+    for (const k of ["pl", "pk", "ps", "pd", "kc"]) { s.setProperty("--w-" + k, t.white[k]); s.setProperty("--b-" + k, t.black[k]); }
     if (t.black.pxfill) s.setProperty("--b-pxfill", t.black.pxfill); else s.removeProperty("--b-pxfill");
   }
   applyTheme();
