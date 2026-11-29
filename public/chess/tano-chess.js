@@ -55,6 +55,8 @@ const BOOK_PLIES = 20;                // play from tano's opening memory for the
 const DEPTH = 9;                      // engine depth (desktop)
 const DEPTH_MOBILE = 8;               // engine depth (phones)
 const PIXEL_PIECES_BELOW = 768;
+const HATCH_DRIFT_S = 3;              // seconds for the board's halftone lines to drift one line over (bigger = slower)
+const HATCH_TILE = 6 * Math.SQRT2;    // one hatch period, keeps the drift seamless
 // shown when a visitor beats the bot: a button that emails Chris
 const WIN_EMAIL = "cdegaetadesign@gmail.com";
 const WIN_LINE = "You beat Chris. Go ahead, tell him. He hates that.";
@@ -372,7 +374,11 @@ const css = `
   /* desktop only: tactical board. halftone dark squares, hairline grid, corner-bracket reticles, + crosshairs, thin eval bar */
   @media (min-width: ${PIXEL_PIECES_BELOW + 1}px) {
     .sq { box-shadow: inset 0 0 0 .5px var(--line); }
-    .sq.d { background: repeating-linear-gradient(135deg, var(--sq-hatch) 0 1px, transparent 1px 6px), var(--sq-dark); }
+    /* halftone lines drift slowly left to right. the hatch tile is one line period (6px * sqrt2) so it repeats with no seams */
+    .sq.d { background: repeating-linear-gradient(135deg, var(--sq-hatch) 0 1px, transparent 1px 6px) 0 0 / ${HATCH_TILE}px ${HATCH_TILE}px, var(--sq-dark);
+            animation: hatch-drift ${HATCH_DRIFT_S}s linear infinite; }
+    @keyframes hatch-drift { to { background-position: ${HATCH_TILE}px 0, 0 0; } }
+    @media (prefers-reduced-motion: reduce) { .sq.d { animation: none; } }
     .sq.sel::before { background: none; }
     .sq.sel::after, .sq.hint.cap::after { content: ""; position: absolute; inset: 5%; z-index: 3; pointer-events: none; opacity: 1; border: 0; border-radius: 0;
       width: auto; height: auto; transform: none; --c: var(--pink); --k: 2px; --len: 24%;
