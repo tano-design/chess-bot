@@ -382,18 +382,18 @@ const css = `
     @keyframes hatch-drift { to { background-position: ${HATCH_TILE}px 0, 0 0; } }
     @media (prefers-reduced-motion: reduce) { .sq.d { animation: none; } }
     .sq.sel::before { background: none; }
-    .sq.sel::after, .sq.hint.cap::after { content: ""; position: absolute; inset: 5%; z-index: 3; pointer-events: none; opacity: 1; border: 0; border-radius: 0;
+    .sq.sel::after, .sq.hint.cap::after { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; opacity: 1; border: 0; border-radius: 0;
       width: auto; height: auto; transform: none; --c: var(--pink); --k: 2px; --len: 24%;
       background:
         linear-gradient(var(--c), var(--c)) top left / var(--len) var(--k) no-repeat, linear-gradient(var(--c), var(--c)) top left / var(--k) var(--len) no-repeat,
         linear-gradient(var(--c), var(--c)) top right / var(--len) var(--k) no-repeat, linear-gradient(var(--c), var(--c)) top right / var(--k) var(--len) no-repeat,
         linear-gradient(var(--c), var(--c)) bottom left / var(--len) var(--k) no-repeat, linear-gradient(var(--c), var(--c)) bottom left / var(--k) var(--len) no-repeat,
         linear-gradient(var(--c), var(--c)) bottom right / var(--len) var(--k) no-repeat, linear-gradient(var(--c), var(--c)) bottom right / var(--k) var(--len) no-repeat; }
-    .sq.hint.cap::after { inset: 14%; --len: 18%; }
+    .sq.hint.cap::after { inset: 0; --len: 18%; }   /* brackets sit on the square's edge so they never touch the piece */
     .sq.hint:not(.cap)::after { width: 100%; height: 100%; border-radius: 0; opacity: 1;
       background: linear-gradient(var(--pink), var(--pink)) center / 20% 2px no-repeat, linear-gradient(var(--pink), var(--pink)) center / 2px 20% no-repeat; }
     .sq.over { box-shadow: inset 0 0 0 .5px var(--line); }
-    .sq.over::after { content: ""; position: absolute; inset: 5%; z-index: 3; pointer-events: none; border: 0; opacity: 1; width: auto; height: auto; transform: none; border-radius: 0;
+    .sq.over::after { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; border: 0; opacity: 1; width: auto; height: auto; transform: none; border-radius: 0;
       --c: var(--pink); --k: 2px; --len: 24%;
       background:
         linear-gradient(var(--c), var(--c)) top left / var(--len) var(--k) no-repeat, linear-gradient(var(--c), var(--c)) top left / var(--k) var(--len) no-repeat,
