@@ -237,6 +237,20 @@ const TAKE_FREE = { opening: 1, middlegame: 0.85, endgame: 0.85 };   // how ofte
 const OPENING_MAX_LOSS = 6;     // in the opening tano doesn't give away more than this much win chance (%)
 const BOOK_VETO_LOSS = 20;      // a remembered move that loses this much (hangs a piece) is skipped; gambits stay
 // obvious free material: the best move is a capture and it's far better than every non-capture
+// you just took something: if taking back is right (not doing it would be a real mistake), Chris always takes back.
+// nobody at any level "forgets" to recapture a queen
+function recapture(chess, lines) {
+  if (!lines.length) return null;
+  const last = chess.history({ verbose: true }).pop();
+  if (!last || !last.captured) return null;
+  const moves = new Chess(chess.fen()).moves({ verbose: true });
+  const byUci = new Map(moves.map((m) => [uciOf(m), m]));
+  const back = lines.find((l) => { const m = byUci.get(l.uci); return m && m.captured && m.to === last.to; });
+  if (!back) return null;
+  const skip = lines.find((l) => { const m = byUci.get(l.uci); return m && !(m.captured && m.to === last.to); });
+  if (skip && moveLoss(back.cp, skip.cp) < BIG_MISTAKE) return null;   // not taking back is fine here, so let him choose
+  return byUci.get(back.uci).san;
+}
 function freeGrab(chess, lines) {
   if (!lines.length) return null;
   const moves = new Chess(chess.fen()).moves({ verbose: true });
@@ -889,7 +903,7 @@ function boot(base) {
       if (lines.length) setEval(lines[0].cp);
       youLost = expectCp != null && lines.length ? moveLoss(lines[0].cp, expectCp) : null;   // how much your last move gave away
       youBlundered = youLost != null && youLost >= BLUNDER_LOSS && hungPiece(chess);
-      grab = freeGrab(chess, lines);
+      grab = recapture(chess, lines) || freeGrab(chess, lines);
       const b = grab ? null : bookMove(chess, lines);
       if (grab) { pick = grab; src = { type: "engine", san: grab, loss: 0 }; }
       else if (b) { pick = b.san; src = { type: "book", san: b.san, n: b.n, total: b.total }; }
