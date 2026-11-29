@@ -117,7 +117,7 @@ function quip(group, piece, san, n) {
   return line.replace("{piece}", PIECE_NAME[piece] || "piece").replace("{san}", san || "Ke2").replace("{n}", n);
 }
 const WIN_GLITCH_MS = 140;     // one on/off flash of the winning piece + dot (even rhythm, no easing)
-const ENDGAME_LIKE_MIDDLEGAME = true;   // endgames use tano's middlegame mistake rate (aimed at ~1100-1200 players being able to win endings)
+const ENDGAME_LIKE_MIDDLEGAME = false;  // true = endgames borrow the middlegame mistake rate. off: tano wants his real endgame stats (regraded 2026-11-29 with the same yardstick as moveLoss)
 const BIG_MISTAKE = 20;        // Tano never makes a mistake this size with his queen or king
 const CRUSHING_CP = 700;       // Tano this far ahead (about a rook+ or mate coming) → "resign" lines
 const BLUNDER_LOSS = 20;       // your move gave away this much win chance → "???"
@@ -1103,7 +1103,7 @@ function boot(base) {
   render(false);
   updateButtons();
   loadCount(false);   // "Visitors who've beaten Chris" line above the record (hidden until the first win)
-  fetch(BASE + "/chess/tano-book.json").then((r) => r.json()).then((b) => { BOOK = b; intro(); })
+  fetch(BASE + "/chess/tano-book.json?v=20261129").then((r) => r.json()).then((b) => { BOOK = b; intro(); })
     .catch(() => { intro(); })
     .finally(() => {
       if (over) refreshStatus();
