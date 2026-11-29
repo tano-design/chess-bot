@@ -55,7 +55,8 @@ const BOOK_PLIES = 20;                // play from tano's opening memory for the
 const DEPTH = 9;                      // engine depth (desktop)
 const DEPTH_MOBILE = 8;               // engine depth (phones)
 const PIXEL_PIECES_BELOW = 768;
-const HATCH_DRIFT_S = 3;              // seconds for the board's halftone lines to drift one line over (bigger = slower)
+const HATCH_DRIFT_S = 6;              // seconds for the board's halftone lines to drift one line over (bigger = slower)
+const TACTICAL_ON_PHONES = true;     // tactical board on phones too (halftone, grid, reticles, eval bar). set false to revert phones to the plain board
 const HATCH_TILE = 6 * Math.SQRT2;    // one hatch period, keeps the drift seamless
 // shown when a visitor beats the bot: a button that emails Chris
 const WIN_EMAIL = "cdegaetadesign@gmail.com";
@@ -371,8 +372,8 @@ const css = `
   .sq.hint.cap::after { width: 80%; height: 80%; background: transparent; border: 2px solid var(--pink); opacity: .75; }
   .sq.over { box-shadow: inset 0 0 0 3px var(--pink); }
   .evalbar { display: none; }
-  /* desktop only: tactical board. halftone dark squares, hairline grid, corner-bracket reticles, + crosshairs, thin eval bar */
-  @media (min-width: ${PIXEL_PIECES_BELOW + 1}px) {
+  /* tactical board (desktop, plus phones while TACTICAL_ON_PHONES is true). halftone dark squares, hairline grid, corner-bracket reticles, + crosshairs, thin eval bar */
+  @media ${TACTICAL_ON_PHONES ? "all" : `(min-width: ${PIXEL_PIECES_BELOW + 1}px)`} {
     .sq { box-shadow: inset 0 0 0 .5px var(--line); }
     /* halftone lines drift slowly left to right. the hatch tile is one line period (6px * sqrt2) so it repeats with no seams */
     .sq.d { background: repeating-linear-gradient(135deg, var(--sq-hatch) 0 1px, transparent 1px 6px) 0 0 / ${HATCH_TILE}px ${HATCH_TILE}px, var(--sq-dark);
