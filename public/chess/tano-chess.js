@@ -117,6 +117,7 @@ function quip(group, piece, san, n) {
   return line.replace("{piece}", PIECE_NAME[piece] || "piece").replace("{san}", san || "Ke2").replace("{n}", n);
 }
 const WIN_GLITCH_MS = 140;     // one on/off flash of the winning piece + dot (even rhythm, no easing)
+const ENDGAME_LIKE_MIDDLEGAME = true;   // endgames use tano's middlegame mistake rate (aimed at ~1100-1200 players being able to win endings)
 const BIG_MISTAKE = 20;        // Tano never makes a mistake this size with his queen or king
 const CRUSHING_CP = 700;       // Tano this far ahead (about a rook+ or mate coming) → "resign" lines
 const BLUNDER_LOSS = 20;       // your move gave away this much win chance → "???"
@@ -271,7 +272,9 @@ function bookMove(chess, lines) {
 // and his habits pick between moves that are about that good.
 function humanMove(chess, lines) {
   const phase = phaseOf(chess);
-  const acc = BOOK && BOOK.accuracy && BOOK.accuracy[phase];
+  // endgames: tano's real endgame numbers look too clean (once a game is decided, almost every move grades as "accurate"),
+  // so endings borrow his middlegame error rate. errors stay proportional (cp-based loss), so a winning bot doesn't fall apart.
+  const acc = BOOK && BOOK.accuracy && BOOK.accuracy[phase === "endgame" && ENDGAME_LIKE_MIDDLEGAME ? "middlegame" : phase];
   const style = (BOOK && BOOK.style && BOOK.style[phase]) || {};
   const edges = (BOOK && BOOK.buckets) || [2, 5, 10, 20, 35];
   const cands = [];
@@ -280,7 +283,13 @@ function humanMove(chess, lines) {
     try { mv = new Chess(chess.fen()).move({ from: l.uci.slice(0, 2), to: l.uci.slice(2, 4), promotion: l.uci[4] || "q" }); } catch (e) { continue; }
     const loss = moveLoss(lines[0].cp, l.cp);
     // Chris blunders pieces, not his queen or king: no big mistakes made by walking either one into trouble
-    if (loss >= BIG_MISTAKE && (mv.piece === "q" || mv.piece === "k") && l !== lines[0]) continue;
+    // (endgame exception: quiet king slips are allowed, like a wrong step in a pawn race, as long as nothing is left hanging)
+    if (loss >= BIG_MISTAKE && (mv.piece === "q" || (mv.piece === "k" && phase !== "endgame")) && l !== lines[0]) continue;
+    // endgame errors are believable ones only: a bigger mistake that just leaves a piece for the taking is skipped
+    if (phase === "endgame" && loss >= BIG_MISTAKE && l !== lines[0]) {
+      const after = new Chess(chess.fen()); after.move(mv.san);
+      if (hungPiece(after)) continue;
+    }
     if (phase === "opening" && (loss >= OPENING_MAX_LOSS || trollMove(mv, chess.history().length, chess.inCheck())) && l !== lines[0]) continue;
     let b = edges.findIndex((e) => loss < e); if (b < 0) b = edges.length;
     const w = tagsOf(mv).reduce((a, t) => a * (style[t] || 1), 1);
