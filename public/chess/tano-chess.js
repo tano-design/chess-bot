@@ -55,7 +55,7 @@ const BOOK_PLIES = 20;                // play from tano's opening memory for the
 const DEPTH = 9;                      // engine depth (desktop)
 const DEPTH_MOBILE = 8;               // engine depth (phones)
 const PIXEL_PIECES_BELOW = 768;
-const HATCH_DRIFT_S = 6;              // seconds for the board's halftone lines to drift one line over (bigger = slower)
+const HATCH_DRIFT_S = 0.6;              // seconds for the board's halftone lines to drift one line over (bigger = slower)
 const PIXEL_PIECES_ON_PHONES = false; // false = phones use tano's handmade pieces too. set true to bring the pixel pieces back on phones
 const TACTICAL_ON_PHONES = true;     // tactical board on phones too (halftone, grid, reticles, eval bar). set false to revert phones to the plain board
 const HATCH_TILE = 6 * Math.SQRT2;    // one hatch period, keeps the drift seamless
