@@ -44,7 +44,7 @@ const BOARD = {
   // dark theme = palette B "gunmetal + bone" (2026-11-29): muted bone white, gunmetal black with a violet tinge (T2), faintly cool board
   dark:  { light: "#25272a", dark: "#191919", hatch: "#202224",   // hatch: desktop halftone lines on the dark squares (kept darker than the light squares so they still read black)
            white: { pl: "#c4bfb3", pk: "#0e0e0e", ps: "#0e0e0e", pd: "#0e0e0e", kc: "#c4bfb3" },
-           black: { pl: "#0e0e0e", pk: "#4f4757", ps: "#0e0e0e", pd: "#0e0e0e", kc: "#4f4757", kcs: "#0e0e0e" } },   // kcs: black king cross gets a dark outline
+           black: { pl: "#0e0e0e", pk: "#4f4757", ps: "#0e0e0e", pd: "#0e0e0e", kc: "#4f4757", kcs: "#0e0e0e", pkPhone: "#564a5c" } },   // pkPhone: phones use the pinker T3 tint   // kcs: black king cross gets a dark outline
   light: { light: "#ececec", dark: "#D9D9D9", hatch: "#c4c4c4",
            white: { pl: "#ffffff", pk: "#191919", ps: "#191919", pd: "#191919", kc: "#191919" },
            black: { pl: "#191919", pk: "#191919", ps: "#191919", pd: "#ececec", pxfill: "#4a4a4a", kc: "#191919" } },  // pxfill: phone pixel pieces get a grey fill so the outline reads
@@ -408,6 +408,9 @@ const css = `
   .pc svg { width: 100%; height: 100%; display: block; fill: var(--pk); }
   .pc.w { --pl: var(--w-pl); --pk: var(--w-pk); --ps: var(--w-ps); --pd: var(--w-pd); --fc: var(--w-pl); --kc: var(--w-kc); }
   .pc.b { --pl: var(--b-pl); --pk: var(--b-pk); --ps: var(--b-ps); --pd: var(--b-pd); --fc: var(--b-pxfill, var(--b-pk)); --kc: var(--b-kc); --kcs: var(--b-kcs, none); }   /* --kc: king cross color per theme (BOARD.*.kc) */
+  @media (max-width: ${PIXEL_PIECES_BELOW}px) {   /* phones: black pieces (and king cross) can take their own tint */
+    .pc.b { --pk: var(--b-pk-phone, var(--b-pk)); --fc: var(--b-pxfill, var(--b-pk-phone, var(--b-pk))); --kc: var(--b-pk-phone, var(--b-kc)); }
+  }
   .pc.lift { opacity: .3; }
   .pc.slide { transition: transform .19s cubic-bezier(.3,.6,.3,1); }
   .ghost { position: absolute; z-index: 10; pointer-events: none; width: 12.5%; height: 12.5%; transform: translate(-50%, -50%) scale(1.12); }
@@ -652,6 +655,7 @@ function boot(base) {
     for (const k of ["pl", "pk", "ps", "pd", "kc"]) { s.setProperty("--w-" + k, t.white[k]); s.setProperty("--b-" + k, t.black[k]); }
     if (t.black.pxfill) s.setProperty("--b-pxfill", t.black.pxfill); else s.removeProperty("--b-pxfill");
     if (t.black.kcs) s.setProperty("--b-kcs", t.black.kcs); else s.removeProperty("--b-kcs");
+    if (t.black.pkPhone) s.setProperty("--b-pk-phone", t.black.pkPhone); else s.removeProperty("--b-pk-phone");
   }
   applyTheme();
   try { matchMedia(`(max-width: ${PIXEL_PIECES_BELOW}px)`).addEventListener("change", () => render(false)); } catch (e) {}
