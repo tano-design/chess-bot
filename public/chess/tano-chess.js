@@ -447,7 +447,7 @@ const css = `
   .pc.lift { opacity: .3; }
   .pc.slide { transition: transform .19s cubic-bezier(.3,.6,.3,1); }
   .ghost { position: absolute; z-index: 10; pointer-events: none; width: 12.5%; height: 12.5%; transform: translate(-50%, -50%) scale(1.12); }
-  .board-wrap.busy { cursor: progress; }
+  .board-wrap.busy { cursor: var(--tano-cursor, progress); }
 
   /* promotion picker */
   .promo { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 70%, transparent); }
@@ -481,11 +481,11 @@ const css = `
   .seg button[aria-pressed="true"] { background: ${BTN_BG}; color: ${BTN_FG}; box-shadow: none; }
   .row-btns { gap: 8px; }
 
-  button { all: unset; cursor: pointer; box-sizing: border-box; }
+  button { all: unset; cursor: var(--tano-cursor, pointer); box-sizing: border-box; }
   button:focus-visible { outline: 1px solid var(--fg); outline-offset: 2px; }
   .btn, .seg button { font: 500 ${BTN_SIZE}/1 ${BRAND_FONT}; padding: ${BTN_PAD}; display: inline-flex; align-items: center; justify-content: center; border-radius: ${RADIUS}; }
   .btn { background: ${BTN_BG}; color: ${BTN_FG}; position: relative; overflow: hidden; }
-  .btn:disabled { opacity: .35; cursor: default; }
+  .btn:disabled { opacity: .35; cursor: var(--tano-cursor, default); }
   .btn::after, .seg button::after { content: ""; position: absolute; inset: 0; pointer-events: none; }
   .seg button { position: relative; overflow: hidden; }
   .btn:not(:disabled):hover::after, .btn:focus-visible::after, .seg button:hover::after { animation: glitch .45s steps(1, end) forwards; }
