@@ -116,6 +116,8 @@ function quip(group, piece, san, n) {
   const list = QUIPS[group]; const line = list[Math.floor(Math.random() * list.length)];
   return line.replace("{piece}", PIECE_NAME[piece] || "piece").replace("{san}", san || "Ke2").replace("{n}", n);
 }
+const KILL_FX = true;          // glitch-tear animation when a piece is taken. false = off (captures look exactly like before)
+const KILL_FX_MS = 280;        // how long the tear lasts
 const WIN_GLITCH_MS = 140;     // one on/off flash of the winning piece + dot (even rhythm, no easing)
 const ENDGAME_LIKE_MIDDLEGAME = false;  // true = endgames borrow the middlegame mistake rate. off: tano wants his real endgame stats (regraded 2026-11-29 with the same yardstick as moveLoss)
 const BIG_MISTAKE = 20;        // Tano never makes a mistake this size with his queen or king
@@ -397,6 +399,25 @@ const css = `
   .dot.win-glitch { animation: win-glitch ${WIN_GLITCH_MS}ms steps(1, end) ${WIN_GLITCH_TIMES}; }
   @keyframes win-glitch { 0%, 49.99% { background: var(--pink); } 50%, 100% { background: transparent; } }
   @media (prefers-reduced-motion: reduce) { .sq.win-glitch::after { animation: none; background: color-mix(in srgb, var(--pink) 45%, transparent); } .dot.win-glitch { animation: none; } }
+  /* capture: the taken piece tears into slices that jerk sideways and vanish, its square flashes pink once */
+  .kill { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+  .kill > .pc { position: absolute; inset: 0; animation: kill-tear ${KILL_FX_MS}ms steps(1, end) both; }
+  .kill > .pc:nth-child(1) { clip-path: inset(0 0 72% 0); --kx: -14%; }
+  .kill > .pc:nth-child(2) { clip-path: inset(28% 0 48% 0); --kx: 11%; }
+  .kill > .pc:nth-child(3) { clip-path: inset(52% 0 24% 0); --kx: -8%; }
+  .kill > .pc:nth-child(4) { clip-path: inset(76% 0 0 0); --kx: 16%; }
+  @keyframes kill-tear {
+    0%   { transform: translateX(0); opacity: 1; }
+    20%  { transform: translateX(var(--kx)); opacity: 1; }
+    40%  { transform: translateX(calc(var(--kx) * -0.6)); opacity: .35; }
+    60%  { transform: translateX(calc(var(--kx) * 1.6)); opacity: .9; }
+    80%  { transform: translateX(calc(var(--kx) * 2.4)); opacity: .2; }
+    100% { transform: translateX(calc(var(--kx) * 3)); opacity: 0; }
+  }
+  .sq.kill-flash::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1;
+    animation: kill-flash ${KILL_FX_MS}ms steps(1, end) both; }
+  @keyframes kill-flash { 0%, 35% { background: color-mix(in srgb, var(--pink) 55%, transparent); } 36%, 100% { background: transparent; } }
+  @media (prefers-reduced-motion: reduce) { .kill { display: none; } .sq.kill-flash::after { animation: none; } }
   .sq.last::before, .sq.sel::before, .sq.check::before { content: ""; position: absolute; inset: 0; pointer-events: none; }
   .sq.last::before { background: color-mix(in srgb, var(--pink) 30%, transparent); }
   .sq.sel::before { background: color-mix(in srgb, var(--pink) 52%, transparent); }
@@ -728,8 +749,18 @@ function boot(base) {
   function kingSquare(color) {
     for (const row of chess.board()) for (const sq of row) if (sq && sq.type === "k" && sq.color === color) return sq.square;
   }
+  let renderedPly = null;
   function render(anim) {
     const lm = lastMove();
+    // capture: copy the taken piece before the board is redrawn, so it can be torn apart after
+    let kill = null;
+    const ply = chess.history().length, newMove = renderedPly !== null && ply === renderedPly + 1;
+    renderedPly = ply;   // only a move that was just played gets the effect (not undo, flip, reload or re-renders)
+    if (KILL_FX && newMove && lm && lm.captured && !reduceMotion()) {
+      const vsq = lm.flags.includes("e") ? lm.to[0] + lm.from[1] : lm.to;   // en passant: the pawn sits beside the target
+      const vEl = squares.find((x) => x.dataset.sq === vsq)?.querySelector(".pc");
+      if (vEl) kill = { sq: vsq, html: vEl.outerHTML };
+    }
     const hints = selected ? chess.moves({ square: selected, verbose: true }) : [];
     const checkSq = chess.inCheck() ? kingSquare(chess.turn()) : null;
     for (let i = 0; i < 64; i++) {
@@ -748,8 +779,20 @@ function boot(base) {
       el.innerHTML = html;
     }
     if (anim && lm && !reduceMotion()) slide(lm);
+    if (kill) killFx(kill);
     renderMoves();
     paintEval();
+  }
+  function killFx(k) {
+    const sqEl = squares.find((x) => x.dataset.sq === k.sq);
+    if (!sqEl) return;
+    const fx = document.createElement("div");
+    fx.className = "kill";
+    fx.innerHTML = k.html.repeat(4);
+    fx.querySelectorAll(".pc").forEach((p) => p.classList.remove("slide"));
+    sqEl.appendChild(fx);   // on top of the piece that just landed, so the tear reads
+    sqEl.classList.remove("kill-flash"); void sqEl.offsetWidth; sqEl.classList.add("kill-flash");
+    setTimeout(() => { fx.remove(); sqEl.classList.remove("kill-flash"); }, KILL_FX_MS + 40);
   }
   function visualPos(sq) {
     const f = FILES.indexOf(sq[0]), r = +sq[1];
