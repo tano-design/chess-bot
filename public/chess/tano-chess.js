@@ -443,7 +443,7 @@ const css = `
         linear-gradient(var(--c), var(--c)) top right / var(--len) var(--k) no-repeat, linear-gradient(var(--c), var(--c)) top right / var(--k) var(--len) no-repeat,
         linear-gradient(var(--c), var(--c)) bottom left / var(--len) var(--k) no-repeat, linear-gradient(var(--c), var(--c)) bottom left / var(--k) var(--len) no-repeat,
         linear-gradient(var(--c), var(--c)) bottom right / var(--len) var(--k) no-repeat, linear-gradient(var(--c), var(--c)) bottom right / var(--k) var(--len) no-repeat; }
-    .sq.hint.cap::after { inset: 0; --len: 18%; }   /* brackets sit on the square's edge so they never touch the piece */
+    .sq.hint.cap::after { inset: 0; }   /* same bracket size as the selected square; brackets sit on the edge so they never touch the piece */
     .sq.hint:not(.cap)::after { width: 100%; height: 100%; border-radius: 0; opacity: 1;
       background: linear-gradient(var(--pink), var(--pink)) center / 20% 2px no-repeat, linear-gradient(var(--pink), var(--pink)) center / 2px 20% no-repeat; }
     .sq.over { box-shadow: inset 0 0 0 .5px var(--line); }
