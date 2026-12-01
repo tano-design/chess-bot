@@ -118,6 +118,7 @@ function quip(group, piece, san, n) {
 }
 const KILL_FX = true;          // glitch-tear animation when a piece is taken. false = off (captures look exactly like before)
 const KILL_FX_MS = 280;        // how long the tear lasts
+const CHECK_PULSE_S = 1;              // one breath per second on the king in check (lower = faster)
 const WIN_GLITCH_MS = 140;     // one on/off flash of the winning piece + dot (even rhythm, no easing)
 const ENDGAME_LIKE_MIDDLEGAME = false;  // true = endgames borrow the middlegame mistake rate. off: tano wants his real endgame stats (regraded 2026-11-29 with the same yardstick as moveLoss)
 const BIG_MISTAKE = 20;        // Tano never makes a mistake this size with his queen or king
@@ -422,6 +423,10 @@ const css = `
   .sq.last::before { background: color-mix(in srgb, var(--pink) 30%, transparent); }
   .sq.sel::before { background: color-mix(in srgb, var(--pink) 52%, transparent); }
   .sq.check::before { background: radial-gradient(circle, var(--pink) 0%, color-mix(in srgb, var(--pink) 45%, transparent) 45%, transparent 72%); }
+  /* check pulse: the king's glow breathes while in check. CHECK_PULSE_S sets the speed */
+  .sq.check::before { animation: check-pulse ${CHECK_PULSE_S}s ease-in-out infinite; }
+  @keyframes check-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.82); } }
+  @media (prefers-reduced-motion: reduce) { .sq.check::before { animation: none; } }
   .sq.hint::after { content: ""; position: absolute; left: 50%; top: 50%; width: 16%; height: 16%; transform: translate(-50%, -50%);
                     border-radius: 50%; background: var(--pink); opacity: .75; pointer-events: none; }
   .sq.hint.cap::after { width: 80%; height: 80%; background: transparent; border: 2px solid var(--pink); opacity: .75; }
