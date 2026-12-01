@@ -437,7 +437,7 @@ const css = `
     @media (prefers-reduced-motion: reduce) { .sq.d { animation: none; } }
     .sq.sel::before { background: none; }
     .sq.sel::after, .sq.hint.cap::after { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; opacity: 1; border: 0; border-radius: 0;
-      width: auto; height: auto; transform: none; --c: var(--pink); --k: 2px; --len: 24%;
+      width: auto; height: auto; transform: none; --c: var(--pink); --k: 2px; --len: 18%;
       background:
         linear-gradient(var(--c), var(--c)) top left / var(--len) var(--k) no-repeat, linear-gradient(var(--c), var(--c)) top left / var(--k) var(--len) no-repeat,
         linear-gradient(var(--c), var(--c)) top right / var(--len) var(--k) no-repeat, linear-gradient(var(--c), var(--c)) top right / var(--k) var(--len) no-repeat,
@@ -448,7 +448,7 @@ const css = `
       background: linear-gradient(var(--pink), var(--pink)) center / 20% 2px no-repeat, linear-gradient(var(--pink), var(--pink)) center / 2px 20% no-repeat; }
     .sq.over { box-shadow: inset 0 0 0 .5px var(--line); }
     .sq.over::after { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; border: 0; opacity: 1; width: auto; height: auto; transform: none; border-radius: 0;
-      --c: var(--pink); --k: 2px; --len: 24%;
+      --c: var(--pink); --k: 2px; --len: 18%;
       background:
         linear-gradient(var(--c), var(--c)) top left / var(--len) var(--k) no-repeat, linear-gradient(var(--c), var(--c)) top left / var(--k) var(--len) no-repeat,
         linear-gradient(var(--c), var(--c)) top right / var(--len) var(--k) no-repeat, linear-gradient(var(--c), var(--c)) top right / var(--k) var(--len) no-repeat,
