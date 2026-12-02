@@ -135,6 +135,14 @@ const MOBILE_BOTTOM_PAD = "8rem";       // on screens this narrow or less, use t
 const MULTIPV = 30;                   // how many moves the engine scores, so the bot can pick "human" ones
 const THINK_MS = [550, 1500];         // how long tano "thinks" (min, max), in milliseconds
 const RESIGN_CP = -700;               // tano considers resigning when he is this far behind (centipawns)
+// finishing the job. A forced mate on the board is always played (fastest one). Hugely ahead (about a queen up)
+// it still plays like a person, but only picks between moves that keep pressing (close to the engine's best),
+// so a won ending gets converted instead of shuffling. Up "only" a rook, it plays its normal human game.
+const MATE_CP = 9000;                  // engine scores at or above this are a forced mate
+const CRUSH_CP = 1500;                 // about a queen ahead
+const BARE_CP = 800;                   // ...or clearly ahead while you're down to king and pawns (endgame technique kicks in)
+const CRUSH_SLACK_CP = 150;            // when crushing, moves within this of the best stay in the pool
+const CRUSH_DEPTH = 14, CRUSH_DEPTH_MOBILE = 12;   // deeper look for a mate when crushing
 
 // ─────────────────────────────────────────────────────────────────────────────
 let BASE = "";
@@ -293,6 +301,23 @@ function bookMove(chess, lines) {
   const [san, n] = pickWeighted(legal, (e) => e[1]);
   const total = legal.reduce((a, e) => a + e[1], 0);
   return { san, n, total };
+}
+// crushing but no forced mate yet: a human-looking choice between moves that keep the pressure on.
+// raw centipawns here (no win-chance cap), so "still winning" no longer counts as "as good as the best"
+function barePieces(chess) {
+  const you = chess.turn() === "w" ? "b" : "w";
+  for (const row of chess.board()) for (const sq of row) if (sq && sq.color === you && sq.type !== "k" && sq.type !== "p") return false;
+  return true;
+}
+function pressMove(chess, lines) {
+  const best = lines[0].cp, pool = [];
+  for (const l of lines) {
+    const diff = best - l.cp;
+    if (diff > CRUSH_SLACK_CP) continue;
+    let mv; try { mv = new Chess(chess.fen()).move({ from: l.uci.slice(0, 2), to: l.uci.slice(2, 4), promotion: l.uci[4] || "q" }); } catch (e) { continue; }
+    pool.push({ san: mv.san, w: Math.exp(-diff / 50) });
+  }
+  return pool.length ? pickWeighted(pool, (c) => c.w).san : null;
 }
 // Stockfish scores every move; tano's own mistake rate decides how much winning chance to give away,
 // and his habits pick between moves that are about that good.
@@ -951,7 +976,22 @@ function boot(base) {
       if (lines.length) setEval(lines[0].cp);
       youLost = expectCp != null && lines.length ? moveLoss(lines[0].cp, expectCp) : null;   // how much your last move gave away
       youBlundered = youLost != null && youLost >= BLUNDER_LOSS && hungPiece(chess);
-      grab = recapture(chess, lines) || freeGrab(chess, lines);
+      // mate in sight: take it. Crushing: look deeper for a mate, else press with one of the strong moves
+      let crush = false;
+      if (lines.length && phaseOf(chess) !== "opening" && (lines[0].cp >= CRUSH_CP || (lines[0].cp >= BARE_CP && barePieces(chess)))) {
+        let top = lines[0];
+        if (top.cp < MATE_CP) {
+          const deep = await engine.analyse(chess.fen(), isMobile() ? CRUSH_DEPTH_MOBILE : CRUSH_DEPTH, 1);
+          if (id !== gameId) return;
+          if (deep[0] && deep[0].cp >= MATE_CP) top = deep[0];
+        }
+        if (top.cp >= MATE_CP) {
+          const mv = new Chess(chess.fen()).moves({ verbose: true }).find((m) => uciOf(m) === top.uci);
+          if (mv) grab = mv.san;
+        } else crush = true;
+      }
+      if (crush && !grab) grab = pressMove(chess, lines);
+      grab = grab || recapture(chess, lines) || freeGrab(chess, lines);
       const b = grab ? null : bookMove(chess, lines);
       if (grab) { pick = grab; src = { type: "engine", san: grab, loss: 0 }; }
       else if (b) { pick = b.san; src = { type: "book", san: b.san, n: b.n, total: b.total }; }
