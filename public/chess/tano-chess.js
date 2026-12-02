@@ -889,7 +889,7 @@ function boot(base) {
 
     if (won) {
       const n = Math.ceil(chess.history().length / 2);
-      winCta.querySelector(".mail").href = `mailto:${WIN_EMAIL}?subject=${encodeURIComponent("I beat TANOMATE")}&body=${encodeURIComponent(`Hey Chris, I just beat your chess bot in ${n} moves (${over.text.toLowerCase()}).`)}`;
+      winCta.querySelector(".mail").href = `mailto:${WIN_EMAIL}?subject=${encodeURIComponent("I beat TANOMATE")}&body=${encodeURIComponent(`Hey Chris, I just beat your chess bot in ${n} moves (${/resign/i.test(over.text) ? "it resigned" : "checkmate"}).`)}`;
     }
     if (over) { status(over.text, won ? WIN_LINE : over.sub); dot.classList.remove("think"); }
     else if (chess.turn() === me) status(chess.inCheck() ? "Check. Your move" : "Your move", lastQuip || sourceText(lastSource));
