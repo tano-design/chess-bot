@@ -1,4 +1,4 @@
-# TANOMATE
+# TanoMATE
 
 A chess bot that plays like me. Not like a grandmaster, like **me**: my openings, my habits, my blunders.
 
