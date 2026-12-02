@@ -135,6 +135,10 @@ const MOBILE_BOTTOM_PAD = "8rem";       // on screens this narrow or less, use t
 const MULTIPV = 30;                   // how many moves the engine scores, so the bot can pick "human" ones
 const THINK_MS = [550, 1500];         // how long tano "thinks" (min, max), in milliseconds
 const RESIGN_CP = -700;               // tano considers resigning when he is this far behind (centipawns)
+// finishing the job: once the bot is this far ahead (about a rook up, or a mate is on the board) it stops "playing human"
+// and goes for the kill with a deeper single-line search, so a won ending doesn't drag on for dozens of random moves
+const CRUSH_CP = 1000;
+const CRUSH_DEPTH = 14, CRUSH_DEPTH_MOBILE = 12;
 
 // ─────────────────────────────────────────────────────────────────────────────
 let BASE = "";
@@ -951,7 +955,15 @@ function boot(base) {
       if (lines.length) setEval(lines[0].cp);
       youLost = expectCp != null && lines.length ? moveLoss(lines[0].cp, expectCp) : null;   // how much your last move gave away
       youBlundered = youLost != null && youLost >= BLUNDER_LOSS && hungPiece(chess);
-      grab = recapture(chess, lines) || freeGrab(chess, lines);
+      // way ahead (or mate in sight): no more human-style wandering, play the strongest move to finish it
+      if (lines.length && lines[0].cp >= CRUSH_CP && phaseOf(chess) !== "opening") {
+        const deep = await engine.analyse(chess.fen(), isMobile() ? CRUSH_DEPTH_MOBILE : CRUSH_DEPTH, 1);
+        if (id !== gameId) return;
+        const top = deep[0] || lines[0];
+        const mv = new Chess(chess.fen()).moves({ verbose: true }).find((m) => uciOf(m) === top.uci);
+        if (mv) grab = mv.san;
+      }
+      grab = grab || recapture(chess, lines) || freeGrab(chess, lines);
       const b = grab ? null : bookMove(chess, lines);
       if (grab) { pick = grab; src = { type: "engine", san: grab, loss: 0 }; }
       else if (b) { pick = b.san; src = { type: "book", san: b.san, n: b.n, total: b.total }; }
