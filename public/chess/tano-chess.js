@@ -419,6 +419,7 @@ const css = `
   .board-wrap { position: relative; width: 100%; max-width: ${BOARD_MAX}; aspect-ratio: 1; user-select: none; -webkit-user-select: none;
                 touch-action: none; -webkit-touch-callout: none; }
   .board { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   .sq { position: relative; background: var(--sq-light); transition: none; }
   .sq.d { background: var(--sq-dark); }
   /* you won: the winning piece's square and the title dot glitch pink together, same stepped flicker as the buttons */
@@ -604,6 +605,10 @@ const TANO_PIECES = {"p": "<g transform=\"translate(0 3.44)\"><polygon fill=\"va
 const pieceSvg = (color, type) => usePixels() ? pixelSvg(type)
   : `<svg viewBox="${-PIECE_PAD} ${-PIECE_PAD} ${1080 + 2 * PIECE_PAD} ${1080 + 2 * PIECE_PAD}" aria-hidden="true">${TANO_PIECES[type]}</svg>`;
 const NAMES = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
+// Alt text for the board (the board is drawn in code, so Cargo's ALT menu can't reach it).
+// Screen readers and Google read these; nothing changes on screen.
+const BOARD_LABEL = "TANOMATE chess board";
+const BOARD_ALT = "Chess board for TANOMATE, a chess bot trained on Chris DeGaetano's own games. On desktop the pieces are a custom industrial and aviation set designed by Chris: rotor-disc king and queen, turret rook, mast-radar bishop and an aircraft-head knight.";
 
 const SCRAMBLE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&*+=/<>[]_-";
 const SCR_UP = "ABCDEFGHIJKLMNOPQRSTUVWXYZ", SCR_LO = "abcdefghijklmnopqrstuvwxyz", SCR_NUM = "0123456789";
@@ -657,7 +662,8 @@ function buildUI() {
   <div class="wrap">
     <div class="layout">
       <div class="board-col">
-      <div class="board-wrap" aria-label="Chess board">
+      <div class="board-wrap" role="group" aria-label="${BOARD_LABEL}">
+        <p class="sr-only">${BOARD_ALT}</p>
         <div class="board"></div>
         <div class="promo" hidden><div class="row"></div></div>
       </div>
@@ -809,6 +815,7 @@ function boot(base) {
       let html = "";
       if (p) html += `<div class="pc ${p.color}" data-p="${p.color}${p.type}">${pieceSvg(p.color, p.type)}</div>`;
       el.innerHTML = html;
+      el.setAttribute("aria-label", sq + (p ? ", " + (p.color === "w" ? "white " : "black ") + NAMES[p.type] : ", empty"));
     }
     if (anim && lm && !reduceMotion()) slide(lm);
     if (kill) killFx(kill);
