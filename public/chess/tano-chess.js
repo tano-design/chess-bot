@@ -668,6 +668,8 @@ const css = `
     62% { background-color: rgba(0,0,0,.1); } 75% { background-color: rgba(231,140,249,.2); } 85%, 100% { background-color: rgba(174,174,174,.35); }
   }
   .btn, .btn::after, .seg button, .seg button::after { transition: none; }
+  /* the glitch layer sits under the label, so the text stays white (not greyed) when the flicker settles */
+  .btn > *, .seg button > *, .mode-opt > *, .mv-head.bar > *, .evaltog > *, .move-list .mv-tog svg { position: relative; z-index: 1; }
 
   .moves { font: 400 ${SMALL_SIZE}/1.55 ${NUM_FONT}; color: var(--fg);
            scrollbar-width: thin; scrollbar-color: var(--thumb) transparent;
