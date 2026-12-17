@@ -412,7 +412,13 @@ export function mount(o) {
   function setWhere(w) {
     if (w === where && (w === "local" || gid || !pref.game)) { draw(); return; }
     where = w; sel = null; targets = [];
-    if (w === "local") { clearTimeout(pollT); gid = null; st = localSt; view = st.turn; savePref(); draw(); }
+    if (w === "local") {
+      clearTimeout(pollT); gid = null;
+      // one Teams / Free for all choice for both tabs: an unstarted local game follows it, a game in progress sets it
+      if (!localSt.history.length && !!localSt.ffa !== ffaPref) { localSt = R.initial(ffaPref); saveLocal(); }
+      else ffaPref = !!localSt.ffa;
+      st = localSt; view = st.turn; savePref(); draw();
+    }
     else { savePref(); if (pref.game) join(pref.game); else { st = R.initial(ffaPref); draw(); } }   // preview board in the rules picked
   }
 
