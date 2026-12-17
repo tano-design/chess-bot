@@ -513,6 +513,10 @@ const css = `
   .evaltog .lbl { text-box: trim-both cap alphabetic; }
   .evaltog svg { width: ${EVAL_ICON}px; height: ${EVAL_ICON}px; flex: none; display: block; }
   .evaltog:hover { opacity: 1; color: var(--fg); }
+  .evaltog { position: relative; }
+  .evaltog::after { content: ""; position: absolute; inset: -3px -4px; pointer-events: none; }
+  .evaltog:hover::after { animation: glitch .45s steps(1, end) forwards; }
+  .light .evaltog:hover::after { animation: glitch-light .45s steps(1, end) forwards; }
   /* Moves: collapsed by default, a square arrow button opens it */
   .mv-head { display: flex; align-items: center; gap: .6rem; margin-bottom: .5rem; }
   .move-list:not(.open) .mv-head { margin-bottom: 0; }
@@ -1337,9 +1341,6 @@ function boot(base) {
     if (engine) engine.stop();
     newGame();
   });
-  // phones have no MODE picker, so a saved 2 Player game falls back to a game vs Tano there
-  if (mode === "duo" && wrap.getBoundingClientRect().width < TWO_COLUMN_AT) { mode = "bot"; chess = new Chess(); over = null; }
-  showMode();
   root.querySelector(".side-seg").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
     sidePref = b.dataset.side; updateButtons(); save();
@@ -1391,6 +1392,9 @@ function boot(base) {
 
   // ── start ──
   const resumed = restore();
+  // phones have no MODE picker, so a saved 2 Player game starts over as a game vs Tano there
+  if (mode === "duo" && window.matchMedia(`(max-width: ${TWO_COLUMN_AT - 1}px)`).matches) { mode = "bot"; chess = new Chess(); over = null; me = sidePref === "b" ? "b" : "w"; orient = me; }
+  showMode();   // after restore(), so the label matches the saved game's mode (it used to show Tano for a resumed 2 Player game)
   render(false);
   updateButtons();
   loadCount(false);   // "Visitors who've beaten Chris" line above the record (hidden until the first win)
