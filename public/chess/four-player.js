@@ -8,9 +8,15 @@ const R = globalThis.FourRules;
 
 // ── settings ────────────────────────────────────────────────────────────────
 // team colors per theme: [color, name]. tano's picks (subject to change): bone + steel blue vs safety orange + olive
+// free for all: four different colors
 const SEAT_COLORS = {
   dark:  { S: ["#c4bfb3", "Bone"],  N: ["#7f9bb3", "Steel blue"], W: ["#d9822b", "Orange"], E: ["#7d8656", "Olive"] },
   light: { S: ["#ffffff", "White"], N: ["#9cbad2", "Steel blue"], W: ["#f29a45", "Orange"], E: ["#a3ad78", "Olive"] },
+};
+// teams: two shades per team so partners read as a pair (tano): oranges (South + North) vs olives (West + East)
+const TEAM_COLORS = {
+  dark:  { S: ["#eba965", "Light orange"], N: ["#b9631d", "Dark orange"], W: ["#adb874", "Light olive"], E: ["#6c7545", "Dark olive"] },
+  light: { S: ["#f7b878", "Light orange"], N: ["#d06f22", "Dark orange"], W: ["#c3cc8f", "Light olive"], E: ["#858f55", "Dark olive"] },
 };
 const OUTLINE = { dark: "#0e0e0e", light: "#191919" };
 const DEAD = { dark: "#4a4a4c", light: "#b3b3b3" };       // free for all: a knocked-out player's pieces turn grey (anyone can take them)
@@ -135,7 +141,7 @@ export function mount(o) {
   const API = o.base + "/api/4p";
 
   const theme = () => (wrap.classList.contains("light") ? "light" : "dark");
-  const C = () => SEAT_COLORS[theme()];
+  const C = () => (st.ffa ? SEAT_COLORS : TEAM_COLORS)[theme()];
   const savePref = () => { try { localStorage.setItem(PREF_KEY, JSON.stringify({ where, game: pref.game || null, ffa: ffaPref })); } catch (e) {} };
 
   function replay(moves, over, ffa) {
@@ -205,7 +211,7 @@ export function mount(o) {
   function draw() {
     drawBoard();
     const S = C();
-    const teams = st.ffa ? "Free for all. Last king standing wins." : `${S.S[1]} + ${S.N[1]} vs ${S.W[1]} + ${S.E[1]}.`;
+    const teams = st.ffa ? "Free for all. Last king standing wins." : "Oranges vs olives.";
     const outs = Object.keys(st.out || {});
     const outLine = st.ffa && outs.length && !st.over ? `${outs.map((s) => S[s][1]).join(" and ")} ${outs.length > 1 ? "are" : "is"} out. ` : "";
     let main = "", sub = "";

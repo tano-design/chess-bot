@@ -557,7 +557,7 @@ const css = `
   .mode-opt::after { content: ""; position: absolute; inset: 0; pointer-events: none; }
   .mode-opt:hover::after { animation: glitch .45s steps(1, end) forwards; }
   .light .mode-opt:hover::after { animation: glitch-light .45s steps(1, end) forwards; }
-  .wrap.duo .side-seg, .wrap.duo .evalrow { display: none; }
+  .wrap.duo .side-seg, .wrap.duo .evalrow, .wrap.duo .lede, .wrap.duo .stats { display: none; }   /* 2 Player: just the TANOMATE title up top, like 4 Player */
   /* 4 Player (in testing) brings its own board + panel (four-player.js); hide the 2 player pieces */
   .wrap.four .board-wrap, .wrap.four .evalrow, .wrap.four .lede, .wrap.four .stats, .wrap.four .side-seg,
   .wrap.four .panel > .status, .wrap.four .panel > .row-btns, .wrap.four .panel > .caps, .wrap.four .panel > .move-list, .wrap.four .panel > .foot { display: none; }
