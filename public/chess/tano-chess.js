@@ -662,12 +662,11 @@ const css = `
     30% { background-color: rgba(255,255,255,.3); } 40% { background-color: rgba(0,0,0,.4); } 52% { background-color: rgba(255,255,255,.22); }
     62% { background-color: rgba(0,0,0,.35); } 75% { background-color: rgba(255,255,255,.12); } 85%, 100% { background-color: rgba(119,119,119,.3); }
   }
-  /* light mode: pink flicker the whole way (the old tints were too faint over the grey button, so it read as one pink frame
-     then grey), and it settles on nothing, so the button is its normal grey (the old end left a lighter grey until clicked again) */
+  /* light mode (tano): no pink, just the normal button grey flickering with a lighter grey, settling back on the normal grey */
   @keyframes glitch-light {
-    0% { background-color: rgba(231,140,249,0); } 10% { background-color: rgba(231,140,249,.6); } 20% { background-color: rgba(0,0,0,.14); }
-    30% { background-color: rgba(231,140,249,.5); } 40% { background-color: rgba(0,0,0,.16); } 52% { background-color: rgba(231,140,249,.45); }
-    62% { background-color: rgba(0,0,0,.12); } 75% { background-color: rgba(231,140,249,.35); } 85%, 100% { background-color: rgba(231,140,249,0); }
+    0% { background-color: rgba(255,255,255,0); } 10% { background-color: rgba(255,255,255,.28); } 20% { background-color: rgba(255,255,255,0); }
+    30% { background-color: rgba(255,255,255,.22); } 40% { background-color: rgba(255,255,255,0); } 52% { background-color: rgba(255,255,255,.18); }
+    62% { background-color: rgba(255,255,255,0); } 75% { background-color: rgba(255,255,255,.12); } 85%, 100% { background-color: rgba(255,255,255,0); }
   }
   .btn, .btn::after, .seg button, .seg button::after { transition: none; }
   /* the glitch layer sits under the label, so the text stays white (not greyed) when the flicker settles */
