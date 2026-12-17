@@ -497,9 +497,11 @@ const css = `
   .evalbar i { position: absolute; top: 0; bottom: 0; left: 0; width: 50%; background: var(--w-pl); transition: width .5s ease; }
   .evalbar.flip i { left: auto; right: 0; }
   .wrap.eval-on .evalbar { visibility: visible; }
-  .evaltog { flex: none; width: ${EVAL_ICON}px; height: ${EVAL_ICON}px; padding: 0; margin: 0; background: none; border: 0; box-shadow: none; cursor: pointer;
-             color: var(--mute); opacity: .8; display: grid; place-items: center; }
-  .evaltog svg { width: 100%; height: 100%; display: block; }
+  .evaltog { flex: none; height: ${EVAL_ICON}px; padding: 0; margin: 0; background: none; border: 0; box-shadow: none; cursor: pointer;
+             color: var(--mute); opacity: .8; display: flex; align-items: center; gap: .45em;
+             font: 500 ${SMALL_SIZE}/1 ${MONO_FONT}; letter-spacing: .04em; text-transform: uppercase; }
+  .evaltog .lbl { text-box: trim-both cap alphabetic; }
+  .evaltog svg { width: ${EVAL_ICON}px; height: ${EVAL_ICON}px; flex: none; display: block; }
   .evaltog:hover { opacity: 1; color: var(--fg); }
   .foot .evalrow { margin-top: 0; flex: 1 1 0; min-width: 44px; flex-direction: row-reverse; height: ${EVAL_ICON}px; }
   .foot.has-eval { display: flex; align-items: flex-start; gap: .75rem; }   /* + icon top = record text cap top, right edge = board edge */
@@ -768,7 +770,7 @@ function boot(base) {
   try { const v = localStorage.getItem("tanomate-eval"); if (v === "on" || v === "off") evalOn = v === "on"; } catch (e) {}
   function showEval() {
     wrap.classList.toggle("eval-on", evalOn);
-    evalTog.innerHTML = `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 6H11${evalOn ? "" : "M6 1V11"}" stroke="currentColor" stroke-width="2" fill="none"/></svg>`;
+    evalTog.innerHTML = `<span class="lbl">Eval</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 6H11${evalOn ? "" : "M6 1V11"}" stroke="currentColor" stroke-width="2" fill="none"/></svg>`;
     evalTog.setAttribute("aria-label", evalOn ? "Hide eval bar" : "Show eval bar");
     evalTog.setAttribute("aria-pressed", String(evalOn));
   }
