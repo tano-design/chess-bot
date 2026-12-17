@@ -1,0 +1,12 @@
+# TANOMATE 4 Player online: one Durable Object per game room. Deployed on Cloudflare (free plan).
+name = "tanomate-4p"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[[durable_objects.bindings]]
+name = "GAME"
+class_name = "Game"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Game"]
