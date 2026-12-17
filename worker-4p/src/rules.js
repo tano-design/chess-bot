@@ -1,5 +1,8 @@
 // TANOMATE 4 Player rules (Teams). Pure logic, no DOM. Board 14x14 with 3x3 corners removed.
 // Seats in turn order (clockwise from the bottom): S, W, N, E. Teams: S+N vs W+E.
+// Free for all (initial(true)): everyone plays for themselves. A player who is mated, stalemated, resigns or loses
+// their king is out: their pieces stay on the board as grey blocks anyone can take, and their turns are skipped.
+// Last player left wins.
 (function (root) {
   const N = 14, SEATS = ["S", "W", "N", "E"];
   const TEAM = { S: 0, N: 0, W: 1, E: 1 };
@@ -9,7 +12,7 @@
   const KN = [[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]];
   const DIAG = [[1,1],[1,-1],[-1,1],[-1,-1]], ORTH = [[1,0],[-1,0],[0,1],[0,-1]], ALL = DIAG.concat(ORTH);
 
-  function initial() {
+  function initial(ffa) {
     const b = Array.from({ length: N }, () => Array(N).fill(null));
     const back = "rnbqkbnr", backN = "rnbkqbnr";
     for (let i = 0; i < 8; i++) {
@@ -19,10 +22,12 @@
       b[3 + i][13] = { s: "E", t: back[i] };  b[3 + i][12] = { s: "E", t: "p" };
     }
     for (const row of b) for (const p of row) if (p) p.moved = false;
-    return { board: b, turn: "S", out: {}, over: null, history: [] };
+    return { board: b, turn: "S", out: {}, over: null, history: [], ffa: !!ffa };
   }
-  const clone = (st) => ({ board: st.board.map((r) => r.map((p) => (p ? { ...p } : null))), turn: st.turn, out: { ...st.out }, over: st.over, history: st.history.slice() });
-  const enemy = (a, b) => TEAM[a] !== TEAM[b];
+  const clone = (st) => ({ board: st.board.map((r) => r.map((p) => (p ? { ...p } : null))), turn: st.turn, out: { ...st.out }, over: st.over, history: st.history.slice(), ffa: st.ffa });
+  // `st` is passed so free for all can treat everyone as an enemy
+  let FFA = false;
+  const enemy = (a, b) => (FFA ? a !== b : TEAM[a] !== TEAM[b]);
   function pawnStartLine(s, r, c) { return s === "S" ? r === 12 : s === "N" ? r === 1 : s === "W" ? c === 1 : c === 12; }
   function pawnSteps(s, r, c) { return s === "S" ? 12 - r : s === "N" ? r - 1 : s === "W" ? c - 1 : 12 - c; }
 
@@ -43,11 +48,12 @@
     }
     return false;
   }
-  function attackedByEnemy(st, s, r, c) { return SEATS.some((o) => enemy(s, o) && !st.out[o] && attacks(st, o, r, c)); }
+  function attackedByEnemy(st, s, r, c) { FFA = !!st.ffa; return SEATS.some((o) => enemy(s, o) && !st.out[o] && attacks(st, o, r, c)); }
   function kingOf(st, s) { for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const p = st.board[r][c]; if (p && p.s === s && p.t === "k") return [r, c]; } return null; }
-  function inCheck(st, s) { const k = kingOf(st, s); return !!k && attackedByEnemy(st, s, k[0], k[1]); }
+  function inCheck(st, s) { if (st.out[s]) return false; const k = kingOf(st, s); return !!k && attackedByEnemy(st, s, k[0], k[1]); }
 
   function pseudo(st, r, c) {
+    FFA = !!st.ffa;
     const b = st.board, p = b[r][c], out = []; if (!p) return out;
     const add = (tr, tc, extra) => out.push({ from: [r, c], to: [tr, tc], ...extra });
     if (p.t === "p") {
@@ -99,7 +105,7 @@
     return n;
   }
   function legal(st, r, c) {
-    const p = st.board[r][c]; if (!p || p.s !== st.turn || st.over) return [];
+    const p = st.board[r][c]; if (!p || p.s !== st.turn || st.over || st.out[p.s]) return [];
     return pseudo(st, r, c).filter((m) => !inCheck(apply(st, m), p.s));
   }
   function allLegal(st, s) {
@@ -112,7 +118,9 @@
   // their team loses; no legal moves and not in check = stalemate = draw.
   function move(st, m) {
     const victim = st.board[m.to[0]][m.to[1]];
-    let n = apply(st, m); n.turn = nextSeat(n, st.turn);
+    let n = apply(st, m);
+    if (st.ffa) return settleFFA(n, st.turn, victim && victim.t === "k" && !st.out[victim.s] ? victim.s : null);
+    n.turn = nextSeat(n, st.turn);
     const win = (loser, result) => { n.over = { result, loser, winners: TEAM[loser] === 0 ? ["W", "E"] : ["S", "N"] }; };
     // a king left in check while two opponents move in a row can be taken: that ends the game
     if (victim && victim.t === "k") { win(victim.s, "kingtaken"); return n; }
@@ -123,13 +131,44 @@
     if (!allLegal(n, s).length) { if (inCheck(n, s)) win(s, "mate"); else n.over = { result: "stalemate", loser: s }; }
     return n;
   }
+  // free for all: knock players out until one is left
+  function knockOut(n, s, why) {
+    n.out = { ...n.out, [s]: why };
+    for (const row of n.board) for (const p of row) if (p && p.s === s) p.dead = true;
+  }
+  // advanceFrom: pass the turn on from this seat (after a move); null keeps the current player up unless they're out
+  function settleFFA(n, advanceFrom, kingLost) {
+    if (kingLost) knockOut(n, kingLost, "kingtaken");
+    for (const s of SEATS) if (s !== advanceFrom && !n.out[s] && inCheck(n, s) && !allLegal(n, s).length) knockOut(n, s, "mate");
+    let left = SEATS.filter((s) => !n.out[s]);
+    if (left.length <= 1) { n.over = { result: "ffa", winner: left[0] || advanceFrom, winners: [left[0] || advanceFrom] }; return n; }
+    if (advanceFrom || n.out[n.turn]) n.turn = nextSeat(n, advanceFrom || n.turn);
+    // whoever is up with no legal moves is out too (mated or stalemated), then the next player is up
+    while (left.length > 1 && !allLegal(n, n.turn).length) {
+      const s = n.turn;
+      knockOut(n, s, inCheck(n, s) ? "mate" : "stalemate");
+      left = SEATS.filter((x) => !n.out[x]);
+      if (left.length > 1) n.turn = nextSeat(n, s);
+    }
+    if (left.length === 1) n.over = { result: "ffa", winner: left[0], winners: [left[0]] };
+    return n;
+  }
+  // a player gives up. Teams: their team loses. Free for all: they're out and the game goes on.
+  function resign(st, s) {
+    const n = clone(st);
+    n.history.push({ seat: s, resign: true, prev: st });
+    if (!st.ffa) { n.over = { result: "resign", loser: s, winners: TEAM[s] === 0 ? ["W", "E"] : ["S", "N"] }; return n; }
+    knockOut(n, s, "resign");
+    return settleFFA(n, n.turn === s ? s : null, null);
+  }
   const FILES = "abcdefghijklmn";
   const sqName = ([r, c]) => FILES[c] + (N - r);
   function san(h) {
+    if (h.resign) return "resigns";
     if (h.castle) return h.castle;
     const P = h.piece === "p" ? "" : h.piece.toUpperCase();
     return P + sqName(h.from) + (h.cap ? "x" : "-") + sqName(h.to) + (h.promo ? "=Q" : "");
   }
-  const api = { N, SEATS, TEAM, onBoard, initial, legal, allLegal, move, inCheck, kingOf, sqName, san, clone };
+  const api = { N, SEATS, TEAM, onBoard, initial, legal, allLegal, move, resign, inCheck, kingOf, sqName, san, clone };
   if (typeof module !== "undefined") module.exports = api; else root.FourRules = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
