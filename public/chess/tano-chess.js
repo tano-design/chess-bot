@@ -642,6 +642,8 @@ const css = `
   .seg button { position: relative; overflow: hidden; }
   .btn:not(:disabled):hover::after, .btn:focus-visible::after, .seg button:hover::after { animation: glitch .45s steps(1, end) forwards; }
   .light .btn:not(:disabled):hover::after, .light .seg button:hover::after { animation: glitch-light .45s steps(1, end) forwards; }
+  .seg button:disabled { opacity: .35; cursor: var(--tano-cursor, default); }
+  .seg button:disabled:hover::after { animation: none; }
   @keyframes glitch {
     0% { background-color: rgba(255,255,255,0); } 10% { background-color: rgba(255,255,255,.35); } 20% { background-color: rgba(0,0,0,.35); }
     30% { background-color: rgba(255,255,255,.3); } 40% { background-color: rgba(0,0,0,.4); } 52% { background-color: rgba(255,255,255,.22); }
@@ -775,7 +777,7 @@ function buildUI() {
           <div class="mv-head mode-head"><div class="label"><span class="pa-lbl">Play as</span><span class="mode-lbl">Mode <span class="mode-name">Tano</span></span></div><button class="mv-tog mode-tog" type="button" aria-expanded="false" aria-label="Change mode"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.25L5 6.75L8.5 3.25" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="square"/></svg></button></div>
           <div class="mode-list" role="group" aria-label="Mode">${MODES.map(([k, t, d]) => `<button class="mode-opt" type="button" data-mode="${k}" aria-pressed="${k === "bot"}"><span class="nm">${t}</span><span class="ds">${d}</span></button>`).join("")}</div>
           <div class="seg side-seg" role="group" aria-label="Play as">
-            <button data-side="w" aria-pressed="true"><span class="t">White</span></button><button data-side="b" aria-pressed="false"><span class="t">Black</span></button><button data-side="r" aria-pressed="false"><span class="t">Random</span></button>
+            <button data-side="w" aria-pressed="true"><span class="t">White</span></button><button data-side="b" aria-pressed="false"><span class="t">Black</span></button>
           </div>
         </div>
         <div class="row-btns">
@@ -911,7 +913,7 @@ function boot(base) {
       if (!s) return false;
       const c = new Chess();
       for (const m of s.moves || []) c.move(m);
-      chess = c; me = s.me || "w"; sidePref = s.sidePref || me; orient = s.orient || me; over = s.over || null; undosLeft = typeof s.undosLeft === "number" ? s.undosLeft : UNDOS_PER_GAME;
+      chess = c; me = s.me || "w"; sidePref = s.sidePref === "b" ? "b" : s.sidePref === "w" ? "w" : me; orient = s.orient || me; over = s.over || null; undosLeft = typeof s.undosLeft === "number" ? s.undosLeft : UNDOS_PER_GAME;
       mode = s.mode === "duo" ? "duo" : "bot"; if (mode === "duo") me = c.turn();
       return true;
     } catch (e) { return false; }
@@ -1024,12 +1026,19 @@ function boot(base) {
     if (src.loss >= 10) return `Improvising: <b>${src.san}</b>. Not his best.`;
     return `Improvising: <b>${src.san}</b>.`;
   }
+  function sideLocked() {
+    if (over || mode === "duo") return false;
+    const h = chess.history().length;
+    return me === "w" ? h >= 1 : h >= 2;   // your first move is ply 1 as White, ply 2 as Black
+  }
   function updateButtons() {
     const h = chess.history().length;
     root.querySelector('[data-act="resign"]').disabled = !!over || h < 2;
     root.querySelector('[data-act="undo"]').disabled = mode === "duo" ? (!!over || h === 0) : (!!over || botBusy || undosLeft < 1 || h === 0 || (me === "b" && h <= 1));
     root.querySelectorAll(".mode-list button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
-    root.querySelectorAll(".side-seg button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.side === sidePref)));
+    // color is locked once you've made a move (New game unlocks it); before that, picking a color restarts with it
+    const locked = sideLocked();
+    root.querySelectorAll(".side-seg button").forEach((b) => { b.setAttribute("aria-pressed", String(b.dataset.side === (over ? sidePref : me))); b.disabled = locked; });
   }
   const winCta = $(".win-cta");
   winCta.addEventListener("click", (e) => { const a = e.target.closest("a"); if (a) track("tanomate_win_contact", { via: "email", moves: chess.history().length }); });
@@ -1239,7 +1248,7 @@ function boot(base) {
   function newGame() {
     gameId++; botBusy = false; boardWrap.classList.remove("busy"); dot.classList.remove("think");
     chess = new Chess(); over = null; selected = null; resignDecided = false; lastSource = null; started = false; undosLeft = UNDOS_PER_GAME; lastQuip = ""; expectCp = null; said = new Set(); gambitSq = null;
-    me = mode === "duo" ? "w" : sidePref === "r" ? (Math.random() < 0.5 ? "w" : "b") : sidePref;
+    me = mode === "duo" ? "w" : sidePref;
     orient = me;
     lastMain = "";
     showMode();
@@ -1343,8 +1352,10 @@ function boot(base) {
   });
   root.querySelector(".side-seg").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
-    sidePref = b.dataset.side; updateButtons(); save();
-    if (!chess.history().length || over) newGame();
+    if (!b || b.disabled || sideLocked()) return;
+    sidePref = b.dataset.side; save();
+    if (engine) engine.stop();
+    newGame();
   });
   root.querySelector(".row-btns").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b || b.disabled) return;
