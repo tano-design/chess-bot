@@ -116,7 +116,8 @@ const CAP_H = 20;        // icon height in px
 const CAP_GAP = 4;       // px between different piece types
 const EVAL_CAPTION_SIZE = "0.62rem";   // the tiny "show / hide eval bar" caption under the board
 const EVAL_DEFAULT_ON = false;   // eval bar starts hidden; a visitor's choice is remembered in their browser
-const MODES = [["bot", "Tano", "Play the bot built from Chris's games."], ["duo", "2 Player", "Two people, one board. It flips each turn."]];   // MODE dropdown panels: [key, name, one line]; add future modes here
+const MODES = [["bot", "Tano", "Play the bot built from Chris's games."], ["duo", "2 Player", "Two people, one board. It flips each turn."],
+  ["four", "4 Player", "Two teams of two, on one device or online.", "Testing"]];   // MODE dropdown panels: [key, name, one line]; add future modes here
 const DUO_FLIP_MS = 600;               // 2 Player: board turns to the side to move this long after each move
 const MV_TOG = 12;
 const MV_SQ = 12;                      // px, the square Moves arrow button (arrow drawn on the same 12px grid)                     // px, the arrow inside the Mode bar
@@ -557,6 +558,14 @@ const css = `
   .mode-opt:hover::after { animation: glitch .45s steps(1, end) forwards; }
   .light .mode-opt:hover::after { animation: glitch-light .45s steps(1, end) forwards; }
   .wrap.duo .side-seg, .wrap.duo .evalrow { display: none; }
+  /* 4 Player (in testing) brings its own board + panel (four-player.js); hide the 2 player pieces */
+  .wrap.four .board-wrap, .wrap.four .evalrow, .wrap.four .lede, .wrap.four .stats, .wrap.four .side-seg,
+  .wrap.four .panel > .status, .wrap.four .panel > .row-btns, .wrap.four .panel > .caps, .wrap.four .panel > .move-list, .wrap.four .panel > .foot { display: none; }
+  .wrap.four .side-pick:not(.open) .mv-head { margin-bottom: 0; }
+  .wrap.four .layout { margin-bottom: 0; }
+  .wrap.four .panel { height: auto; }
+  .tag { font: 500 .62rem/1 ${MONO_FONT}; letter-spacing: .06em; text-transform: uppercase; color: var(--pink); margin-left: .6em; vertical-align: .15em; }
+  .light .tag { color: var(--pink-dark); }
   .side-pick .mv-head { margin-bottom: .9rem; }
   .wrap.duo .side-pick:not(.open) .mv-head { margin-bottom: 0; }
   /* MODE picker: an outline bar on desktop and phones (opens the stacked mode panels) */
@@ -779,7 +788,7 @@ function buildUI() {
         <div class="stats">${["Rapid", "Daily", "Blitz"].map((k) => `<div class="stat"><div class="k">${k}</div><div class="v" data-v>${Array.from({ length: 4 }, () => scrChar("0")).join("")}</div></div>`).join("")}</div>
         <div class="side-pick">
           <div class="mv-head mode-head"><div class="label"><span class="pa-lbl">Play as</span><span class="mode-lbl">Mode <span class="mode-name">Tano</span></span></div><button class="mv-tog mode-tog" type="button" aria-expanded="false" aria-label="Change mode"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.25L5 6.75L8.5 3.25" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="square"/></svg></button></div>
-          <div class="mode-list" role="group" aria-label="Mode">${MODES.map(([k, t, d]) => `<button class="mode-opt" type="button" data-mode="${k}" aria-pressed="${k === "bot"}"><span class="nm">${t}</span><span class="ds">${d}</span></button>`).join("")}</div>
+          <div class="mode-list" role="group" aria-label="Mode">${MODES.map(([k, t, d, tag]) => `<button class="mode-opt" type="button" data-mode="${k}" aria-pressed="${k === "bot"}"><span class="nm">${t}${tag ? `<span class="tag">${tag}</span>` : ""}</span><span class="ds">${d}</span></button>`).join("")}</div>
           <div class="seg side-seg" role="group" aria-label="Play as">
             <button data-side="w" aria-pressed="true"><span class="t">White</span></button><button data-side="b" aria-pressed="false"><span class="t">Black</span></button>
           </div>
@@ -918,7 +927,7 @@ function boot(base) {
       const c = new Chess();
       for (const m of s.moves || []) c.move(m);
       chess = c; me = s.me || "w"; sidePref = s.sidePref === "b" ? "b" : s.sidePref === "w" ? "w" : me; orient = s.orient || me; over = s.over || null; undosLeft = typeof s.undosLeft === "number" ? s.undosLeft : UNDOS_PER_GAME;
-      mode = s.mode === "duo" ? "duo" : "bot"; if (mode === "duo") me = c.turn();
+      mode = s.mode === "duo" || s.mode === "four" ? s.mode : "bot"; if (mode === "duo") me = c.turn();
       return true;
     } catch (e) { return false; }
   }
@@ -1250,6 +1259,7 @@ function boot(base) {
   }
 
   function newGame() {
+    if (mode === "four") { gameId++; botBusy = false; if (engine) engine.stop(); showMode(); save(); return; }   // 4 Player runs its own game
     gameId++; botBusy = false; boardWrap.classList.remove("busy"); dot.classList.remove("think");
     chess = new Chess(); over = null; selected = null; resignDecided = false; lastSource = null; started = false; undosLeft = UNDOS_PER_GAME; lastQuip = ""; expectCp = null; said = new Set(); gambitSq = null;
     me = mode === "duo" ? "w" : sidePref;
@@ -1333,10 +1343,36 @@ function boot(base) {
   const sidePick = $(".side-pick"), modeTog = $(".mode-tog"), modeName = $(".mode-name");
   function showMode() {
     wrap.classList.toggle("duo", mode === "duo");
-    modeName.textContent = MODES.find((m) => m[0] === mode)[1];
+    wrap.classList.toggle("four", mode === "four");
+    const md = MODES.find((m) => m[0] === mode);
+    modeName.innerHTML = md[1] + (md[3] ? `<span class="tag">${md[3]}</span>` : "");
+    if (mode === "four") startFour(); else stopFour();
     root.querySelector(".caps .me .who").textContent = mode === "duo" ? "White" : "You";
     root.querySelector(".caps .them .who").textContent = mode === "duo" ? "Black" : "Tano";
   }
+  // 4 Player lives in its own file and only downloads the first time someone picks it
+  let four = null, fourLoading = false, fourInvite = null;
+  const inviteFromHash = () => (location.hash.match(/4p=([a-z0-9]{8})/) || [])[1] || null;
+  function startFour() {
+    if (four || fourLoading) return;
+    fourLoading = true;
+    import(new URL("./four-player.js" + new URL(import.meta.url).search, import.meta.url).href).then((m) => {
+      fourLoading = false;
+      if (mode !== "four" || four) return;
+      four = m.mount({ root, wrap, boardCol: $(".board-col"), panel: $(".panel"), pieces: TANO_PIECES, capIcon, base: BASE, invite: fourInvite,
+        boardMax: BOARD_MAX, sidePad: MOBILE_SIDE_PAD, phoneMax: PIXEL_PIECES_BELOW, flipMs: DUO_FLIP_MS, hatchTile: HATCH_TILE, hatchS: HATCH_DRIFT_S,
+        checkS: CHECK_PULSE_S, small: SMALL_SIZE, mono: MONO_FONT, num: NUM_FONT });
+      fourInvite = null;
+    }).catch((e) => { fourLoading = false; console.warn("[tanobot] 4 player didn't load", e); });
+  }
+  function stopFour() { if (four) { four.destroy(); four = null; } }
+  // someone opened an invite link (tanodsgn.com/chess#4p=...) while already on the page
+  window.addEventListener("hashchange", () => {
+    const id = inviteFromHash(); if (!id) return;
+    if (four) { four.join(id); return; }
+    fourInvite = id;
+    if (mode !== "four") { mode = "four"; newGame(); } else startFour();
+  });
   const modeHead = $(".mode-head");
   modeHead.classList.add("bar");   // the whole Mode row is the button, on desktop and phones
   modeHead.addEventListener("click", (e) => { if (modeHead.classList.contains("bar") && !e.target.closest(".mode-tog")) modeTog.click(); });
@@ -1406,6 +1442,8 @@ function boot(base) {
 
   // ── start ──
   const resumed = restore();
+  fourInvite = inviteFromHash();
+  if (fourInvite) mode = "four";   // an invite link always opens 4 Player
   showMode();   // after restore(), so the label matches the saved game's mode (it used to show Tano for a resumed 2 Player game)
   render(false);
   updateButtons();
@@ -1413,6 +1451,7 @@ function boot(base) {
   fetch(BASE + "/chess/tano-book.json?v=20261129").then((r) => r.json()).then((b) => { BOOK = b; intro(); })
     .catch(() => { intro(); })
     .finally(() => {
+      if (mode === "four") { booted = true; return; }   // 4 Player runs its own game; don't wake the bot
       if (over) refreshStatus();
       else if (resumed && chess.history().length) { started = true; chess.turn() === me ? refreshStatus() : botTurn(); }
       else newGame();
