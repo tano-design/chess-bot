@@ -418,6 +418,7 @@ const css = `
     .board-col { position: relative; }
     .wrap .side-pick .pa-lbl { display: none; } .wrap .side-pick .mode-lbl { display: inline; } .wrap .side-pick .mode-tog { display: grid; }
     .wrap .side-pick.open .mode-list { display: grid; }
+    .wrap .side-pick .mode-list { max-width: 26rem; }
     .wrap .side-pick .mv-head { display: flex; justify-content: space-between; box-sizing: border-box; width: 100%; max-width: 26rem; border: 1px solid var(--btn-line); padding: .65rem .8rem; }
     .board-col .evalrow { flex-direction: row; position: absolute; left: 0; right: 0; top: calc(100% + .75rem); }
     .layout { margin-bottom: calc(.75rem + ${EVAL_ICON}px); }
@@ -558,8 +559,11 @@ const css = `
   .wrap.duo .side-seg, .wrap.duo .evalrow { display: none; }
   .side-pick .mv-head { margin-bottom: .9rem; }
   .wrap.duo .side-pick:not(.open) .mv-head { margin-bottom: 0; }
-  /* MODE picker is desktop only: phones keep the plain "Play as" label */
-  .side-pick .mode-lbl, .side-pick .mode-tog, .side-pick .mode-list { display: none; }
+  /* MODE picker: an outline bar on desktop and phones (opens the stacked mode panels) */
+  .side-pick .pa-lbl { display: none; } .side-pick .mode-lbl { display: inline; } .side-pick .mode-tog { display: grid; }
+  .side-pick.open .mode-list { display: grid; }
+  .side-pick .mv-head { display: flex; justify-content: space-between; align-items: center; box-sizing: border-box; width: 100%; border: 1px solid var(--btn-line); padding: .65rem .8rem; }
+  .side-pick .mode-list { max-width: none; }
   .move-list:not(.open) .moves { display: none; }
   /* tactical board (desktop, plus phones while TACTICAL_ON_PHONES is true). halftone dark squares, hairline grid, corner-bracket reticles, + crosshairs, thin eval bar */
   @media ${TACTICAL_ON_PHONES ? "all" : `(min-width: ${PIXEL_PIECES_BELOW + 1}px)`} {
@@ -1334,8 +1338,7 @@ function boot(base) {
     root.querySelector(".caps .them .who").textContent = mode === "duo" ? "Black" : "Tano";
   }
   const modeHead = $(".mode-head");
-  const markModeBar = () => modeHead.classList.toggle("bar", wrap.getBoundingClientRect().width >= TWO_COLUMN_AT);   // bar (clickable row) on desktop only
-  markModeBar(); if (window.ResizeObserver) new ResizeObserver(markModeBar).observe(wrap);
+  modeHead.classList.add("bar");   // the whole Mode row is the button, on desktop and phones
   modeHead.addEventListener("click", (e) => { if (modeHead.classList.contains("bar") && !e.target.closest(".mode-tog")) modeTog.click(); });
   modeTog.addEventListener("click", () => {
     const open = !sidePick.classList.contains("open");
@@ -1403,8 +1406,6 @@ function boot(base) {
 
   // ── start ──
   const resumed = restore();
-  // phones have no MODE picker, so a saved 2 Player game starts over as a game vs Tano there
-  if (mode === "duo" && window.matchMedia(`(max-width: ${TWO_COLUMN_AT - 1}px)`).matches) { mode = "bot"; chess = new Chess(); over = null; me = sidePref === "b" ? "b" : "w"; orient = me; }
   showMode();   // after restore(), so the label matches the saved game's mode (it used to show Tano for a resumed 2 Player game)
   render(false);
   updateButtons();
