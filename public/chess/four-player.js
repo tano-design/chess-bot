@@ -1,0 +1,422 @@
+// TANOMATE 4 Player (in testing). Downloaded only when someone picks 4 Player in the Mode list,
+// so nobody else pays for it. Two teams of two (South + North vs West + East) on a 14x14 board.
+//   Same device: pass-and-play, the board turns to whoever is up.
+//   Online: one invite link (tanodsgn.com/chess#4p=<id>); each friend opens it and takes a free color.
+//           Moves are checked by the server (api/4p.js, same rules file as here) and the page polls for changes.
+import "./four-rules.js";
+const R = globalThis.FourRules;
+
+// ── settings ────────────────────────────────────────────────────────────────
+// team colors per theme: [color, name]. tano's picks (subject to change): bone + steel blue vs safety orange + olive
+const SEAT_COLORS = {
+  dark:  { S: ["#c4bfb3", "Bone"],  N: ["#7f9bb3", "Steel blue"], W: ["#d9822b", "Orange"], E: ["#7d8656", "Olive"] },
+  light: { S: ["#ffffff", "White"], N: ["#9cbad2", "Steel blue"], W: ["#f29a45", "Orange"], E: ["#a3ad78", "Olive"] },
+};
+const OUTLINE = { dark: "#0e0e0e", light: "#191919" };   // piece outline, same as the 2 player board
+const TEAM_NAME = ["Team A", "Team B"];
+const ROT = { S: 0, W: -90, N: -180, E: -270 };          // board turn so that seat sits at the bottom
+const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+const POLL_MS = 1500, POLL_HIDDEN_MS = 6000;             // online: how often to check for moves (tab visible / hidden)
+const LOCAL_KEY = "tanomate-4p-local", PREF_KEY = "tanomate-4p";
+const PIECE_PAD = 60;
+
+const css = (o) => `
+  .wrap .f4-panel > *, .wrap .f4-mv > * { order: 0; }
+  .wrap .f4-panel [hidden], .wrap .f4-mv[hidden] { display: none !important; }
+  .f4-panel { order: 6; display: flex; flex-direction: column; gap: 1.1rem; min-width: 0; }
+  .f4-mv { order: 9; }
+  .f4-box { position: relative; width: 100%; max-width: ${o.boardMax}; aspect-ratio: 1; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  @media (max-width: ${o.phoneMax}px) {   /* phones: the board runs edge to edge, past the page padding */
+    .f4-box { width: calc(100% + 2 * ${o.sidePad}); max-width: none; margin-inline: calc(-1 * ${o.sidePad}); }
+  }
+  .f4-board { position: absolute; inset: 0; display: grid; grid-template: repeat(14, 1fr) / repeat(14, 1fr); transition: transform .6s cubic-bezier(.6,0,.2,1); }
+  .f4-sq { position: relative; background: var(--sq-light); box-shadow: inset 0 0 0 .5px var(--line); }
+  .f4-sq.d { background: repeating-linear-gradient(135deg, var(--sq-hatch) 0 1px, transparent 1px 6px) 0 0 / ${o.hatchTile}px ${o.hatchTile}px, var(--sq-dark);
+             animation: hatch-drift ${o.hatchS}s linear infinite; }
+  .f4-sq.v { cursor: pointer; }
+  .f4-sq svg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; transition: transform .6s cubic-bezier(.6,0,.2,1); }
+  .f4-sq.last::before, .f4-sq.chk::before { content: ""; position: absolute; inset: 0; pointer-events: none; }
+  .f4-sq.last::before { background: color-mix(in srgb, var(--pink) 30%, transparent); }
+  .f4-sq.chk::before { background: radial-gradient(circle, var(--pink) 0%, color-mix(in srgb, var(--pink) 45%, transparent) 45%, transparent 72%); animation: check-pulse ${o.checkS}s ease-in-out infinite; }
+  .f4-sq.sel::after, .f4-sq.cap::after { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; --c: var(--pink); --k: 2px; --len: 18%;
+    background:
+      linear-gradient(var(--c), var(--c)) top left / var(--len) var(--k) no-repeat, linear-gradient(var(--c), var(--c)) top left / var(--k) var(--len) no-repeat,
+      linear-gradient(var(--c), var(--c)) top right / var(--len) var(--k) no-repeat, linear-gradient(var(--c), var(--c)) top right / var(--k) var(--len) no-repeat,
+      linear-gradient(var(--c), var(--c)) bottom left / var(--len) var(--k) no-repeat, linear-gradient(var(--c), var(--c)) bottom left / var(--k) var(--len) no-repeat,
+      linear-gradient(var(--c), var(--c)) bottom right / var(--len) var(--k) no-repeat, linear-gradient(var(--c), var(--c)) bottom right / var(--k) var(--len) no-repeat; }
+  .f4-sq.dot::after { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none;
+    background: linear-gradient(var(--pink), var(--pink)) center / 20% 2px no-repeat, linear-gradient(var(--pink), var(--pink)) center / 2px 20% no-repeat; }
+  @media (prefers-reduced-motion: reduce) { .f4-sq.d, .f4-sq.chk::before { animation: none; } .f4-board, .f4-sq svg { transition: none; } }
+  .f4-where .tag, .f4-note .tag { font: inherit; }
+  .f4-note { color: var(--mute); }
+  .f4-seats { display: grid; border: 1px solid var(--btn-line); }
+  .f4-seat { display: flex; align-items: center; gap: .7rem; padding: .55rem .8rem; min-height: 2.6rem; }
+  .f4-seat + .f4-seat { border-top: 1px solid var(--line); }
+  .f4-seat.up { background: var(--field); }
+  .f4-seat i { width: 12px; height: 12px; flex: none; box-shadow: 0 0 0 1px var(--mute); }
+  .f4-seat .nm { flex: 1 1 auto; min-width: 0; }
+  .f4-seat .tm, .f4-seat .st { font: 500 ${o.small}/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); white-space: nowrap; }
+  .f4-seat .st.you, .f4-seat .st.turn { color: var(--pink); }
+  .light .f4-seat .st.you, .light .f4-seat .st.turn { color: var(--pink-dark); }
+  .f4-seat .on, .f4-seat .off { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  .f4-seat .on { background: var(--pink); } .f4-seat .off { box-shadow: inset 0 0 0 1px var(--mute); }
+  .f4-seat .btn { padding: .45rem .7rem; font-size: ${o.small}; }
+  .f4-invite { display: flex; gap: 6px; align-items: stretch; min-width: 0; }
+  .f4-invite .lnk { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid var(--btn-line); padding: .6rem .7rem;
+    font: 400 ${o.small}/1.2 ${o.num}; color: var(--fg); user-select: all; -webkit-user-select: all; }
+  .f4-invite .btn { white-space: nowrap; flex: none; }
+  .f4-err { color: var(--pink); min-height: 0; }
+  .light .f4-err { color: var(--pink-dark); }
+  .f4-err:empty { display: none; }
+  .f4-panel .row-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+  .f4-panel .row-btns .btn { flex: none; }
+  .f4-panel .row-btns .btn[hidden] { display: none; }
+  .f4-panel .caps .who { width: 4.6em; }
+  .f4-mv .moves { grid-template-columns: 2em repeat(4, minmax(0, 6.2em)); max-width: 30rem; }
+  .f4-mv .moves span { overflow: hidden; white-space: nowrap; }
+`;
+
+export function mount(o) {
+  const { root, wrap } = o;
+  const style = document.createElement("style");
+  style.textContent = css(o);
+  root.appendChild(style);
+
+  // ── DOM ──
+  const box = document.createElement("div");
+  box.className = "f4-box";
+  box.innerHTML = `<div class="f4-board" role="group" aria-label="4 player chess board"></div>`;
+  o.boardCol.prepend(box);
+  const boardEl = box.firstElementChild;
+
+  const panel = document.createElement("div");
+  panel.className = "f4-panel";
+  panel.innerHTML = `
+    <div class="seg f4-where" role="group" aria-label="Where"><button type="button" data-w="local" aria-pressed="true"><span class="t">Same device</span></button><button type="button" data-w="online" aria-pressed="false"><span class="t">Online</span></button></div>
+    <div class="status" aria-live="polite"><div class="main"></div><div class="sub"></div></div>
+    <div class="f4-err"></div>
+    <div class="f4-invite" hidden><div class="lnk"></div><button class="btn" type="button" data-act="copy"><span class="t">Copy invite</span></button></div>
+    <div class="f4-seats"></div>
+    <div class="row-btns">
+      <button class="btn primary" type="button" data-act="create"><span class="t">Create game</span></button>
+      <button class="btn" type="button" data-act="rejoin"><span class="t">Rejoin last game</span></button>
+      <button class="btn primary" type="button" data-act="new"><span class="t">New game</span></button>
+      <button class="btn" type="button" data-act="undo"><span class="t">Undo</span></button>
+      <button class="btn" type="button" data-act="rematch"><span class="t">Rematch</span></button>
+      <button class="btn" type="button" data-act="resign"><span class="t">Resign</span></button>
+      <button class="btn" type="button" data-act="leave"><span class="t">Leave</span></button>
+    </div>
+    <div class="caps f4-caps" aria-label="Captured pieces"></div>`;
+  const mv = document.createElement("div");
+  mv.className = "move-list f4-mv";
+  mv.innerHTML = `<div class="mv-head"><div class="label">Moves</div><button class="mv-tog" type="button" aria-expanded="false" aria-label="Show moves"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.75L3.5 3.75L6 6.25L8.5 3.75L9.5 4.75L6 8.25Z" fill="currentColor"/></svg></button></div><div class="moves"></div>`;
+  o.panel.append(panel, mv);
+  const q = (s) => panel.querySelector(s);
+  const mainEl = q(".status .main"), subEl = q(".status .sub"), errEl = q(".f4-err"), seatsEl = q(".f4-seats"), capsEl = q(".f4-caps");
+  const invEl = q(".f4-invite"), lnkEl = q(".f4-invite .lnk"), movesEl = mv.querySelector(".moves"), mvTog = mv.querySelector(".mv-tog");
+  const btn = (a) => q(`[data-act="${a}"]`);
+
+  // ── state ──
+  let pref = {};
+  try { pref = JSON.parse(localStorage.getItem(PREF_KEY) || "{}") || {}; } catch (e) {}
+  let where = pref.where === "online" ? "online" : "local";
+  let st = loadLocal() || R.initial();    // shown game (local game, or the online game rebuilt from its moves)
+  let localSt = st;
+  let sel = null, targets = [], ang = 0, view = st.turn, flipT = null;
+  // online
+  let gid = null, token = null, you = null, seats = {}, ver = 0, pv = "", pollT = null, busy = false, alive = true;
+  const API = o.base + "/api/4p";
+
+  const theme = () => (wrap.classList.contains("light") ? "light" : "dark");
+  const C = () => SEAT_COLORS[theme()];
+  const savePref = () => { try { localStorage.setItem(PREF_KEY, JSON.stringify({ where, game: pref.game || null })); } catch (e) {} };
+
+  function replay(moves, over) {
+    let s = R.initial();
+    for (const m of moves) {
+      const mm = R.legal(s, m.from[0], m.from[1]).find((x) => x.to[0] === m.to[0] && x.to[1] === m.to[1]);
+      if (!mm) break;
+      s = R.move(s, mm);
+    }
+    if (over && !s.over) s.over = over;
+    return s;
+  }
+  function loadLocal() {
+    try {
+      const h = JSON.parse(localStorage.getItem(LOCAL_KEY) || "null");
+      if (!h) return null;
+      return replay(h.moves || [], h.over || null);
+    } catch (e) { return null; }
+  }
+  function saveLocal() {
+    try { localStorage.setItem(LOCAL_KEY, JSON.stringify({ moves: localSt.history.map((h) => ({ from: h.from, to: h.to })), over: localSt.over && localSt.over.result === "resign" ? localSt.over : null })); } catch (e) {}
+  }
+
+  // ── drawing ──
+  function pieceSvg(s, t, rot) {
+    const out = OUTLINE[theme()], col = C()[s][0];
+    return `<svg viewBox="${-PIECE_PAD} ${-PIECE_PAD} ${1080 + 2 * PIECE_PAD} ${1080 + 2 * PIECE_PAD}" aria-hidden="true" style="--fc:${col};--ps:${out};--pd:${out};--kc:${col};--kcs:none;transform:rotate(${rot}deg)">${o.pieces[t]}</svg>`;
+  }
+  const full = () => R.SEATS.every((s) => seats[s] && seats[s].taken);
+  const online = () => where === "online" && gid;
+  const canMove = () => !st.over && (where === "local" || (online() && you && st.turn === you && full()));
+
+  function drawBoard() {
+    const face = where === "local" ? view : (you || "S");
+    let rot = ROT[face];
+    while (rot - ang > 180) rot -= 360;
+    while (ang - rot > 180) rot += 360;
+    ang = rot;
+    const last = st.history[st.history.length - 1], chk = new Set();
+    if (!st.over) for (const s of R.SEATS) if (R.inCheck(st, s)) { const k = R.kingOf(st, s); if (k) chk.add(k + ""); }
+    let h = "";
+    for (let r = 0; r < 14; r++) for (let c = 0; c < 14; c++) {
+      if (!R.onBoard(r, c)) { h += "<div></div>"; continue; }
+      const p = st.board[r][c], k = r + "," + c, cls = ["f4-sq", (r + c) % 2 ? "d" : "l"];
+      if (canMove()) cls.push("v");
+      if (last && (last.from + "" === k || last.to + "" === k)) cls.push("last");
+      if (sel && sel + "" === k) cls.push("sel");
+      if (chk.has(k)) cls.push("chk");
+      if (targets.some((m) => m.to + "" === k)) cls.push(p ? "cap" : "dot");
+      h += `<div class="${cls.join(" ")}" data-r="${r}" data-c="${c}">${p ? pieceSvg(p.s, p.t, -rot) : ""}</div>`;
+    }
+    boardEl.innerHTML = h;
+    boardEl.style.transform = `rotate(${rot}deg)`;
+  }
+
+  function overText(ov) {
+    const S = C();
+    if (ov.result === "stalemate") return ["Draw", `${S[ov.loser][1]} has no legal moves.`];
+    const winTeam = ov.winners ? R.TEAM[ov.winners[0]] : 1 - R.TEAM[ov.loser];
+    const main = `${TEAM_NAME[winTeam]} wins${you && R.TEAM[you] === winTeam ? "!" : ""}`;
+    const sub = ov.result === "mate" ? `${S[ov.loser][1]} is checkmated.` : ov.result === "resign" ? `${S[ov.loser][1]} resigned.` : `${S[ov.loser][1]}'s king was taken.`;
+    return [main, sub];
+  }
+
+  function draw() {
+    drawBoard();
+    const S = C();
+    const teams = `${S.S[1]} + ${S.N[1]} vs ${S.W[1]} + ${S.E[1]}.`;
+    let main = "", sub = "";
+    const inC = st.over ? [] : R.SEATS.filter((s) => R.inCheck(st, s));
+    const checkLine = inC.length ? `${inC.map((s) => S[s][1]).join(" and ")} ${inC.length > 1 ? "are" : "is"} in check.` : "";
+    if (where === "online" && !gid) {
+      main = "Play online";
+      sub = "In testing. Create a game, send the link to three friends, and everyone picks a color.";
+    } else if (st.over) {
+      [main, sub] = overText(st.over);
+    } else if (where === "online" && !full()) {
+      const n = R.SEATS.filter((s) => seats[s] && seats[s].taken).length;
+      main = `Waiting for players ${n}/4`;
+      sub = you ? "Send the invite. The game starts when all four colors are taken." : "Pick a free color to join.";
+    } else {
+      main = where === "online" && st.turn === you ? "Your move" : `${S[st.turn][1]} to move`;
+      sub = checkLine || (where === "online" ? (you ? `You're ${S[you][1]}, ${TEAM_NAME[R.TEAM[you]]}. ${teams}` : "Watching.") : `In testing. Pass the device after each move. ${teams}`);
+    }
+    mainEl.textContent = main;
+    subEl.textContent = sub;
+
+    // where toggle
+    panel.querySelectorAll(".f4-where button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.w === where)));
+    // invite link
+    invEl.hidden = !online();
+    if (online()) lnkEl.textContent = inviteUrl();
+    // seats
+    const showSeats = where === "local" || gid;
+    seatsEl.hidden = !showSeats;
+    if (showSeats) seatsEl.innerHTML = R.SEATS.map((k) => {
+      const up = !st.over && k === st.turn && (where === "local" || full());
+      let right = "";
+      if (where === "local") right = up ? `<span class="st turn">Up</span>` : "";
+      else {
+        const t = seats[k] || {};
+        if (!t.taken) right = you ? `<span class="st">Open</span>` : `<button class="btn" type="button" data-seat="${k}"><span class="t">Take seat</span></button>`;
+        else if (k === you) right = `<span class="st you">You</span>`;
+        else right = `<span class="${t.online ? "on" : "off"}" title="${t.online ? "Here" : "Away"}"></span>`;
+      }
+      return `<div class="f4-seat${up ? " up" : ""}"><i style="background:${S[k][0]}"></i><span class="nm">${S[k][1]}</span><span class="tm">${TEAM_NAME[R.TEAM[k]]}</span>${right}</div>`;
+    }).join("");
+    // buttons
+    const loc = where === "local";
+    btn("create").hidden = !(where === "online" && !gid);
+    btn("rejoin").hidden = !(where === "online" && !gid && pref.game);
+    btn("new").hidden = !loc;
+    btn("undo").hidden = !loc;
+    btn("undo").disabled = !st.history.length;
+    btn("rematch").hidden = !(online() && you && st.over);
+    btn("resign").hidden = !(loc || (online() && you && full())) ;
+    btn("resign").disabled = !!st.over || (loc && !st.history.length);
+    btn("leave").hidden = !online();
+    // captured, per team
+    const showGame = loc || gid;
+    capsEl.hidden = !showGame;
+    if (showGame) {
+      const took = [[], []];
+      for (const x of st.history) if (x.cap) took[R.TEAM[x.seat]].push(x.cap);
+      const score = took.map((a) => a.reduce((n, p) => n + VAL[p.t], 0));
+      capsEl.innerHTML = [0, 1].map((t) => {
+        const a = took[t].slice().sort((x, y) => VAL[x.t] - VAL[y.t] || (x.s < y.s ? -1 : 1));
+        const d = score[t] - score[1 - t];
+        let row = "", prev = null, i = 0;
+        for (const p of a) { const same = prev && prev.t === p.t && prev.s === p.s; i = same ? i + 1 : 0; row += `<span class="grp" style="fill:${S[p.s][0]}">${o.capIcon(p.t, "x", i)}</span>`; prev = p; }
+        return `<div class="side"><span class="who">${TEAM_NAME[t]}</span><span class="row">${row}</span><span class="adv">${d > 0 ? "+" + d : ""}</span></div>`;
+      }).join("");
+    }
+    // moves, one row per round (S W N E)
+    mv.hidden = !showGame;
+    let mh = "", row = [];
+    st.history.forEach((x, i) => {
+      row.push(`<span style="color:${S[x.seat][0]}">${R.san(x)}</span>`);
+      if (row.length === 4 || i === st.history.length - 1) { mh += `<span class="n">${Math.floor(i / 4) + 1}.</span>${row.join("")}${"<span></span>".repeat(4 - row.length)}`; row = []; }
+    });
+    movesEl.innerHTML = mh;
+    movesEl.scrollTop = movesEl.scrollHeight;
+  }
+
+  // ── moves list dropdown (shares the 2 player setting) ──
+  let mvOpen = false;
+  try { mvOpen = localStorage.getItem("tanomate-moves") === "open"; } catch (e) {}
+  const showMv = () => { mv.classList.toggle("open", mvOpen); mvTog.setAttribute("aria-expanded", String(mvOpen)); mvTog.setAttribute("aria-label", mvOpen ? "Hide moves" : "Show moves"); };
+  mvTog.addEventListener("click", () => { mvOpen = !mvOpen; try { localStorage.setItem("tanomate-moves", mvOpen ? "open" : "closed"); } catch (e) {} showMv(); });
+  showMv();
+
+  // ── errors ──
+  let errT = null;
+  function err(m) { errEl.textContent = m || ""; clearTimeout(errT); if (m) errT = setTimeout(() => { errEl.textContent = ""; }, 4000); }
+
+  // ── board clicks ──
+  boardEl.addEventListener("click", (e) => {
+    const sq = e.target.closest(".f4-sq");
+    if (!sq || !canMove()) return;
+    const r = +sq.dataset.r, c = +sq.dataset.c;
+    const m = targets.find((x) => x.to[0] === r && x.to[1] === c);
+    if (m) {
+      sel = null; targets = [];
+      if (where === "local") {
+        st = localSt = R.move(st, m); saveLocal(); draw();
+        clearTimeout(flipT); flipT = setTimeout(() => { view = st.turn; draw(); }, o.flipMs);
+      } else {
+        st = R.move(st, m); draw();   // show it right away; the server answer replaces it
+        send("move", { from: m.from, to: m.to });
+      }
+      return;
+    }
+    const p = st.board[r][c];
+    const mine = where === "local" ? st.turn : you;
+    if (p && p.s === mine && !(sel && sel[0] === r && sel[1] === c)) { sel = [r, c]; targets = R.legal(st, r, c); }
+    else { sel = null; targets = []; }
+    draw();
+  });
+
+  // ── online ──
+  const inviteUrl = () => `${location.origin}${location.pathname}#4p=${gid}`;
+  function apply(m) {
+    ver = m.v; pv = m.pv || ""; you = m.you; seats = m.seats;
+    const before = st.history.length;
+    st = replay(m.moves, m.over);
+    if (st.history.length !== before) { sel = null; targets = []; }
+    draw();
+  }
+  async function poll() {
+    clearTimeout(pollT);
+    if (!alive || !gid) return;
+    const id = gid;
+    try {
+      const r = await fetch(`${API}?id=${id}&token=${token}&v=${ver}&pv=${pv}`, { cache: "no-store" });
+      const j = await r.json();
+      if (!alive || id !== gid) return;
+      if (r.status === 404) { err(j.error); leave(true); return; }
+      if (r.ok && !j.same) apply(j);
+    } catch (e) {}
+    if (alive && id === gid) pollT = setTimeout(poll, document.hidden ? POLL_HIDDEN_MS : POLL_MS);
+  }
+  const onVis = () => { if (!document.hidden && gid) poll(); };
+  document.addEventListener("visibilitychange", onVis);
+  async function send(a, body) {
+    if (busy) return;
+    busy = true;
+    try {
+      const r = await fetch(`${API}?a=${a}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: gid, token, ...body }) });
+      const j = await r.json();
+      if (r.ok) apply(j); else { err(j.error || "Something went wrong."); poll(); }
+    } catch (e) { err("Couldn't reach the game server."); }
+    busy = false;
+  }
+  function join(id) {
+    gid = id; where = "online"; pref.game = id; savePref();
+    const k = "tanomate-4p-token-" + id;
+    try { token = localStorage.getItem(k); } catch (e) {}
+    if (!token) {
+      token = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now() + String(Math.random()).slice(2)).replace(/-/g, "");
+      try { localStorage.setItem(k, token); } catch (e) {}
+    }
+    you = null; seats = {}; ver = 0; pv = ""; st = R.initial(); sel = null; targets = [];
+    draw(); poll();
+  }
+  function leave(gone) {
+    clearTimeout(pollT);
+    if (gone) pref.game = null;
+    gid = null; you = null; seats = {}; ver = 0; pv = ""; st = R.initial(); sel = null; targets = [];
+    savePref(); draw();
+  }
+  function setWhere(w) {
+    if (w === where && (w === "local" || gid || !pref.game)) { draw(); return; }
+    where = w; sel = null; targets = [];
+    if (w === "local") { clearTimeout(pollT); gid = null; st = localSt; view = st.turn; savePref(); draw(); }
+    else { savePref(); if (pref.game) join(pref.game); else { st = R.initial(); draw(); } }
+  }
+
+  // ── buttons ──
+  panel.addEventListener("click", async (e) => {
+    const w = e.target.closest(".f4-where button");
+    if (w) { setWhere(w.dataset.w); return; }
+    const seat = e.target.closest("[data-seat]");
+    if (seat) { send("claim", { seat: seat.dataset.seat }); return; }
+    const b = e.target.closest("[data-act]");
+    if (!b || b.disabled) return;
+    const a = b.dataset.act;
+    if (a === "new") { st = localSt = R.initial(); sel = null; targets = []; view = "S"; saveLocal(); draw(); }
+    if (a === "undo") { const h = st.history[st.history.length - 1]; if (!h) return; st = localSt = h.prev; st.over = null; sel = null; targets = []; view = st.turn; saveLocal(); draw(); }
+    if (a === "resign") {
+      if (where === "local") { st = localSt = { ...st, over: { result: "resign", loser: st.turn } }; sel = null; targets = []; saveLocal(); draw(); }
+      else send("resign", {});
+    }
+    if (a === "rematch") send("rematch", {});
+    if (a === "leave") leave(false);
+    if (a === "rejoin" && pref.game) join(pref.game);
+    if (a === "create") {
+      b.disabled = true;
+      try {
+        const r = await fetch(`${API}?a=create`, { method: "POST" });
+        const j = await r.json();
+        if (j.id) join(j.id); else err(j.error || "Couldn't create a game.");
+      } catch (e2) { err("Couldn't reach the game server."); }
+      b.disabled = false;
+    }
+    if (a === "copy") {
+      const u = inviteUrl(), t = b.querySelector(".t");
+      try {
+        if (navigator.share && matchMedia(`(max-width: ${o.phoneMax}px)`).matches) await navigator.share({ title: "TANOMATE 4 Player", text: "Play 4 player chess with me", url: u });
+        else { await navigator.clipboard.writeText(u); t.textContent = "Copied"; setTimeout(() => { t.textContent = "Copy invite"; }, 1600); }
+      } catch (e2) {}
+    }
+  });
+
+  // theme follows the site toggle (the main game flips the .light class on .wrap)
+  const themeObs = new MutationObserver(() => draw());
+  themeObs.observe(wrap, { attributes: true, attributeFilter: ["class"] });
+
+  if (o.invite) join(o.invite);
+  else if (where === "online" && pref.game) join(pref.game);
+  else draw();
+
+  return {
+    join,
+    destroy() {
+      alive = false; clearTimeout(pollT); clearTimeout(flipT); clearTimeout(errT);
+      document.removeEventListener("visibilitychange", onVis);
+      themeObs.disconnect();
+      box.remove(); panel.remove(); mv.remove(); style.remove();
+    },
+  };
+}
