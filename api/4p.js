@@ -1,6 +1,6 @@
 // TANOMATE 4 Player online (Teams). Vercel function + the same Redis database as the wins counter.
 // Turn-based, so the page polls for changes every second or two instead of holding a live connection.
-//   POST /api/4p?a=create                     -> { id }
+//   POST /api/4p?a=create  body { ffa }       -> { id }   (ffa: free for all instead of teams)
 //   GET  /api/4p?id=..&token=..&v=N           -> full state, or { same: true } if nothing changed since version N
 //   POST /api/4p?a=claim|move|resign|rematch  body { id, token, seat | from, to }
 // Every move is checked with public/chess/four-rules.js, the same rules file the page uses.
@@ -26,8 +26,10 @@ async function redis() {
 }
 
 function replay(g) {
-  let st = R.initial();
-  for (const mv of g.moves) { const m = R.legal(st, mv.from[0], mv.from[1]).find((x) => x.to[0] === mv.to[0] && x.to[1] === mv.to[1]); if (!m) break; st = R.move(st, m); }
+  let st = R.initial(!!g.ffa);
+  for (const mv of g.moves) {
+    if (mv.resign) { if (st.over) break; st = R.resign(st, mv.resign); continue; }
+    const m = R.legal(st, mv.from[0], mv.from[1]).find((x) => x.to[0] === mv.to[0] && x.to[1] === mv.to[1]); if (!m) break; st = R.move(st, m); }
   if (g.over && !st.over) st.over = g.over;
   return st;
 }
@@ -36,7 +38,8 @@ function view(g, token) {
   const now = Date.now(), seats = {};
   for (const s of R.SEATS) seats[s] = g.seats[s] ? { taken: true, online: s === you || now - (g.seen[s] || 0) < ONLINE_MS } : { taken: false };
   const st = replay(g);
-  return { id: g.id, v: g.v, you, seats, moves: g.moves, turn: st.turn, over: st.over ? { result: st.over.result, loser: st.over.loser, winners: st.over.winners || null } : null };
+  return { id: g.id, v: g.v, ffa: !!g.ffa, you, seats, moves: g.moves, turn: st.turn, out: st.out,
+    over: st.over ? { result: st.over.result, loser: st.over.loser || null, winner: st.over.winner || null, winners: st.over.winners || null } : null };
 }
 
 // read-modify-write with optimistic locking, so two players acting at once can't overwrite each other
@@ -71,7 +74,7 @@ export default async function handler(req, res) {
     const r = await redis();
     if (req.method === "POST" && q.a === "create") {
       let id; for (let i = 0; i < 5; i++) { id = newId(); if (!(await r.exists(key(id)))) break; }
-      await r.set(key(id), JSON.stringify({ id, v: 1, moves: [], seats: {}, seen: {}, over: null, created: Date.now() }), { EX: TTL_S });
+      await r.set(key(id), JSON.stringify({ id, v: 1, ffa: !!body.ffa, moves: [], seats: {}, seen: {}, over: null, created: Date.now() }), { EX: TTL_S });
       return res.status(200).json({ id });
     }
     const id = String(q.id || body.id || "");
@@ -119,7 +122,11 @@ export default async function handler(req, res) {
         if (!m) return { error: "Illegal move.", status: 409 };
         g.moves.push({ from: m.from, to: m.to }); return;
       }
-      if (a === "resign") { if (st.over) return { error: "The game is over.", status: 409 }; g.over = { result: "resign", loser: mine, winners: R.TEAM[mine] === 0 ? ["W", "E"] : ["S", "N"] }; return; }
+      if (a === "resign") {
+        if (st.over) return { error: "The game is over.", status: 409 };
+        if (st.out[mine]) return { error: "You're already out.", status: 409 };
+        g.moves.push({ resign: mine }); return;
+      }
       if (a === "rematch") { if (!st.over) return { error: "Finish this game first.", status: 409 }; g.moves = []; g.over = null; return; }
       return { error: "Unknown action.", status: 400 };
     });
