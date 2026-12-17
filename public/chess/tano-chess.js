@@ -464,13 +464,17 @@ const css = `
   .sq.hint.cap::after { width: 80%; height: 80%; background: transparent; border: 2px solid var(--pink); opacity: .75; }
   .sq.over { box-shadow: inset 0 0 0 3px var(--pink); }
   /* captured material under the board: what you've taken (left) and what tano has taken (right), +N for whoever is ahead */
-  .caps { display: flex; justify-content: space-between; align-items: center; gap: 1rem; width: 100%; max-width: ${BOARD_MAX}; min-height: 22px; }
-  .caps .side { display: flex; align-items: center; gap: .6rem; min-width: 0; }
+  .caps { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; width: 100%; max-width: ${BOARD_MAX}; min-height: 22px; }
+  /* everything sits on one baseline: the piece bases and the bottom of the text line up */
+  .caps .side { display: flex; align-items: baseline; gap: .6rem; min-width: 0; }
   .caps .side.them { flex-direction: row-reverse; }
   .caps .who { font: 500 ${SMALL_SIZE}/1 ${MONO_FONT}; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
-  .caps .row { display: flex; align-items: center; gap: 5px; color: var(--fg); }
-  .caps .grp { display: flex; }
-  .caps svg { width: 20px; height: 20px; flex: none; fill: currentColor; }
+  .caps .row { display: flex; align-items: baseline; gap: 5px; }
+  .caps .grp { display: flex; align-items: baseline; }
+  .caps svg { width: 20px; height: 20px; flex: none; display: block; overflow: visible; stroke-width: 40; stroke-linejoin: round; paint-order: stroke; }
+  /* captured pieces keep their real colors from the board, with the board's outline */
+  .caps .cw { fill: var(--w-pl); stroke: var(--w-ps); }
+  .caps .cb { fill: var(--b-pxfill, var(--b-pk)); stroke: var(--b-ps); }
   .caps .grp svg + svg { margin-left: -6px; }
   .caps .adv { font: 400 ${SMALL_SIZE}/1 ${NUM_FONT}; color: var(--mute); }
   .caps .adv:empty { display: none; }
@@ -725,18 +729,18 @@ function boot(base) {
   let orient = "w";
   // captured material rows under the board (replaced the eval bar: it gave the game away)
   const capMe = $(".caps .me .row"), capThem = $(".caps .them .row");
-  const capIcon = (t) => `<svg viewBox="${CAP_VB}"><path fill-rule="evenodd" d="${CAP_PIECES[t]}"/></svg>`;
+  const capIcon = (t, c) => `<svg class="c${c}" viewBox="${CAP_VB}"><path fill-rule="evenodd" d="${CAP_PIECES[t]}"/></svg>`;
   function setEval() {}   // engine eval is no longer shown
   function paintEval() {
     const took = { w: [], b: [] };
     for (const m of chess.history({ verbose: true })) if (m.captured) took[m.color].push(m.captured);
     let mat = 0;   // material on the board, visitor minus tano (counts promotions too)
     for (const row of chess.board()) for (const p of row) if (p) mat += (p.color === me ? 1 : -1) * VALUE[p.type];
-    const draw = (list, adv) => "pnbrq".split("").map((t) => list.filter((x) => x === t)).filter((g) => g.length)
-      .map((g) => `<span class="grp">${g.map(capIcon).join("")}</span>`).join("") + `<span class="adv">${adv > 0 ? "+" + adv : ""}</span>`;
+    const draw = (list, c, adv) => "pnbrq".split("").map((t) => list.filter((x) => x === t)).filter((g) => g.length)
+      .map((g) => `<span class="grp">${g.map((t) => capIcon(t, c)).join("")}</span>`).join("") + `<span class="adv">${adv > 0 ? "+" + adv : ""}</span>`;
     const tano = me === "w" ? "b" : "w";
-    capMe.innerHTML = draw(took[me], mat);
-    capThem.innerHTML = draw(took[tano], -mat);
+    capMe.innerHTML = draw(took[me], tano, mat);
+    capThem.innerHTML = draw(took[tano], me, -mat);
   }
   let undosLeft = UNDOS_PER_GAME;
   let lastQuip = "";
