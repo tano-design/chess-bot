@@ -406,9 +406,7 @@ const css = `
   .foot { order: 11; }   /* phones: record + visitors count at the very bottom, under Moves */
   .status { order: 6; } .row-btns { order: 7; } .side-pick { order: 8; } .caps { order: 9; } .move-list { order: 10; }
   .row-btns { display: flex; }
-  .row-btns .btn { flex: none; white-space: nowrap; width: 2.6rem; height: 2.6rem; padding: 0; }
-  .row-btns .btn .t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .row-btns .btn .ic { display: block; }
+  .row-btns .btn { flex: 1 1 auto; white-space: nowrap; }
   .seg { width: 100%; } .seg button { flex: 1; text-align: center; }
   @container (min-width: ${TWO_COLUMN_AT}px) {
     .layout { display: grid; gap: 1.5rem; grid-template-columns: minmax(0, ${BOARD_MAX}) minmax(0, ${PANEL_MAX}); align-items: start; }
@@ -416,12 +414,12 @@ const css = `
     .board-col { margin: 0; order: 0; }
     .caps { order: 6; } .move-list { order: 9; }
     .board-col { position: relative; }
+    .wrap .side-pick .pa-lbl { display: none; } .wrap .side-pick .mode-lbl { display: inline; } .wrap .side-pick .mode-tog { display: grid; }
+    .wrap .side-pick.open .mode-list { display: flex; }
     .board-col .evalrow { flex-direction: row; position: absolute; left: 0; right: 0; top: calc(100% + .75rem); }
     .layout { margin-bottom: calc(.75rem + ${EVAL_ICON}px); }
     .row-btns { display: flex; flex-wrap: wrap; }
-    .row-btns .btn { flex: none; width: auto; height: auto; padding: ${BTN_PAD}; }
-    .row-btns .btn .t { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
-    .row-btns .btn .ic { display: none; }
+    .row-btns .btn { flex: none; }
     .wrap { --dot-nudge: ${TITLE_DOT_NUDGE}px; }
     .seg { width: max-content; } .seg button { flex: none; }
     /* real record sits in the right column, bottom edge level with the board's bottom edge;
@@ -525,9 +523,8 @@ const css = `
   .wrap.duo .side-seg, .wrap.duo .evalrow { display: none; }
   .side-pick .mv-head { margin-bottom: .5rem; }
   .wrap.duo .side-pick:not(.open) .mv-head { margin-bottom: 0; }
-  /* phones: New / Undo / Flip / Resign as square icon buttons (text stays for screen readers) */
-  .btn .ic { display: none; width: 18px; height: 18px; fill: currentColor; }
-  .row-btns .btn { gap: 0; }
+  /* MODE picker is desktop only: phones keep the plain "Play as" label */
+  .side-pick .mode-lbl, .side-pick .mode-tog, .side-pick .mode-list { display: none; }
   .move-list:not(.open) .moves { display: none; }
   /* tactical board (desktop, plus phones while TACTICAL_ON_PHONES is true). halftone dark squares, hairline grid, corner-bracket reticles, + crosshairs, thin eval bar */
   @media ${TACTICAL_ON_PHONES ? "all" : `(min-width: ${PIXEL_PIECES_BELOW + 1}px)`} {
@@ -740,17 +737,17 @@ function buildUI() {
         <p class="lede"></p>
         <div class="stats">${["Rapid", "Daily", "Blitz"].map((k) => `<div class="stat"><div class="k">${k}</div><div class="v" data-v>${Array.from({ length: 4 }, () => scrChar("0")).join("")}</div></div>`).join("")}</div>
         <div class="side-pick">
-          <div class="mv-head"><div class="label">Mode <span class="mode-name">Vs Tano</span></div><button class="mv-tog mode-tog" type="button" aria-expanded="false" aria-label="Change mode"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.5L5 7L8.5 3.5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="square"/></svg></button></div>
+          <div class="mv-head"><div class="label"><span class="pa-lbl">Play as</span><span class="mode-lbl">Mode <span class="mode-name">Vs Tano</span></span></div><button class="mv-tog mode-tog" type="button" aria-expanded="false" aria-label="Change mode"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.5L5 7L8.5 3.5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="square"/></svg></button></div>
           <div class="seg mode-list" role="group" aria-label="Mode">${MODES.map(([k, t]) => `<button data-mode="${k}" aria-pressed="${k === "bot"}"><span class="t">${t}</span></button>`).join("")}</div>
           <div class="seg side-seg" role="group" aria-label="Play as">
             <button data-side="w" aria-pressed="true"><span class="t">White</span></button><button data-side="b" aria-pressed="false"><span class="t">Black</span></button><button data-side="r" aria-pressed="false"><span class="t">Random</span></button>
           </div>
         </div>
         <div class="row-btns">
-          <button class="btn primary" data-act="new" aria-label="New game"><span class="t">New game</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7z"/></svg></button>
-          <button class="btn" data-act="undo" aria-label="Undo"><span class="t">Undo</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3L2 9.5 9 16v-4h6a3 3 0 0 1 0 6h-3v4h3a7 7 0 0 0 0-14H9z"/></svg></button>
-          <button class="btn" data-act="flip" aria-label="Flip"><span class="t">Flip</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2l5 6H9v7H5V8H2zM17 22l-5-6h3V9h4v7h3z"/></svg></button>
-          <button class="btn" data-act="resign" aria-label="Resign"><span class="t">Resign</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2h3v20H4zM8 3h12l-3 5 3 5H8z"/></svg></button>
+          <button class="btn primary" data-act="new"><span class="t">New game</span></button>
+          <button class="btn" data-act="undo"><span class="t">Undo</span></button>
+          <button class="btn" data-act="flip"><span class="t">Flip</span></button>
+          <button class="btn" data-act="resign"><span class="t">Resign</span></button>
         </div>
         <div class="status" aria-live="polite"><div class="main t"></div><div class="sub"></div><div class="win-cta" hidden><a class="btn mail" target="_blank" rel="noopener"><span class="t">Email Chris \u2197</span></a></div></div>
         <div class="caps" aria-label="Captured pieces"><div class="side me"><span class="who">You</span><span class="row"></span></div><div class="side them"><span class="who">Tano</span><span class="row"></span></div></div>
@@ -1300,6 +1297,8 @@ function boot(base) {
     if (engine) engine.stop();
     newGame();
   });
+  // phones have no MODE picker, so a saved 2 Player game falls back to a game vs Tano there
+  if (mode === "duo" && wrap.getBoundingClientRect().width < TWO_COLUMN_AT) { mode = "bot"; chess = new Chess(); over = null; }
   showMode();
   root.querySelector(".side-seg").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
