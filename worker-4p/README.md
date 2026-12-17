@@ -1,4 +1,8 @@
-# TANOMATE 4 Player online (prototype)
+# TANOMATE 4 Player online: Cloudflare version (NOT deployed)
+
+> The live prototype runs on Vercel only (`api/4p.js` + Redis, the page polls every 1.5s).
+> This folder is the ready-made Cloudflare Worker version (instant updates over WebSockets) for a later move.
+> To switch: deploy this, then point the page's API at it and swap polling for the WebSocket client.
 
 Game server for online 4 Player Teams. Runs on Cloudflare Workers (free plan) next to the Vercel site.
 One Durable Object per game room keeps the moves and pushes them to every player over a WebSocket.

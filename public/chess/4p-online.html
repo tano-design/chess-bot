@@ -70,152 +70,16 @@ body.light{--bg:#D9D9D9;--fg:#191919;--mute:#5f5f5f;--line:#b9b9b9;--lsq:#ececec
   <div class="opts"><label><input type="checkbox" id="lightt"> Light mode</label></div>
  </div>
 </div>
+<script src="four-rules.js"></script>
 <script>
-// TANOMATE 4 Player rules (Teams). Pure logic, no DOM. Board 14x14 with 3x3 corners removed.
-// Seats in turn order (clockwise from the bottom): S, W, N, E. Teams: S+N vs W+E.
-(function (root) {
-  const N = 14, SEATS = ["S", "W", "N", "E"];
-  const TEAM = { S: 0, N: 0, W: 1, E: 1 };
-  const FWD = { S: [-1, 0], N: [1, 0], W: [0, 1], E: [0, -1] };   // pawn direction
-  const PROMO_STEPS = 6;   // pawns promote after 6 steps forward from their start rank (the middle line, 8th rank)
-  const onBoard = (r, c) => r >= 0 && r < N && c >= 0 && c < N && !((r < 3 || r > 10) && (c < 3 || c > 10));
-  const KN = [[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]];
-  const DIAG = [[1,1],[1,-1],[-1,1],[-1,-1]], ORTH = [[1,0],[-1,0],[0,1],[0,-1]], ALL = DIAG.concat(ORTH);
-
-  function initial() {
-    const b = Array.from({ length: N }, () => Array(N).fill(null));
-    const back = "rnbqkbnr", backN = "rnbkqbnr";
-    for (let i = 0; i < 8; i++) {
-      b[13][3 + i] = { s: "S", t: back[i] };  b[12][3 + i] = { s: "S", t: "p" };
-      b[0][3 + i]  = { s: "N", t: backN[i] }; b[1][3 + i]  = { s: "N", t: "p" };
-      b[3 + i][0]  = { s: "W", t: backN[i] }; b[3 + i][1]  = { s: "W", t: "p" };
-      b[3 + i][13] = { s: "E", t: back[i] };  b[3 + i][12] = { s: "E", t: "p" };
-    }
-    for (const row of b) for (const p of row) if (p) p.moved = false;
-    return { board: b, turn: "S", out: {}, over: null, history: [] };
-  }
-  const clone = (st) => ({ board: st.board.map((r) => r.map((p) => (p ? { ...p } : null))), turn: st.turn, out: { ...st.out }, over: st.over, history: st.history.slice() });
-  const enemy = (a, b) => TEAM[a] !== TEAM[b];
-  function pawnStartLine(s, r, c) { return s === "S" ? r === 12 : s === "N" ? r === 1 : s === "W" ? c === 1 : c === 12; }
-  function pawnSteps(s, r, c) { return s === "S" ? 12 - r : s === "N" ? r - 1 : s === "W" ? c - 1 : 12 - c; }
-
-  // squares attacked by seat `s` (ignoring pins); used for check
-  function attacks(st, s, tr, tc) {
-    const b = st.board;
-    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
-      const p = b[r][c]; if (!p || p.s !== s) continue;
-      const dr = tr - r, dc = tc - c;
-      if (p.t === "p") { const [fr, fc] = FWD[s]; if (fr ? (dr === fr && Math.abs(dc) === 1) : (dc === fc && Math.abs(dr) === 1)) return true; continue; }
-      if (p.t === "n") { if ((Math.abs(dr) === 1 && Math.abs(dc) === 2) || (Math.abs(dr) === 2 && Math.abs(dc) === 1)) return true; continue; }
-      if (p.t === "k") { if (Math.max(Math.abs(dr), Math.abs(dc)) === 1) return true; continue; }
-      const diag = Math.abs(dr) === Math.abs(dc) && dr !== 0, orth = (dr === 0) !== (dc === 0);
-      if (!((diag && (p.t === "b" || p.t === "q")) || (orth && (p.t === "r" || p.t === "q")))) continue;
-      const sr = Math.sign(dr), sc = Math.sign(dc); let rr = r + sr, cc = c + sc, clear = true;
-      while (rr !== tr || cc !== tc) { if (!onBoard(rr, cc) || b[rr][cc]) { clear = false; break; } rr += sr; cc += sc; }
-      if (clear) return true;
-    }
-    return false;
-  }
-  function attackedByEnemy(st, s, r, c) { return SEATS.some((o) => enemy(s, o) && !st.out[o] && attacks(st, o, r, c)); }
-  function kingOf(st, s) { for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const p = st.board[r][c]; if (p && p.s === s && p.t === "k") return [r, c]; } return null; }
-  function inCheck(st, s) { const k = kingOf(st, s); return !!k && attackedByEnemy(st, s, k[0], k[1]); }
-
-  function pseudo(st, r, c) {
-    const b = st.board, p = b[r][c], out = []; if (!p) return out;
-    const add = (tr, tc, extra) => out.push({ from: [r, c], to: [tr, tc], ...extra });
-    if (p.t === "p") {
-      const [fr, fc] = FWD[p.s];
-      const r1 = r + fr, c1 = c + fc;
-      if (onBoard(r1, c1) && !b[r1][c1]) {
-        add(r1, c1);
-        const r2 = r1 + fr, c2 = c1 + fc;
-        if (pawnStartLine(p.s, r, c) && onBoard(r2, c2) && !b[r2][c2]) add(r2, c2);
-      }
-      const side = fr ? [[fr, 1], [fr, -1]] : [[1, fc], [-1, fc]];
-      for (const [dr, dc] of side) { const tr = r + dr, tc = c + dc; if (onBoard(tr, tc) && b[tr][tc] && enemy(p.s, b[tr][tc].s)) add(tr, tc); }
-      for (const m of out) if (pawnSteps(p.s, m.to[0], m.to[1]) >= PROMO_STEPS) m.promo = "q";
-      return out;
-    }
-    if (p.t === "n" || p.t === "k") {
-      for (const [dr, dc] of p.t === "n" ? KN : ALL) { const tr = r + dr, tc = c + dc; if (onBoard(tr, tc) && (!b[tr][tc] || enemy(p.s, b[tr][tc].s))) add(tr, tc); }
-      if (p.t === "k" && !p.moved) castles(st, r, c, add);
-      return out;
-    }
-    const dirs = p.t === "b" ? DIAG : p.t === "r" ? ORTH : ALL;
-    for (const [dr, dc] of dirs) {
-      let tr = r + dr, tc = c + dc;
-      while (onBoard(tr, tc)) { const q = b[tr][tc]; if (q) { if (enemy(p.s, q.s)) add(tr, tc); break; } add(tr, tc); tr += dr; tc += dc; }
-    }
-    return out;
-  }
-  function castles(st, r, c, add) {
-    const b = st.board, s = b[r][c].s;
-    if (attackedByEnemy(st, s, r, c)) return;
-    const horiz = s === "S" || s === "N";
-    for (const d of [-1, 1]) {
-      // walk to the rook
-      let rr = r, cc = c, path = [];
-      while (true) { if (horiz) cc += d; else rr += d; if (!onBoard(rr, cc)) { path = null; break; } if (b[rr][cc]) break; path.push([rr, cc]); }
-      if (!path) continue;
-      const rook = b[rr][cc]; if (!rook || rook.s !== s || rook.t !== "r" || rook.moved) continue;
-      const k1 = horiz ? [r, c + d] : [r + d, c], k2 = horiz ? [r, c + 2 * d] : [r + 2 * d, c];
-      if (attackedByEnemy(st, s, k1[0], k1[1]) || attackedByEnemy(st, s, k2[0], k2[1])) continue;
-      add(k2[0], k2[1], { castle: { rook: [rr, cc], rookTo: k1 } });
-    }
-  }
-  function apply(st, m) {
-    const n = clone(st), b = n.board, [fr, fc] = m.from, [tr, tc] = m.to, p = b[fr][fc];
-    const cap = b[tr][tc];
-    b[tr][tc] = { ...p, moved: true, t: m.promo || p.t }; b[fr][fc] = null;
-    if (m.castle) { const [rr, rc] = m.castle.rook, [kr, kc] = m.castle.rookTo; b[kr][kc] = { ...b[rr][rc], moved: true }; b[rr][rc] = null; }
-    n.history.push({ seat: st.turn, from: m.from, to: m.to, piece: p.t, cap: cap ? { s: cap.s, t: cap.t } : null, promo: m.promo || null, castle: m.castle ? (Math.abs(m.castle.rook[0] - m.from[0]) + Math.abs(m.castle.rook[1] - m.from[1]) === 3 ? "O-O" : "O-O-O") : null, prev: st });
-    return n;
-  }
-  function legal(st, r, c) {
-    const p = st.board[r][c]; if (!p || p.s !== st.turn || st.over) return [];
-    return pseudo(st, r, c).filter((m) => !inCheck(apply(st, m), p.s));
-  }
-  function allLegal(st, s) {
-    const save = st.turn; st.turn = s; const out = [];
-    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const p = st.board[r][c]; if (p && p.s === s) out.push(...legal(st, r, c)); }
-    st.turn = save; return out;
-  }
-  const nextSeat = (st, s) => { let i = SEATS.indexOf(s); do { i = (i + 1) % 4; } while (st.out[SEATS[i]]); return SEATS[i]; };
-  // play a move, then pass the turn. Teams: the first player left with no legal moves while in check is mated and
-  // their team loses; no legal moves and not in check = stalemate = draw.
-  function move(st, m) {
-    const victim = st.board[m.to[0]][m.to[1]];
-    let n = apply(st, m); n.turn = nextSeat(n, st.turn);
-    const win = (loser, result) => { n.over = { result, loser, winners: TEAM[loser] === 0 ? ["W", "E"] : ["S", "N"] }; };
-    // a king left in check while two opponents move in a row can be taken: that ends the game
-    if (victim && victim.t === "k") { win(victim.s, "kingtaken"); return n; }
-    // checkmate counts the moment it happens, even if it isn't that player's turn yet
-    for (const s of SEATS) if (s !== st.turn && enemy(s, st.turn) && inCheck(n, s) && !allLegal(n, s).length) { win(s, "mate"); return n; }
-    // the player now up has no moves: mate (in check) or stalemate (draw)
-    const s = n.turn;
-    if (!allLegal(n, s).length) { if (inCheck(n, s)) win(s, "mate"); else n.over = { result: "stalemate", loser: s }; }
-    return n;
-  }
-  const FILES = "abcdefghijklmn";
-  const sqName = ([r, c]) => FILES[c] + (N - r);
-  function san(h) {
-    if (h.castle) return h.castle;
-    const P = h.piece === "p" ? "" : h.piece.toUpperCase();
-    return P + sqName(h.from) + (h.cap ? "x" : "-") + sqName(h.to) + (h.promo ? "=Q" : "");
-  }
-  const api = { N, SEATS, TEAM, onBoard, initial, legal, allLegal, move, inCheck, kingOf, sqName, san, clone };
-  if (typeof module !== "undefined") module.exports = api; else root.FourRules = api;
-})(this);
-
 const R=window.FourRules;
 const P={"p":"<g transform=\"translate(0 3.44)\"><polygon fill=\"var(--fc)\" stroke=\"var(--ps)\" stroke-width=\"31.18\" points=\"222.67 824.08 222.67 1016.53 252.55 1031.62 827.45 1031.62 857.33 1016.53 857.33 824.08 222.67 824.08\"/> <polygon fill=\"var(--fc)\" stroke=\"var(--ps)\" stroke-width=\"31.18\" points=\"765.78 796.08 540.06 796.08 314.22 796.08 438.79 618.28 540.06 609.44 641.34 618.28 765.78 796.08\"/> <path fill=\"var(--fc)\" stroke=\"var(--ps)\" stroke-width=\"31.18\" d=\"M871.85,980.21H208.15c-21.04,0-39.61-9.23-45.74-22.74l-27.98-61.7c-2.76-6.09-2.76-12.6,0-18.69l27.98-61.7c6.13-13.51,24.7-22.74,45.74-22.74h663.7c21.04,0,39.61,9.23,45.74,22.74l27.98,61.7c2.76,6.09,2.76,12.6,0,18.69l-27.98,61.7c-6.13,13.51-24.7,22.74-45.74,22.74Z\"/> <path fill=\"var(--fc)\" stroke=\"var(--ps)\" stroke-width=\"31.18\" d=\"M907.27,651.52l-208.45-6.81c-105.82-3.46-211.81-3.46-317.64,0l-208.45,6.81,178.29-320.04c10.2-18.31,33.44-31.33,60.86-34.09l21.38-2.16c70.81-7.14,142.68-7.14,213.49,0l21.38,2.16c27.43,2.76,50.66,15.78,60.86,34.09l178.29,320.04Z\"/></g>","r":"<rect fill=\"var(--fc)\" stroke=\"var(--ps)\" stroke-width=\"31.18\" x=\"295.67\" y=\"534.02\" width=\"488.67\" height=\"287.7\"/> <polygon fill=\"var(--fc)\" stroke=\"var(--ps)\" stroke-width=\"31.18\" points=\"222.67 827.52 222.67 1019.97 252.55 1035.06 827.45 1035.06 857.33 1019.97 857.33 827.52 222.67 827.52\"/> <path fill=\"var(--fc)\" stroke=\"var(--ps)\" stroke-width=\"31.18\" d=\"M871.85,983.65H208.15c-21.04,0-39.61-9.23-45.74-22.74l-27.98-61.7c-2.76-6.09-2.76-12.6,0-18.69l27.98-61.7c6.13-13.51,24.7-22.74,45.74-22.74h663.7c21.04,0,39.61,9.23,45.74,22.74l27.98,61.7c2.76,6.09,2.76,12.6,0,18.69l-27.98,61.7c-6.13,13.51-24.7,22.74-45.74,22.74Z\"/> <path fill=\"var(--fc)\" stroke=\"var(--ps)\" stroke-width=\"31.18\" d=\"M905.71,645.73c-107.87,13.31-230.26,22.43-364.72,22.48-135.26.04-258.31-9.1-366.69-22.48v-335.25h731.42v335.25Z\"/> <polygon fill=\"var(--fc)\" stroke=\"var(--ps)\" stroke-width=\"31.18\" points=\"174.29 343.61 119.34 343.61 119.34 274.12 262.74 217.72 817.26 217.72 960.66 295.06 960.66 343.61 905.71 343.61 174.29 343.61\"/> <line fill=\"none\" stroke=\"var(--ps)\" stroke-width=\"26.12\" stroke-linecap=\"square\" x1=\"669.37\" y1=\"558.97\" x2=\"411.29\" y2=\"558.97\"/> <line fill=\"none\" stroke=\"var(--ps)\" stroke-width=\"26.12\" stroke-linecap=\"square\" x1=\"667.06\" y1=\"495.63\" x2=\"413.6\" y2=\"495.63\"/> <line fill=\"none\" stroke=\"var(--ps)\" stroke-width=\"26.12\" stroke-linecap=\"square\" x1=\"667.06\" y1=\"431.81\" x2=\"413.6\" y2=\"431.81\"/>","n":"<g transform=\"translate(0 5.48)\"><path fill=\"var(--fc)\" stroke=\"var(--ps)\" stroke-width=\"31.18\" d=\"M227,969.16h636.96s-47.28-585.82-47.28-585.82l103.47-105.96V97.28s-308.55,0-308.55,0l-150.95,38.94-164.66,153.26-148.24,35.87-46.18,79.07c-7.18,16.38-.1,34.82,17.03,44.37l150.36,83.81,36.38-5.22,266.46-52.3-34.97,67.41-184.04,55.82-47.45-70.93,266.46-52.3-34.97,67.41-78.35,26.31-231.47,400.37Z\"/> <path fill=\"none\" stroke=\"var(--ps)\" stroke-width=\"31.18\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M257.28,403.49l-.2-9.48c-.16-7.62-9.06-12.16-17.2-8.78l-9.01,3.74,26.41,14.52Z\"/> <path fill=\"none\" stroke=\"var(--ps)\" stroke-width=\"31.18\" d=\"M548.62,194.69c-16.58,0-41.12,0-41.12,0l-118.48,113.25,114.19,27.04,45.42-140.29Z\"/> <polygon fill=\"var(--fc)\" stroke=\"var(--ps)\" stroke-width=\"31.18\" points=\"252.55 896.48 827.45 896.48 857.33 911.57 857.33 925.81 857.33 1000.25 857.33 1014.49 827.45 1029.58 252.55 1029.58 222.67 1014.49 222.67 1000.25 222.67 925.81 222.67 911.57 252.55 896.48\"/> <path fill=\"var(--fc)\" stroke=\"var(--ps)\" stroke-width=\"31.18\" d=\"M208.15,974.72h663.7c21.04,0,39.61-9.23,45.74-22.74l27.98-61.7c2.76-6.09,2.76-12.6,0-18.69l-27.98-61.7c-6.13-13.51-24.7-22.74-45.74-22.74H208.15c-21.04,0-39.61,9.23-45.74,22.74l-27.98,61.7c-2.76,6.09-2.76,12.6,0,18.69l27.98,61.7c6.13,13.51,24.7,22.74,45.74,22.74Z\"/></g>","b":"<g transform=\"translate(0 8.93)\"><rect fill=\"var(--fc)\" stroke=\"var(--ps)\" stroke-width=\"31.18\" x=\"486.99\" y=\"393.82\" width=\"106.02\" height=\"278.11\"/> <polygon fill=\"var(--fc)\" stroke=\"var(--ps)\" stroke-width=\"31.18\" points=\"765.78 786.28 540.06 786.28 314.22 786.28 418.32 616.8 540.06 599.64 661.69 616.8 765.78 786.28\"/> <path fill=\"var(--fc)\" stroke=\"var(--ps)\" stroke-width=\"31.18\" stroke-linecap=\"round\" d=\"M761.01,228.05c0-62.87-442.01-62.87-442.01,0,0,.12,0,.23,0,.35h0v277.66l89.23,139.31h262.52l90.27-141.08V228.41h0c0-.12,0-.24,0-.35ZM452.08,586.85l-64.53-100.17v-98.9c39.52,37.57,92.96,60.63,151.8,60.63s113.46-23.58,153.1-61.9v100.17l-62.8,100.17h-177.57Z\"/> <polygon fill=\"var(--fc)\" stroke=\"var(--ps)\" stroke-width=\"31.18\" points=\"827.45 893.03 252.55 893.03 222.67 908.12 222.67 922.36 222.67 996.8 222.67 1011.04 252.55 1026.13 827.45 1026.13 857.33 1011.04 857.33 996.8 857.33 922.36 857.33 908.12 827.45 893.03\"/> <path fill=\"var(--fc)\" stroke=\"var(--ps)\" stroke-width=\"31.18\" d=\"M871.85,974.72H208.15c-21.04,0-39.61-9.23-45.74-22.74l-27.98-61.7c-2.76-6.09-2.76-12.6,0-18.69l27.98-61.7c6.13-13.51,24.7-22.74,45.74-22.74h663.7c21.04,0,39.61,9.23,45.74,22.74l27.98,61.7c2.76,6.09,2.76,12.6,0,18.69l-27.98,61.7c-6.13,13.51-24.7,22.74-45.74,22.74Z\"/> <ellipse fill=\"var(--fc)\" stroke=\"var(--ps)\" stroke-width=\"31.18\" stroke-linecap=\"round\" cx=\"540\" cy=\"262.63\" rx=\"281.43\" ry=\"178.62\"/> <line fill=\"none\" stroke=\"var(--ps)\" stroke-width=\"31.18\" stroke-linecap=\"square\" x1=\"538.77\" y1=\"210.59\" x2=\"541.23\" y2=\"314.68\"/> <line fill=\"none\" stroke=\"var(--ps)\" stroke-width=\"31.18\" stroke-linecap=\"square\" x1=\"414.41\" y1=\"262.63\" x2=\"665.59\" y2=\"262.63\"/></g>","q":"<polygon fill=\"var(--fc)\" stroke=\"var(--ps)\" stroke-width=\"31.18\" points=\"765.78 817.94 540.06 817.94 314.22 817.94 418.32 648.45 540.06 631.3 661.69 648.45 765.78 817.94\"/> <polygon fill=\"var(--fc)\" stroke=\"var(--ps)\" stroke-width=\"31.18\" points=\"222.67 827.52 222.67 1019.97 252.55 1035.06 827.45 1035.06 857.33 1019.97 857.33 827.52 222.67 827.52\"/> <path fill=\"var(--fc)\" stroke=\"var(--ps)\" stroke-width=\"31.18\" d=\"M871.85,983.65H208.15c-21.04,0-39.61-9.23-45.74-22.74l-27.98-61.7c-2.76-6.09-2.76-12.6,0-18.69l27.98-61.7c6.13-13.51,24.7-22.74,45.74-22.74h663.7c21.04,0,39.61,9.23,45.74,22.74l27.98,61.7c2.76,6.09,2.76,12.6,0,18.69l-27.98,61.7c-6.13,13.51-24.7,22.74-45.74,22.74Z\"/> <path fill=\"var(--fc)\" stroke=\"var(--ps)\" stroke-width=\"31.18\" d=\"M540,55.85c-265.41,0-480.57,97.65-480.57,125.69,0,19.75,106.75,36.86,262.6,45.26v61.16l37.11,16.71v175.17h59.17v188.37h243.37v-188.37h59.16v-175.17l37.11-21.04v-56.83c155.86-8.39,262.6-25.51,262.6-45.26,0-28.04-215.16-125.69-480.56-125.69Z\"/> <line fill=\"none\" stroke=\"var(--ps)\" stroke-width=\"31.18\" x1=\"427.01\" y1=\"426.88\" x2=\"427.01\" y2=\"237.58\"/> <line fill=\"none\" stroke=\"var(--ps)\" stroke-width=\"31.18\" x1=\"502.34\" y1=\"426.88\" x2=\"502.34\" y2=\"237.58\"/> <line fill=\"none\" stroke=\"var(--ps)\" stroke-width=\"31.18\" x1=\"577.66\" y1=\"426.88\" x2=\"577.66\" y2=\"237.58\"/> <line fill=\"none\" stroke=\"var(--ps)\" stroke-width=\"31.18\" x1=\"652.99\" y1=\"426.88\" x2=\"652.99\" y2=\"237.58\"/> <rect fill=\"var(--fc)\" stroke=\"var(--ps)\" stroke-width=\"31.18\" x=\"370.62\" y=\"620.22\" width=\"338.77\" height=\"72.56\"/>","k":"<g transform=\"translate(0 4.20)\"><polygon stroke=\"var(--kcs, none)\" stroke-width=\"31.18\" stroke-linejoin=\"miter\" paint-order=\"stroke\" fill=\"var(--kc)\" points=\"716.84 103.83 559.17 103.83 559.17 36.1 520.83 36.1 520.83 103.83 363.16 103.83 363.16 142.17 520.83 142.17 520.83 432.72 559.17 432.72 559.17 142.17 716.84 142.17 716.84 103.83\"/> <path fill=\"var(--fc)\" stroke=\"var(--ps)\" stroke-width=\"31.18\" d=\"M831.06,623.61c-73.27,16.87-467.52,26.39-582.13,0-20.12-3.56-57.02-12.51-94.55-37.36-27.69-18.33-50.86-42.08-67.47-69.89h0c-36.81-61.66-36.81-135.6,0-197.25h0c33.21-55.63,92.69-95,162.02-107.25,75.83-15.64,468.91-23.35,582.13,0,20.12,3.56,57.02,12.51,94.55,37.36,27.69,18.33,50.86,42.08,67.47,69.89h0c36.81,61.66,36.81,135.6,0,197.25h0c-33.21,55.63-92.69,95-162.02,107.25Z\"/> <path fill=\"var(--fc)\" stroke=\"var(--ps)\" stroke-width=\"31.18\" d=\"M540,506.93c-161.17,0-291.82,26.67-291.82,43.7,0,11.99,64.82,22.39,159.46,27.48v37.14l22.54,116.52h35.93v114.39h147.78v-114.39h35.93l22.54-119.15v-34.51c94.64-5.1,159.46-15.49,159.46-27.48,0-17.03-130.65-43.7-291.82-43.7Z\"/> <polygon fill=\"var(--fc)\" stroke=\"var(--ps)\" stroke-width=\"31.18\" points=\"222.67 823.32 222.67 1015.77 252.55 1030.86 827.45 1030.86 857.33 1015.77 857.33 823.32 222.67 823.32\"/> <path fill=\"var(--fc)\" stroke=\"var(--ps)\" stroke-width=\"31.18\" d=\"M871.85,979.45H208.15c-21.04,0-39.61-9.23-45.74-22.74l-27.98-61.7c-2.76-6.09-2.76-12.6,0-18.69l27.98-61.7c6.13-13.51,24.7-22.74,45.74-22.74h663.7c21.04,0,39.61,9.23,45.74,22.74l27.98,61.7c2.76,6.09,2.76,12.6,0,18.69l-27.98,61.7c-6.13,13.51-24.7,22.74-45.74,22.74Z\"/></g>"};const PAD=60,VB=(-PAD)+' '+(-PAD)+' '+(1080+2*PAD)+' '+(1080+2*PAD);
-// where the Cloudflare Worker lives. ?api=... overrides it (used for local testing)
-const WORKER_URL='https://tanomate-4p.REPLACE-ME.workers.dev';
-const API=(new URLSearchParams(location.search).get('api')||WORKER_URL).replace(/\/$/,'');
+// game server: the Vercel function next to this page. ?api=... overrides it (local testing)
+const API=(new URLSearchParams(location.search).get('api')||'/api/4p');
 const COL={dark:{S:['#c4bfb3','Bone'],N:['#7f9bb3','Steel blue'],W:['#d9822b','Orange'],E:['#7d8656','Olive']},
           light:{S:['#ffffff','White'],N:['#9cbad2','Steel blue'],W:['#f29a45','Orange'],E:['#a3ad78','Olive']}};
 const SIDE={S:'South',W:'West',N:'North',E:'East'},TEAMN=['Team A','Team B'],ROT={S:0,W:-90,N:-180,E:-270},VAL={p:1,n:3,b:3,r:5,q:9,k:0};
-let theme='dark',st=R.initial(),sel=null,targets=[],you=null,seats={},ws=null,gid=null,token=null,retry=0,ang=0;
+let theme='dark',st=R.initial(),sel=null,targets=[],you=null,seats={},gid=null,token=null,ver=0,pv='',pollT=null,busy=false,ang=0;
 const $=id=>document.getElementById(id);
 const C=()=>COL[theme];
 function pieceSvg(s,t,rot){return '<svg viewBox="'+VB+'" style="--fc:'+C()[s][0]+';--ps:var(--out);transform:rotate('+rot+'deg)">'+P[t]+'</svg>'}
@@ -251,26 +115,27 @@ function draw(){
  const mv=$('moves');mv.innerHTML=mh||'<span class="n">No moves yet.</span>';mv.scrollTop=mv.scrollHeight;
  $('resign').hidden=!you||!!st.over||!full();$('rematch').hidden=!you||!st.over;
 }
-function connect(){
- ws=new WebSocket(API.replace(/^http/,'ws')+'/games/'+gid+'/ws?token='+token);
- ws.onopen=()=>{retry=0};
- ws.onmessage=e=>{const m=JSON.parse(e.data);
-  if(m.type==='state'){you=m.you;seats=m.seats;st=replay(m.moves,m.over);sel=null;targets=[];draw()}
-  else if(m.type==='move'){const mm=R.legal(st,m.move.from[0],m.move.from[1]).find(x=>x.to+''===m.move.to+'');if(mm)st=R.move(st,mm);sel=null;targets=[];draw()}
-  else if(m.type==='error')err(m.msg);};
- ws.onclose=e=>{if(e.code===4000){err('This game has expired.');return}setTimeout(connect,Math.min(8000,500*2**retry++))};
-}
-const send=o=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify(o));else err('Reconnecting…')};
+function apply(m){ver=m.v;pv=m.pv||'';you=m.you;seats=m.seats;const before=st.history.length;st=replay(m.moves,m.over);if(st.history.length!==before){sel=null;targets=[]}draw()}
+async function poll(){clearTimeout(pollT);
+ try{const r=await fetch(API+'?id='+gid+'&token='+token+'&v='+ver+'&pv='+pv,{cache:'no-store'});const j=await r.json();
+  if(r.status===404){err(j.error);$('status').textContent='Game not found';return}
+  if(!j.same&&!j.error)apply(j)}catch(e){}
+ pollT=setTimeout(poll,document.hidden?6000:1500)}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&gid)poll()});
+async function send(a,body){if(busy)return;busy=true;
+ try{const r=await fetch(API+'?a='+a,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:gid,token,...body})});const j=await r.json();
+  if(r.ok)apply(j);else err(j.error||'Something went wrong.')}catch(e){err('Could not reach the game server.')}
+ busy=false}
 function enter(id){gid=id;const k='tanomate-4p-token-'+id;token=localStorage.getItem(k);if(!token){token=(crypto.randomUUID?crypto.randomUUID():String(Math.random()).slice(2)+Date.now()).replace(/-/g,'');localStorage.setItem(k,token)}
- $('lobby').hidden=true;$('game').hidden=false;$('game').style.display='contents';$('link').textContent=location.href;connect();draw()}
-$('create').onclick=async()=>{try{const r=await fetch(API+'/games',{method:'POST'});const {id}=await r.json();location.hash='g='+id;enter(id)}catch(e){err('Could not reach the game server.')}};
+ $('lobby').hidden=true;$('game').hidden=false;$('game').style.display='contents';$('link').textContent=location.href;poll();draw()}
+$('create').onclick=async()=>{try{const r=await fetch(API+'?a=create',{method:'POST'});const {id}=await r.json();location.hash='g='+id;enter(id)}catch(e){err('Could not reach the game server.')}};
 $('copy').onclick=async()=>{const u=location.href;try{if(navigator.share&&matchMedia('(max-width:760px)').matches)await navigator.share({title:'TANOMATE 4 Player',url:u});else{await navigator.clipboard.writeText(u);$('copy').textContent='Copied'}}catch(e){}setTimeout(()=>$('copy').textContent='Copy invite',1500)};
-$('seats').onclick=e=>{const b=e.target.closest('button[data-seat]');if(b)send({type:'claim',seat:b.dataset.seat})};
-$('resign').onclick=()=>send({type:'resign'});$('rematch').onclick=()=>send({type:'rematch'});
+$('seats').onclick=e=>{const b=e.target.closest('button[data-seat]');if(b)send('claim',{seat:b.dataset.seat})};
+$('resign').onclick=()=>send('resign',{});$('rematch').onclick=()=>send('rematch',{});
 $('lightt').onchange=e=>{theme=e.target.checked?'light':'dark';draw()};
 document.querySelector('.mvhead').onclick=()=>$('mv').classList.toggle('open');
 $('board').addEventListener('click',e=>{const q=e.target.closest('.sq.v');if(!q||st.over||!you||st.turn!==you||!full())return;const r=+q.dataset.r,c=+q.dataset.c;
- const m=targets.find(m=>m.to[0]===r&&m.to[1]===c);if(m){send({type:'move',from:m.from,to:m.to});sel=null;targets=[];draw();return}
+ const m=targets.find(m=>m.to[0]===r&&m.to[1]===c);if(m){sel=null;targets=[];draw();send('move',{from:m.from,to:m.to});return}
  const p=st.board[r][c];if(p&&p.s===you){sel=[r,c];targets=R.legal(st,r,c)}else{sel=null;targets=[]}draw()});
 const hid=(location.hash.match(/g=([a-z0-9]{8})/)||[])[1];
 if(hid)enter(hid);else{$('lobby').hidden=false;$('game').hidden=true;$('game').style.display='none';draw()}
