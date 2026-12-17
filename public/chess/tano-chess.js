@@ -511,8 +511,8 @@ const css = `
   .mv-head { display: flex; align-items: center; gap: .6rem; margin-bottom: .5rem; }
   .move-list:not(.open) .mv-head { margin-bottom: 0; }
   .mv-tog { flex: none; width: ${MV_TOG}px; height: ${MV_TOG}px; padding: 0; margin: 0; display: grid; place-items: center; cursor: pointer;
-            background: none; border: 1px solid var(--mute); border-radius: 0; box-shadow: none; color: var(--mute); }
-  .mv-tog:hover { color: var(--fg); border-color: var(--fg); }
+            background: ${BTN_BG}; border: 0; border-radius: ${RADIUS}; box-shadow: none; color: ${BTN_FG}; }   /* same grey + white as the other buttons */
+  .mv-tog:hover { filter: brightness(1.15); }
   .mv-tog svg { width: 60%; height: 60%; display: block; transition: transform .2s ease; }
   .move-list.open .mv-tog svg { transform: rotate(180deg); }
   .move-list:not(.open) .moves { display: none; }
