@@ -116,7 +116,7 @@ const CAP_H = 20;        // icon height in px
 const CAP_GAP = 4;       // px between different piece types
 const EVAL_CAPTION_SIZE = "0.62rem";   // the tiny "show / hide eval bar" caption under the board
 const EVAL_DEFAULT_ON = false;   // eval bar starts hidden; a visitor's choice is remembered in their browser
-const MODES = [["bot", "Vs Tano", "Play the bot built from Chris's games."], ["duo", "2 Player", "Two people, one board. It flips each turn."]];   // MODE dropdown panels: [key, name, one line]; add future modes here
+const MODES = [["bot", "Tano", "Play the bot built from Chris's games."], ["duo", "2 Player", "Two people, one board. It flips each turn."]];   // MODE dropdown panels: [key, name, one line]; add future modes here
 const DUO_FLIP_MS = 600;               // 2 Player: board turns to the side to move this long after each move
 const MV_TOG = 16;                     // px, the square Moves dropdown button
 const EVAL_ICON = 10;                  // px, the +/- eval toggle (about cap height)
@@ -514,28 +514,26 @@ const css = `
   /* Moves: collapsed by default, a square arrow button opens it */
   .mv-head { display: flex; align-items: center; gap: .6rem; margin-bottom: .5rem; }
   .move-list:not(.open) .mv-head { margin-bottom: 0; }
-  .mv-tog { flex: none; width: ${MV_TOG}px; height: ${MV_TOG}px; padding: 0; margin: 0; display: grid; place-items: center; cursor: pointer;
+  .mv-tog { flex: none; box-sizing: border-box; -webkit-appearance: none; appearance: none; width: ${MV_TOG}px; height: ${MV_TOG}px; min-width: ${MV_TOG}px; max-height: ${MV_TOG}px; aspect-ratio: 1; font-size: 0; line-height: 0; padding: 0; margin: 0; display: grid; place-items: center; cursor: pointer;
             background: ${BTN_BG}; border: 0; border-radius: ${RADIUS}; box-shadow: none; color: ${BTN_FG}; }   /* same grey + white as the other buttons */
   .mv-tog svg { width: 60%; height: 60%; display: block; transition: transform .2s ease; }
   .move-list.open .mv-tog svg, .side-pick.open .mode-tog svg { transform: rotate(180deg); }
   .mode-name { color: var(--fg); margin-left: .5em; }
   .side-pick:not(.open) .mode-list { display: none; }
-  .side-pick.open .mode-list { margin-bottom: .75rem; }
+  .side-pick.open .mode-list { margin-bottom: .9rem; }
   /* MODE dropdown: a stack of panels, one per mode */
   .mode-list { width: 100%; max-width: 26rem; border: 1px solid var(--btn-line); }
   .mode-opt { display: grid; gap: .3rem; text-align: left; padding: .7rem .8rem; margin: 0; background: none; border: 0; border-radius: 0; box-shadow: none;
               cursor: pointer; color: var(--fg); position: relative; overflow: hidden; }
   .mode-opt + .mode-opt { border-top: 1px solid var(--btn-line); }
   .mode-opt .nm { font: 500 ${BTN_SIZE}/1.1 ${BRAND_FONT}; display: flex; align-items: center; gap: .5rem; }
-  .mode-opt .nm::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--pink); visibility: hidden; flex: none; }
-  .mode-opt[aria-pressed="true"] .nm::before { visibility: visible; }
   .mode-opt[aria-pressed="true"] { background: var(--field); }
   .mode-opt .ds { font: 400 ${SMALL_SIZE}/1.35 ${BRAND_FONT}; color: var(--mute); }
   .mode-opt::after { content: ""; position: absolute; inset: 0; pointer-events: none; }
   .mode-opt:hover::after { animation: glitch .45s steps(1, end) forwards; }
   .light .mode-opt:hover::after { animation: glitch-light .45s steps(1, end) forwards; }
   .wrap.duo .side-seg, .wrap.duo .evalrow { display: none; }
-  .side-pick .mv-head { margin-bottom: .5rem; }
+  .side-pick .mv-head { margin-bottom: .9rem; }
   .wrap.duo .side-pick:not(.open) .mv-head { margin-bottom: 0; }
   /* MODE picker is desktop only: phones keep the plain "Play as" label */
   .side-pick .mode-lbl, .side-pick .mode-tog, .side-pick .mode-list { display: none; }
@@ -751,7 +749,7 @@ function buildUI() {
         <p class="lede"></p>
         <div class="stats">${["Rapid", "Daily", "Blitz"].map((k) => `<div class="stat"><div class="k">${k}</div><div class="v" data-v>${Array.from({ length: 4 }, () => scrChar("0")).join("")}</div></div>`).join("")}</div>
         <div class="side-pick">
-          <div class="mv-head"><div class="label"><span class="pa-lbl">Play as</span><span class="mode-lbl">Mode <span class="mode-name">Vs Tano</span></span></div><button class="mv-tog mode-tog" type="button" aria-expanded="false" aria-label="Change mode"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.5L5 7L8.5 3.5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="square"/></svg></button></div>
+          <div class="mv-head"><div class="label"><span class="pa-lbl">Play as</span><span class="mode-lbl">Mode <span class="mode-name">Tano</span></span></div><button class="mv-tog mode-tog" type="button" aria-expanded="false" aria-label="Change mode"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.25L5 6.75L8.5 3.25" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="square"/></svg></button></div>
           <div class="mode-list" role="group" aria-label="Mode">${MODES.map(([k, t, d]) => `<button class="mode-opt" type="button" data-mode="${k}" aria-pressed="${k === "bot"}"><span class="nm">${t}</span><span class="ds">${d}</span></button>`).join("")}</div>
           <div class="seg side-seg" role="group" aria-label="Play as">
             <button data-side="w" aria-pressed="true"><span class="t">White</span></button><button data-side="b" aria-pressed="false"><span class="t">Black</span></button><button data-side="r" aria-pressed="false"><span class="t">Random</span></button>
@@ -766,7 +764,7 @@ function buildUI() {
         <div class="status" aria-live="polite"><div class="main t"></div><div class="sub"></div><div class="win-cta" hidden><a class="btn mail" target="_blank" rel="noopener"><span class="t">Email Chris \u2197</span></a></div></div>
         <div class="caps" aria-label="Captured pieces"><div class="side me"><span class="who">You</span><span class="row"></span></div><div class="side them"><span class="who">Tano</span><span class="row"></span></div></div>
         <div class="move-list">
-          <div class="mv-head"><div class="label">Moves</div><button class="mv-tog" type="button" aria-expanded="false" aria-label="Show moves"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.5L5 7L8.5 3.5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="square"/></svg></button></div>
+          <div class="mv-head"><div class="label">Moves</div><button class="mv-tog" type="button" aria-expanded="false" aria-label="Show moves"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.25L5 6.75L8.5 3.25" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="square"/></svg></button></div>
           <div class="moves"></div>
         </div>
         <div class="foot"><div class="foot-text"><div class="win-count" hidden></div><div class="record"></div></div></div>
