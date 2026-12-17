@@ -512,7 +512,6 @@ const css = `
   .move-list:not(.open) .mv-head { margin-bottom: 0; }
   .mv-tog { flex: none; width: ${MV_TOG}px; height: ${MV_TOG}px; padding: 0; margin: 0; display: grid; place-items: center; cursor: pointer;
             background: ${BTN_BG}; border: 0; border-radius: ${RADIUS}; box-shadow: none; color: ${BTN_FG}; }   /* same grey + white as the other buttons */
-  .mv-tog:hover { filter: brightness(1.15); }
   .mv-tog svg { width: 60%; height: 60%; display: block; transition: transform .2s ease; }
   .move-list.open .mv-tog svg { transform: rotate(180deg); }
   .move-list:not(.open) .moves { display: none; }
@@ -593,10 +592,10 @@ const css = `
   .btn, .seg button { font: 500 ${BTN_SIZE}/1 ${BRAND_FONT}; padding: ${BTN_PAD}; display: inline-flex; align-items: center; justify-content: center; border-radius: ${RADIUS}; }
   .btn { background: ${BTN_BG}; color: ${BTN_FG}; position: relative; overflow: hidden; }
   .btn:disabled { opacity: .35; cursor: var(--tano-cursor, default); }
-  .btn::after, .seg button::after { content: ""; position: absolute; inset: 0; pointer-events: none; }
-  .seg button { position: relative; overflow: hidden; }
-  .btn:not(:disabled):hover::after, .btn:focus-visible::after, .seg button:hover::after { animation: glitch .45s steps(1, end) forwards; }
-  .light .btn:not(:disabled):hover::after, .light .seg button:hover::after { animation: glitch-light .45s steps(1, end) forwards; }
+  .btn::after, .seg button::after, .mv-tog::after { content: ""; position: absolute; inset: 0; pointer-events: none; }
+  .seg button, .mv-tog { position: relative; overflow: hidden; }
+  .btn:not(:disabled):hover::after, .btn:focus-visible::after, .seg button:hover::after, .mv-tog:hover::after, .mv-tog:focus-visible::after { animation: glitch .45s steps(1, end) forwards; }
+  .light .btn:not(:disabled):hover::after, .light .seg button:hover::after, .light .mv-tog:hover::after { animation: glitch-light .45s steps(1, end) forwards; }
   @keyframes glitch {
     0% { background-color: rgba(255,255,255,0); } 10% { background-color: rgba(255,255,255,.35); } 20% { background-color: rgba(0,0,0,.35); }
     30% { background-color: rgba(255,255,255,.3); } 40% { background-color: rgba(0,0,0,.4); } 52% { background-color: rgba(255,255,255,.22); }
