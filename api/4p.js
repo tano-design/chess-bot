@@ -85,7 +85,8 @@ function view(g, token) {
     seats[s] = { taken: true, online: on, left: !!g.left[s], ready: !!g.ready[s], rematch: !!g.rematch[s],
       canOpen: host && s !== you && (!g.started || st.over || g.left[s] || awayMs >= OPEN_AFTER_MS) };
   }
-  return { id: g.id, v: g.v, ffa: !!g.ffa, call: g.call, you, host, hasHost: !!g.host, seats, moves: g.moves, first: g.first, started: !!g.started,
+  const hostSeat = g.host ? R.SEATS.find((s) => g.seats[s] && g.seats[s].token === g.host) || null : null;   // everyone sees who hosts (crown)
+  return { id: g.id, v: g.v, ffa: !!g.ffa, call: g.call, you, host, hostSeat, hasHost: !!g.host, seats, moves: g.moves, first: g.first, started: !!g.started,
     startIn: g.started && g.startAt ? Math.max(0, g.startAt - now) : 0, log: g.log.slice(-3), now,
     turn: st.turn, out: st.out,
     banned: !!token && g.banned.includes(token), creator: !!token && g.creator === token,
