@@ -1,6 +1,6 @@
 // TANOMATE 4 Player (in testing). Downloaded only when someone picks 4 Player in the Mode list,
 // so nobody else pays for it. Two teams of two (South + North vs West + East) on a 14x14 board.
-//   Same device: pass-and-play, the board turns to whoever is up.
+//   Local: pass-and-play on one device, the board turns (quick fade) to whoever is up.
 //   Online: the host creates a table, picks a color and sends one invite link (tanodsgn.com/chess#4p=<id>).
 //           Friends pick a free color, everyone taps Ready, a random player moves first, all four vote for a rematch.
 //           Moves are checked by the server (api/4p.js, same rules file as here) and the page polls for changes.
@@ -37,7 +37,7 @@ const css = (o) => `
   .f4-mv { order: 9; }
   /* 4 Player board is 14 squares wide, so it gets more room than the 8x8 board: as big as the column and the window allow (tano) */
   @container (min-width: ${o.twoColAt}px) { .wrap.four .layout { grid-template-columns: minmax(0, ${o.board4Max}) minmax(300px, 340px); } }
-  .f4-box { position: relative; width: 100%; max-width: ${o.board4Max}; aspect-ratio: 1; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .f4-box { position: relative; width: 100%; max-width: ${o.board4Max}; aspect-ratio: 1; flex: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   @media (max-width: ${o.phoneMax}px) {   /* phones: the board runs edge to edge, past the page padding */
     .f4-box { width: calc(100% + 2 * ${o.sidePad}); max-width: none; margin-inline: calc(-1 * ${o.sidePad}); }
   }
@@ -51,6 +51,23 @@ const css = (o) => `
     animation: f4-drift ${o.hatchS}s linear infinite; }
   @keyframes f4-drift { to { transform: translateX(${o.hatchTile}px); } }
   .f4-sq { position: relative; background: var(--sq-light); box-shadow: inset 0 0 0 .5px var(--line); }
+  /* local: passing the device fades the board out, turns it while hidden, fades back in (tano: the spin was disorienting) */
+  .f4-board { transition: opacity .16s ease; }
+  .f4-box.f4-swap .f4-board { opacity: 0; }
+  .f4-box.f4-instant .f4-board, .f4-box.f4-instant .f4-sq svg { transition: opacity .16s ease; }
+  /* online, your move: a pink frame pulses around the board until you move (tano: the dot alone was easy to miss) */
+  .f4-box.f4-yours::after { content: ""; position: absolute; inset: -5px; border: 2px solid var(--pink); pointer-events: none; z-index: 4; animation: f4-turn 1.3s ease-in-out infinite; }
+  @keyframes f4-turn { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+  @media (max-width: ${o.phoneMax}px) { .f4-box.f4-yours::after { inset: 0; } }
+  .status .main.f4-you { color: var(--pink); }
+  .light .status .main.f4-you { color: var(--pink-dark); }
+  /* board size: - / + under the board, right side. Default = biggest that fits the screen */
+  .f4-zoom { display: flex; justify-content: flex-end; gap: 6px; margin-top: .5rem; }
+  .f4-zoom button { position: relative; width: 16px; height: 16px; background: #767776; color: #fff; display: grid; place-items: center; }
+  .f4-zoom button::before { content: ""; position: absolute; inset: -6px; }   /* bigger tap target, invisible */
+  .f4-zoom button:disabled { opacity: .35; }
+  .f4-zoom svg { width: 12px; height: 12px; display: block; }
+  @media (prefers-reduced-motion: reduce) { .f4-box.f4-yours::after { animation: none; } }
   .f4-sq.f4d { background: transparent; }
   .f4-sq.f4v { cursor: pointer; }
   .f4-sq svg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; transition: transform .6s cubic-bezier(.6,0,.2,1); }
@@ -128,6 +145,10 @@ export function mount(o) {
   // board cells are made once; each draw only touches the squares that changed (speed)
   const bgEl = document.createElement("div"); bgEl.className = "f4-bg"; bgEl.innerHTML = "<i></i>";
   o.boardCol.prepend(box);
+  const zoomEl = document.createElement("div");
+  zoomEl.className = "f4-zoom";
+  zoomEl.innerHTML = `<button type="button" data-z="-1" aria-label="Smaller board"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="2" fill="currentColor"/></svg></button><button type="button" data-z="1" aria-label="Bigger board"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="2" fill="currentColor"/><rect x="5" y="2" width="2" height="8" fill="currentColor"/></svg></button>`;
+  box.after(zoomEl);
   const boardEl = box.firstElementChild;
   boardEl.appendChild(bgEl);
   const cells = [];   // [r*14+c] -> { el, cls, pc }
@@ -139,10 +160,39 @@ export function mount(o) {
   }
   const svgCache = new Map();
 
+  // ── board size: as big as the column allows, but never taller than the window, so the whole board is always in view.
+  // - / + scale it down from there (saved per browser)
+  const ZOOMS = [0.5, 0.6, 0.7, 0.8, 0.9, 1];
+  let zi = ZOOMS.length - 1;
+  try { const z = +localStorage.getItem("tanomate-4p-zoom"); if (ZOOMS.includes(z)) zi = ZOOMS.indexOf(z); } catch (e) {}
+  function fit() {
+    if (!box.isConnected) return;
+    const phone = matchMedia(`(max-width: ${o.phoneMax}px)`).matches;
+    const pad = phone ? parseFloat(getComputedStyle(wrap).paddingLeft) || 0 : 0;
+    const colW = o.boardCol.clientWidth, avail = colW + 2 * pad;
+    const base = Math.min(avail, window.innerHeight - (phone ? 12 : 32), 1000);
+    const size = Math.max(160, Math.floor(base * ZOOMS[zi]));
+    box.style.width = size + "px"; box.style.maxWidth = "none";
+    box.style.marginLeft = box.style.marginRight = "";
+    if (phone) box.style.marginLeft = Math.round((avail - size) / 2 - pad) + "px";   // phones: centered, edge to edge at full size
+    zoomEl.querySelector('[data-z="-1"]').disabled = zi === 0;
+    zoomEl.querySelector('[data-z="1"]').disabled = zi === ZOOMS.length - 1;
+  }
+  zoomEl.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-z]"); if (!b || b.disabled) return;
+    zi = Math.max(0, Math.min(ZOOMS.length - 1, zi + +b.dataset.z));
+    try { localStorage.setItem("tanomate-4p-zoom", String(ZOOMS[zi])); } catch (e2) {}
+    fit();
+  });
+  const fitObs = new ResizeObserver(() => fit());
+  fitObs.observe(o.boardCol);
+  window.addEventListener("resize", fit);
+  requestAnimationFrame(fit);
+
   const panel = document.createElement("div");
   panel.className = "f4-panel";
   panel.innerHTML = `
-    <div class="seg f4-where" role="group" aria-label="Where"><button type="button" data-w="local" aria-pressed="true"><span class="t">Same device</span></button><button type="button" data-w="online" aria-pressed="false"><span class="t">Online</span></button></div>
+    <div class="seg f4-where" role="group" aria-label="Where"><button type="button" data-w="local" aria-pressed="true"><span class="t">Local</span></button><button type="button" data-w="online" aria-pressed="false"><span class="t">Online</span></button></div>
     <div class="seg f4-rules" role="group" aria-label="Rules"><button type="button" data-r="teams" aria-pressed="true"><span class="t">Teams</span></button><button type="button" data-r="ffa" aria-pressed="false"><span class="t">Free for all</span></button></div>
     <div class="status" aria-live="polite"><div class="main"></div><div class="sub"></div></div>
     <div class="f4-err"></div>
@@ -191,7 +241,7 @@ export function mount(o) {
   const names = () => (where === "online" && gid ? call : localCall) || ["Team A", "Team B", "Team C", "Team D"];
   const TEAM_NAME = (t) => names()[t];
   const NAME = (s) => names()[R.SEATS.indexOf(s)];
-  const savePref = () => { try { localStorage.setItem(PREF_KEY, JSON.stringify({ where, game: pref.game || null, ffa: ffaPref })); } catch (e) {} };
+  const savePref = () => { try { localStorage.setItem(PREF_KEY, JSON.stringify({ where, game: pref.game || null, left: !!pref.left, ffa: ffaPref })); } catch (e) {} };
 
   function replay(moves, over, ffa, first) {
     let s = R.initial(!!ffa, first);
@@ -317,6 +367,12 @@ export function mount(o) {
     }
     mainEl.innerHTML = main;
     mainEl.classList.toggle("f4-big", mySide() !== null);
+    // your move (online): pink frame around the board + pink status; a buzz on phones that support it; the tab title says so
+    const mine = !!(online() && you && started && !counting() && !st.over && st.turn === you);
+    box.classList.toggle("f4-yours", mine);
+    mainEl.classList.toggle("f4-you", mine);
+    if (mine && !wasMine) { try { navigator.vibrate && navigator.vibrate(60); } catch (e) {} }
+    wasMine = mine; showTitle();
     subEl.innerHTML = sub;
 
     // where toggle
@@ -418,6 +474,27 @@ export function mount(o) {
   mvTog.addEventListener("click", () => { mvOpen = !mvOpen; try { localStorage.setItem("tanomate-moves", mvOpen ? "open" : "closed"); } catch (e) {} showMv(); });
   showMv();
 
+  // tab title: "● Your move" while it's your turn and you're on another tab, back to the page's own title otherwise
+  let wasMine = false, baseTitle = null;
+  function showTitle() {
+    const want = wasMine && document.hidden;
+    if (want && baseTitle === null) { baseTitle = document.title; document.title = "● Your move · " + baseTitle; }
+    else if (!want) restoreTitle();
+  }
+  function restoreTitle() { if (baseTitle !== null) { document.title = baseTitle; baseTitle = null; } }
+  // local: after a move, wait a beat, fade the board out, turn it to the next player while hidden, fade back in
+  function turnTo(seat) {
+    clearTimeout(flipT);
+    flipT = setTimeout(() => {
+      if (view === seat) return;
+      box.classList.add("f4-instant", "f4-swap");
+      flipT = setTimeout(() => {
+        view = seat; draw();
+        requestAnimationFrame(() => { box.classList.remove("f4-swap"); flipT = setTimeout(() => box.classList.remove("f4-instant"), 200); });
+      }, 170);
+    }, Math.min(o.flipMs, 450));
+  }
+
   // ── errors ──
   let errT = null;
   function err(m) { errEl.textContent = m || ""; clearTimeout(errT); if (m) errT = setTimeout(() => { errEl.textContent = ""; }, 4000); }
@@ -432,7 +509,7 @@ export function mount(o) {
       sel = null; targets = [];
       if (where === "local") {
         st = localSt = R.move(st, m); saveLocal(); draw();
-        clearTimeout(flipT); flipT = setTimeout(() => { view = st.turn; draw(); }, o.flipMs);
+        turnTo(st.turn);
       } else {
         st = R.move(st, m); draw();   // show it right away; the server answer replaces it
         send("move", { from: m.from, to: m.to });
@@ -448,7 +525,8 @@ export function mount(o) {
 
   // ── online ──
   const inviteUrl = () => `${location.origin}${location.pathname}#4p=${gid}`;
-  function apply(m) {
+  function apply(m, fromSend) {
+    if (!fromSend && ver && m.v < ver) return;   // an older poll answer that arrived late: keep the newer state
     const firstLoad = ver === 0;   // opening a table that already finished: no win / loss animation, just the result
     ver = m.v; pv = m.pv || ""; call = m.call || null; you = m.you; seats = m.seats; host = !!m.host; started = !!m.started; first = m.first || "S"; feed = m.log || [];
     startAt = m.startIn ? Date.now() + m.startIn : 0;
@@ -507,21 +585,25 @@ export function mount(o) {
     } catch (e) {}
     if (alive && id === gid) pollT = setTimeout(poll, document.hidden ? POLL_HIDDEN_MS : POLL_MS);
   }
-  const onVis = () => { if (!document.hidden && gid) poll(); };
+  const onVis = () => { showTitle(); if (!document.hidden && gid) poll(); };
   document.addEventListener("visibilitychange", onVis);
+  // resync: forget what we think we know and load the whole table again (a full answer, never "same")
+  function resync() { ver = 0; pv = ""; poll(); }
   async function send(a, body) {
-    if (busy) return;
+    // a move is shown before the server answers; if anything stops it from going through, reload the real state, or the
+    // board would keep showing the next player's turn until a refresh (tano's test: "it was my move but it showed the next player's")
+    if (busy) { if (a === "move") { err("Too fast, try again."); resync(); } return; }
     busy = true;
     try {
       const r = await fetch(`${API}?a=${a}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: gid, token, ...body }) });
       const j = await r.json();
-      if (r.ok) apply(j); else { err(j.error || "Something went wrong."); poll(); }
-    } catch (e) { err("Couldn't reach the game server."); }
+      if (r.ok) apply(j, true); else { err(j.error || "Something went wrong."); resync(); }
+    } catch (e) { err("Couldn't reach the game server."); resync(); }
     busy = false;
   }
   const newToken = () => (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now() + String(Math.random()).slice(2)).replace(/-/g, "");
   function join(id) {
-    gid = id; where = "online"; pref.game = id; savePref();
+    gid = id; where = "online"; pref.game = id; pref.left = false; savePref();
     const k = "tanomate-4p-token-" + id;
     try { token = localStorage.getItem(k); } catch (e) {}
     if (!token) {
@@ -535,12 +617,13 @@ export function mount(o) {
   function leave(gone) {
     clearTimeout(pollT);
     if (gone) pref.game = null;
+    pref.left = true;   // you left: Online shows Create game + Rejoin last game, it doesn't drop you back in
     gid = null; you = null; seats = {}; ver = 0; pv = ""; host = false; started = false; startAt = 0; feed = []; seenOver = null; st = R.initial(ffaPref); sel = null; targets = [];
     clearTimeout(tickT); box.classList.remove("f4lost");
     savePref(); draw();
   }
   function setWhere(w) {
-    if (w === where && (w === "local" || gid || !pref.game)) { draw(); return; }
+    if (w === where && (w === "local" || gid || !pref.game || pref.left)) { draw(); return; }
     where = w; sel = null; targets = [];
     if (w === "local") {
       clearTimeout(pollT); gid = null;
@@ -549,7 +632,7 @@ export function mount(o) {
       else ffaPref = !!localSt.ffa;
       st = localSt; view = st.turn; savePref(); draw();
     }
-    else { savePref(); if (pref.game) join(pref.game); else { st = R.initial(ffaPref); draw(); } }   // preview board in the rules picked
+    else { savePref(); if (pref.game && !pref.left) join(pref.game); else { st = R.initial(ffaPref); draw(); } }   // preview board in the rules picked
   }
 
   // ── buttons ──
@@ -577,7 +660,7 @@ export function mount(o) {
       if (where === "local") {
         const was = st.turn;
         st = localSt = R.resign(st, st.turn); sel = null; targets = []; saveLocal(); draw();
-        if (st.turn !== was) { clearTimeout(flipT); flipT = setTimeout(() => { view = st.turn; draw(); }, o.flipMs); }
+        if (st.turn !== was) turnTo(st.turn);
       }
       else send("resign", {});
     }
@@ -609,7 +692,7 @@ export function mount(o) {
   themeObs.observe(wrap, { attributes: true, attributeFilter: ["class"] });
 
   if (o.invite) join(o.invite);
-  else if (where === "online" && pref.game) join(pref.game);
+  else if (where === "online" && pref.game && !pref.left) join(pref.game);
   else draw();
 
   return {
@@ -617,7 +700,7 @@ export function mount(o) {
     destroy() {
       alive = false; clearTimeout(pollT); clearTimeout(flipT); clearTimeout(errT); clearTimeout(tickT);
       document.removeEventListener("visibilitychange", onVis);
-      themeObs.disconnect();
+      themeObs.disconnect(); fitObs.disconnect(); window.removeEventListener("resize", fit); zoomEl.remove(); restoreTitle();
       box.remove(); panel.remove(); mv.remove(); style.remove();
     },
   };
