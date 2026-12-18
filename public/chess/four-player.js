@@ -546,11 +546,11 @@ export function mount(o) {
     const checkLine = inC.length ? `${many(inC)} ${inC.length > 1 ? "are" : "is"} in check.` : "";
     if (where === "online" && !gid) {
       main = "Play online";
-      sub = rulePicked ? `In testing. Create a ${ffaPref ? "free for all" : "teams"} game, send the link to three friends, and everyone picks a color.`
-        : "In testing. Pick Teams or Free for all, create a game, and send the link to three friends.";
+      // tano's pick (option B, 12-18): one line on the mode itself, short
+      sub = !rulePicked ? "Four players. One link." : ffaPref ? "Four kings. One survives." : "Two teams, two kings each. Take one down to win.";
     } else if (where === "local" && !localPicked) {
       main = "Pass and play";
-      sub = "Pick Teams or Free for all to start.";
+      sub = "Four players. One screen.";
     } else if (st.over) {
       [main, sub] = overText(st.over);
       if (online() && you) {
