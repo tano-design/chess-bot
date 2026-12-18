@@ -22,7 +22,7 @@ const TEAM_COLORS = {
 const OUTLINE = { dark: "#0e0e0e", light: "#191919" };
 const KING_CROSS = { light: "#191919" };   // light mode: every king's cross is solid black, same as the 2 player board (tano). Dark: cross = body color
 const DEAD = { dark: "#4a4a4c", light: "#b3b3b3" };       // free for all: a knocked-out player's pieces turn grey (anyone can take them)
-const OUT_WORD = { mate: "Mated", stalemate: "Stuck", resign: "Resigned", kingtaken: "King taken" };   // piece outline, same as the 2 player board
+const OUT_WORD = { mate: "Mated", stalemate: "Stuck", resign: "Resigned", kingtaken: "King taken", kicked: "Kicked" };   // piece outline, same as the 2 player board
 // names: random callsigns per table (R.CALLSIGNS, tano). Teams: call[0] = S + N, call[1] = W + E. Free for all: call[i] = seat SEATS[i]
 const ROT = { S: 0, W: -90, N: -180, E: -270 };          // board turn so that seat sits at the bottom
 const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
@@ -148,6 +148,42 @@ const css = (o) => `
   .f4-sq.f4win::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; animation: win-glitch ${o.winMs}ms steps(1, end) ${o.winTimes}; }
   .f4-box.f4lost .f4-board { filter: grayscale(1); opacity: .55; transition: filter 1.2s, opacity 1.2s; }
   .f4-panel .status .main.f4-big { font-size: 1.6em; }
+  /* vote to kick (online): a card over the board for all four players (tano's mockup, 2026-12-18) */
+  .f4-kick { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 70%, transparent); }
+  .f4-kick[hidden] { display: none; }
+  .f4-kc { width: min(86%, 300px); background: var(--bg); border: 1px solid var(--btn-line); display: grid; }
+  .f4-kc .row { display: flex; align-items: center; gap: .55rem; padding: 0 .8rem; }
+  .f4-kc .row + .row { border-top: 1px solid var(--btn-line); }
+  .f4-kc .t { line-height: 1; text-box: trim-both cap alphabetic; }   /* text box = cap height, so it centers exactly on the swatch */
+  .f4-kc .lab { height: 2.1rem; }
+  .f4-kc .lab .t { font: 400 .8rem/1 ${o.num}; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
+  .f4-kc .lab.hit .t { color: var(--pink); }
+  .light .f4-kc .lab.hit .t { color: var(--pink-dark); }
+  .f4-kc .name { height: 3.2rem; }
+  .f4-kc .name .t { font-weight: 500; font-size: 1.25rem; text-transform: uppercase; color: var(--strong); }
+  .f4-kc .sq { width: .95rem; height: .95rem; flex: none; display: block; }
+  .f4-kc .tally { margin-left: auto; display: flex; gap: 3px; }
+  .f4-kc .tally i { display: block; width: 20px; height: 6px; background: var(--field); box-shadow: inset 0 0 0 1px var(--btn-line); }
+  .f4-kc .tally i.on { background: var(--pink); box-shadow: none; }
+  .f4-kc .tally.off i.on { background: var(--mute); }   /* vote failed: the yes votes it got, in grey (tano) */
+  .f4-kc .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: .8rem; }
+  .f4-kc .btns button { all: unset; box-sizing: border-box; display: grid; place-items: center; height: 2.5rem; cursor: pointer; box-shadow: inset 0 0 0 1px var(--btn-line); color: var(--strong); position: relative; overflow: hidden; }
+  .f4-kc .btns button .t { position: relative; z-index: 1; font-weight: 500; font-size: 1rem; }
+  .f4-kc .btns button::after { content: ""; position: absolute; inset: 0; pointer-events: none; }
+  .f4-kc .btns button:not(:disabled):hover::after { animation: glitch .45s steps(1, end) forwards; }
+  .light .f4-kc .btns button:not(:disabled):hover::after { animation-name: glitch-light; }
+  .f4-kc .btns button:disabled { cursor: default; opacity: .3; }
+  .f4-kc .btns button.on { opacity: 1; }
+  .f4-kc .bar { height: 3px; background: var(--field); position: relative; overflow: hidden; }
+  .f4-kc .bar i { position: absolute; inset: 0; background: var(--pink); transform-origin: left; animation: f4-drain var(--dur) linear var(--delay) both; }
+  @keyframes f4-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+  /* seat row: ... opens "Vote to kick" */
+  .f4-seat { position: relative; }
+  .f4-km { all: unset; cursor: pointer; color: var(--mute); padding: 0 .2rem; font-size: 1rem; line-height: 1; letter-spacing: .05em; }
+  .f4-km:hover { color: var(--strong); }
+  .f4-kmenu { position: absolute; right: .5rem; top: calc(100% - 4px); z-index: 7; background: var(--bg); border: 1px solid var(--btn-line); }
+  .f4-kmenu button { all: unset; box-sizing: border-box; display: block; padding: .6rem .8rem; cursor: pointer; white-space: nowrap; color: var(--fg); position: relative; }
+  .f4-kmenu button:hover { background: var(--field); }
   @media (prefers-reduced-motion: reduce) { .f4-sq.f4win::after { animation: none; background: color-mix(in srgb, var(--pink) 45%, transparent); } }
 `;
 
@@ -168,6 +204,11 @@ export function mount(o) {
   zoomEl.className = "f4-zoom";
   zoomEl.innerHTML = `<button type="button" data-z="1" aria-label="Bigger board"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="2" fill="currentColor"/><rect x="5" y="2" width="2" height="8" fill="currentColor"/></svg></button><button type="button" data-z="-1" aria-label="Smaller board"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="2" fill="currentColor"/></svg></button>`;
   box.appendChild(zoomEl);
+  const kickEl = document.createElement("div");
+  kickEl.className = "f4-kick"; kickEl.hidden = true;
+  kickEl.innerHTML = `<div class="f4-kc" role="dialog" aria-live="polite"></div>`;
+  box.appendChild(kickEl);
+  const kcEl = kickEl.firstElementChild;
   const boardEl = box.firstElementChild;
   boardEl.appendChild(bgEl);
   const cells = [];   // [r*14+c] -> { el, cls, pc }
@@ -277,6 +318,7 @@ export function mount(o) {
   // online
   let gid = null, token = null, you = null, seats = {}, ver = 0, pv = "", pollT = null, busy = false, alive = true;
   let call = null;   // this game's callsigns
+  let kick = null, kickEnd = 0, kickRes = null, kickResEnd = 0, spared = [], kMenu = null, kickKey = "", kickT = null;
   let host = false, started = false, first = "S", startAt = 0, tickT = null, feed = [], seenOver = null, winSqs = [], winUntil = 0;
   const API = o.base + "/api/4p";
 
@@ -291,7 +333,16 @@ export function mount(o) {
   function replay(moves, over, ffa, first) {
     let s = R.initial(!!ffa, first);
     for (const m of moves) {
-      if (m.resign) { if (s.over) break; s = R.resign(s, m.resign); continue; }
+      if (m.resign) {
+        if (s.over) break;
+        s = R.resign(s, m.resign);
+        if (m.kick) {   // voted out: same as resigning, but it says so
+          s.history[s.history.length - 1].kick = true;
+          if (s.out && s.out[m.resign]) s.out[m.resign] = "kicked";
+          if (s.over && s.over.result === "resign") s.over.kicked = true;
+        }
+        continue;
+      }
       const mm = R.legal(s, m.from[0], m.from[1]).find((x) => x.to[0] === m.to[0] && x.to[1] === m.to[1]);
       if (!mm) break;
       s = R.move(s, mm);
@@ -318,7 +369,7 @@ export function mount(o) {
   }
   const full = () => R.SEATS.every((s) => seats[s] && seats[s].taken);
   const online = () => where === "online" && gid;
-  const canMove = () => !st.over && (where === "local" || (online() && you && st.turn === you && started && !counting()));
+  const canMove = () => !st.over && (where === "local" || (online() && you && st.turn === you && started && !counting() && !kick));
   const taken = () => R.SEATS.filter((s) => seats[s] && seats[s].taken);
   const here = () => taken().filter((s) => seats[s].online && !seats[s].left);
 
@@ -370,7 +421,7 @@ export function mount(o) {
     if (ov.result === "stalemate") return ["Draw", `${chip(ov.loser)} has no legal moves.`];
     const winTeam = ov.winners ? R.TEAM[ov.winners[0]] : 1 - R.TEAM[ov.loser];
     const main = `${TEAM_NAME(winTeam)} wins${you && R.TEAM[you] === winTeam ? "!" : ""}`;
-    const sub = ov.result === "mate" ? `${chip(ov.loser)} is checkmated.` : ov.result === "resign" ? `${chip(ov.loser)} resigned.` : `${chip(ov.loser)} lost their king.`;
+    const sub = ov.result === "mate" ? `${chip(ov.loser)} is checkmated.` : ov.result === "resign" ? `${chip(ov.loser)} ${ov.kicked ? "was kicked" : "resigned"}.` : `${chip(ov.loser)} lost their king.`;
     return [main, sub];
   }
 
@@ -473,6 +524,8 @@ export function mount(o) {
         else {
           right = `<span class="st">${t.left ? "Left" : !t.online ? "Away" : mark || "Taken"}</span>`;   // never blank: newcomers need to see the color is taken (tano)
           if (mid && t.canOpen) right += `<button class="btn" type="button" data-open="${k}"><span class="t">Open seat</span></button>`;   // host only
+          // vote to kick: any seated player, on anyone still in the game, once per player per game, one vote at a time
+          if (mid && you && !counting() && !kick && !spared.includes(k)) right += `<button class="f4-km" type="button" data-kmenu="${k}" aria-label="More" aria-expanded="${kMenu === k}">⋯</button>${kMenu === k ? `<div class="f4-kmenu"><button type="button" data-kick="${k}">Vote to kick</button></div>` : ""}`;
         }
       }
       // swatch, team (teams only), status, then the pink turn dot on the far right
@@ -517,7 +570,7 @@ export function mount(o) {
     mv.hidden = !showGame;
     let mh = "", row = [];
     st.history.forEach((x, i) => {
-      row.push(`<span style="color:${S[x.seat][0]}">${x.resign ? "Resigns" : R.san(x)}</span>`);
+      row.push(`<span style="color:${S[x.seat][0]}">${x.resign ? (x.kick ? "Kicked" : "Resigns") : R.san(x)}</span>`);
       if (row.length === 4 || i === st.history.length - 1) { mh += `<span class="n">${Math.floor(i / 4) + 1}.</span>${row.join("")}${"<span></span>".repeat(4 - row.length)}`; row = []; }
     });
     movesEl.innerHTML = mh;
@@ -581,18 +634,54 @@ export function mount(o) {
   });
 
   // ── online ──
-  const inviteUrl = () => `${location.origin}${location.pathname}#4p=${gid}`;
+  // invite link: goes through /play on the chess server so message apps show a chess preview (image + "4 player chess" text),
+  // then on to this page with #4p=<id>. Off tanodsgn.com (tests), it carries this page's address so people land back here
+  const inviteUrl = () => o.base
+    ? `${o.base}/play?t=${gid}${/(^|\.)tanodsgn\.com$/.test(location.hostname) ? "" : "&to=" + encodeURIComponent(location.origin + location.pathname)}`
+    : `${location.origin}${location.pathname}#4p=${gid}`;
   function apply(m, fromSend) {
     if (!fromSend && ver && m.v < ver) return;   // an older poll answer that arrived late: keep the newer state
     const firstLoad = ver === 0;   // opening a table that already finished: no win / loss animation, just the result
     ver = m.v; pv = m.pv || ""; call = m.call || null; you = m.you; seats = m.seats; host = !!m.host; started = !!m.started; first = m.first || "S"; feed = m.log || [];
     startAt = m.startIn ? Date.now() + m.startIn : 0;
+    kick = m.kick || null; kickEnd = kick ? Date.now() + kick.left : 0; spared = m.spared || [];
+    if (m.kickRes) { kickRes = m.kickRes; kickResEnd = Date.now() + m.kickRes.left; }
+    if (kick) kMenu = null;
     const before = st.history.length, wasFirst = st.history.length ? null : st.turn;
     st = replay(m.moves, m.over, m.ffa, first);
     if (st.history.length !== before || wasFirst !== st.turn) { sel = null; targets = []; }
     gameEnd(firstLoad);
     draw();
+    drawKick();
     if (startAt) countdown();
+  }
+  // vote to kick card. Only rebuilt when something on it changes, so the time bar runs smoothly (one CSS animation)
+  function drawKick() {
+    clearTimeout(kickT);
+    const now = Date.now();
+    const res = !kick && kickRes && now < kickResEnd ? kickRes : null;
+    if (!online() || (!kick && !res)) { kickEl.hidden = true; kickKey = ""; return; }
+    const t = kick ? kick.t : res.t;
+    const key = kick ? `v${t}${kick.n}${kick.voted}${you}${theme()}` : `r${t}${res.r}${theme()}`;
+    kickEl.hidden = false;
+    if (key !== kickKey) {
+      kickKey = key;
+      const sq = `<i class="sq" style="background:${res && res.r === "kicked" ? DEAD[theme()] : C()[t][0]}" role="img" aria-label="${C()[t][1]}"></i>`;
+      const who = `<div class="row name">${sq}<span class="t">${t === you ? "You" : st.ffa ? NAME(t) : TEAM_NAME(R.TEAM[t])}</span></div>`;
+      const n = kick ? kick.n : res.r === "kicked" ? 3 : res.n || 0;
+      const tally = `<span class="tally${res && res.r !== "kicked" ? " off" : ""}" role="img" aria-label="${n} of 3 voted to kick">${[0, 1, 2].map((i) => `<i class="${i < n ? "on" : ""}"></i>`).join("")}</span>`;
+      if (res) kcEl.innerHTML = res.r === "kicked" ? `<div class="row lab hit"><span class="t">Kicked</span>${tally}</div>${who}` : `<div class="row lab"><span class="t">Vote failed</span>${tally}</div>${who}`;
+      else {
+        // the player being voted on watches with no buttons; votes are anonymous (only the count shows)
+        const voted = kick.voted;
+        const btns = !you || you === t ? "" : `<div class="row btns"><button type="button" data-vote="yes" class="${voted ? "on" : ""}" ${voted ? "disabled" : ""}><span class="t">Kick</span></button><button type="button" data-vote="no" ${voted ? "disabled" : ""}><span class="t">Keep</span></button></div>`;
+        const total = 20000, gone = Math.max(0, total - (kickEnd - now));
+        kcEl.innerHTML = `<div class="row lab"><span class="t">Vote to kick</span>${tally}</div>${who}${btns}<div class="bar"><i style="--dur:${total}ms;--delay:-${gone}ms"></i></div>`;
+      }
+    }
+    // when time is up or the result card is done, check the server and take the card down
+    const until = kick ? kickEnd : kickResEnd;
+    kickT = setTimeout(() => { if (kick) { kick = null; poll(); } drawKick(); draw(); }, Math.max(50, until - now + 60));
   }
   // 3, 2, 1: redraw the status every quarter second until the game starts
   function countdown() {
@@ -668,6 +757,7 @@ export function mount(o) {
       try { localStorage.setItem(k, token); } catch (e) {}
     }
     err("");
+    kick = kickRes = null; kMenu = null;
     you = null; call = null; seats = {}; ver = 0; pv = ""; host = false; started = false; startAt = 0; feed = []; seenOver = null; st = R.initial(ffaPref); sel = null; targets = [];
     draw(); poll();
   }
@@ -677,6 +767,7 @@ export function mount(o) {
     pref.left = true;   // you left: Online shows Create game + Rejoin last game, it doesn't drop you back in
     gid = null; you = null; seats = {}; ver = 0; pv = ""; host = false; started = false; startAt = 0; feed = []; seenOver = null; st = R.initial(ffaPref); sel = null; targets = [];
     clearTimeout(tickT); box.classList.remove("f4lost");
+    kick = kickRes = null; kMenu = null; drawKick();
     savePref(); draw();
   }
   function setWhere(w) {
@@ -706,6 +797,11 @@ export function mount(o) {
     }
     const seat = e.target.closest("[data-seat]");
     if (seat) { send("claim", { seat: seat.dataset.seat }); return; }
+    const km = e.target.closest("[data-kmenu]");
+    if (km) { kMenu = kMenu === km.dataset.kmenu ? null : km.dataset.kmenu; draw(); return; }
+    const kk = e.target.closest("[data-kick]");
+    if (kk) { kMenu = null; send("kick", { seat: kk.dataset.kick }); return; }
+    if (kMenu) { kMenu = null; draw(); }
     const op = e.target.closest("[data-open]");
     if (op) { send("open", { seat: op.dataset.open }); return; }
     const b = e.target.closest("[data-act]");
@@ -744,8 +840,13 @@ export function mount(o) {
     }
   });
 
+  kickEl.addEventListener("click", (e) => {
+    const v = e.target.closest("[data-vote]"); if (!v || v.disabled) return;
+    send("vote", { on: v.dataset.vote === "yes" });
+  });
+
   // theme follows the site toggle (the main game flips the .light class on .wrap)
-  const themeObs = new MutationObserver(() => draw());
+  const themeObs = new MutationObserver(() => { draw(); drawKick(); });
   themeObs.observe(wrap, { attributes: true, attributeFilter: ["class"] });
 
   if (o.invite) join(o.invite);
@@ -755,7 +856,7 @@ export function mount(o) {
   return {
     join,
     destroy() {
-      alive = false; clearTimeout(pollT); clearTimeout(flipT); clearTimeout(errT); clearTimeout(tickT);
+      alive = false; clearTimeout(pollT); clearTimeout(flipT); clearTimeout(errT); clearTimeout(tickT); clearTimeout(kickT);
       document.removeEventListener("visibilitychange", onVis);
       themeObs.disconnect(); fitObs.disconnect(); window.removeEventListener("resize", fit); zoomEl.remove(); o.boardCol.parentElement.style.gridTemplateColumns = o.boardCol.parentElement.style.marginRight = o.panel.style.justifySelf = o.panel.style.width = o.boardCol.parentElement.style.columnGap = ""; restoreTitle();
       box.remove(); panel.remove(); mv.remove(); style.remove();
