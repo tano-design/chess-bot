@@ -130,13 +130,14 @@ const css = (o) => `
   .f4-seat { display: flex; align-items: center; gap: .7rem; padding: .55rem .8rem; min-height: 2.6rem; }
   .f4-seat + .f4-seat { border-top: 1px solid var(--line); }
   .f4-seat .sw { width: 12px; height: 12px; flex: none; box-shadow: 0 0 0 1px var(--mute); }
+  .f4-seat > .sw { margin-left: 1px; }   /* its 1px outline sits outside the box: this keeps the visible left gap equal to the right one */
   .f4-seat .nm { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .f4-seat .st { font: 500 ${o.small}/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); white-space: nowrap; }
   .f4-seat .st.you { color: var(--pink); }
   .light .f4-seat .st.you { color: var(--pink-dark); }
   /* whose move: a pink dot on the right, it walks down the list one row per move */
-  .f4-seat .td { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--pink); visibility: hidden; }
-  .f4-seat.up .td, .f4-seat .cell.up .td { visibility: visible; }
+  .f4-seat .td { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--pink); display: none; }   /* takes no room unless it is showing, so the right padding matches the left (tano) */
+  .f4-seat.up .td, .f4-seat .cell.up .td { display: block; }
   .f4-seat .sws { display: flex; gap: 6px; flex: none; }
   .f4-seat .sw.out { opacity: .3; }
   .f4-seats.ffa .f4-seat { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; padding-block: 0; }
