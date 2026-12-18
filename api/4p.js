@@ -38,6 +38,7 @@ function norm(g) {
   g.seen = g.seen || {}; g.ready = g.ready || {}; g.rematch = g.rematch || {}; g.left = g.left || {}; g.log = g.log || [];
   if (g.started === undefined) g.started = g.moves.length > 0 || R.SEATS.every((s) => g.seats[s]);
   if (!g.first) g.first = "S";
+  if (!g.call) g.call = R.drawCalls();   // callsigns, kept through rematches
   return g;
 }
 function replay(g) {
@@ -71,7 +72,7 @@ function view(g, token) {
     seats[s] = { taken: true, online: on, left: !!g.left[s], ready: !!g.ready[s], rematch: !!g.rematch[s],
       canOpen: host && s !== you && (!g.started || st.over || g.left[s] || awayMs >= OPEN_AFTER_MS) };
   }
-  return { id: g.id, v: g.v, ffa: !!g.ffa, you, host, hasHost: !!g.host, seats, moves: g.moves, first: g.first, started: !!g.started,
+  return { id: g.id, v: g.v, ffa: !!g.ffa, call: g.call, you, host, hasHost: !!g.host, seats, moves: g.moves, first: g.first, started: !!g.started,
     startIn: g.started && g.startAt ? Math.max(0, g.startAt - now) : 0, log: g.log.slice(-3), now,
     turn: st.turn, out: st.out,
     over: st.over ? { result: st.over.result, loser: st.over.loser || null, winner: st.over.winner || null, winners: st.over.winners || null } : null };

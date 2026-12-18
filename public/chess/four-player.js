@@ -23,7 +23,7 @@ const OUTLINE = { dark: "#0e0e0e", light: "#191919" };
 const KING_CROSS = { light: "#191919" };   // light mode: every king's cross is solid black, same as the 2 player board (tano). Dark: cross = body color
 const DEAD = { dark: "#4a4a4c", light: "#b3b3b3" };       // free for all: a knocked-out player's pieces turn grey (anyone can take them)
 const OUT_WORD = { mate: "Mated", stalemate: "Stuck", resign: "Resigned", kingtaken: "King taken" };   // piece outline, same as the 2 player board
-const TEAM_NAME = ["Team A", "Team B"];   // teams: S + N = Team A, W + E = Team B
+// names: random callsigns per table (R.CALLSIGNS, tano). Teams: call[0] = S + N, call[1] = W + E. Free for all: call[i] = seat SEATS[i]
 const ROT = { S: 0, W: -90, N: -180, E: -270 };          // board turn so that seat sits at the bottom
 const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const POLL_MS = 1500, POLL_HIDDEN_MS = 6000;             // online: how often to check for moves (tab visible / hidden)
@@ -151,18 +151,25 @@ export function mount(o) {
   // ── state ──
   let pref = {};
   try { pref = JSON.parse(localStorage.getItem(PREF_KEY) || "{}") || {}; } catch (e) {}
+  let localCall = null;   // same device game callsigns (saved with the game)
   let where = pref.where === "online" ? "online" : "local";
   let ffaPref = !!pref.ffa;   // rules for the next game: teams or free for all
   let st = loadLocal() || R.initial(ffaPref);    // shown game (local game, or the online game rebuilt from its moves)
   let localSt = st;
+  if (!localCall) localCall = R.drawCalls();   // first visit, or a game saved before callsigns
   let sel = null, targets = [], ang = 0, view = st.turn, flipT = null;
   // online
   let gid = null, token = null, you = null, seats = {}, ver = 0, pv = "", pollT = null, busy = false, alive = true;
+  let call = null;   // this game's callsigns
   let host = false, started = false, first = "S", startAt = 0, tickT = null, feed = [], seenOver = null, winSqs = [], winUntil = 0;
   const API = o.base + "/api/4p";
 
   const theme = () => (wrap.classList.contains("light") ? "light" : "dark");
   const C = () => (st.ffa ? SEAT_COLORS : TEAM_COLORS)[theme()];
+  // shown game's callsigns: online = the table's, same device = drawn per local game
+  const names = () => (where === "online" && gid ? call : localCall) || ["Team A", "Team B", "Team C", "Team D"];
+  const TEAM_NAME = (t) => names()[t];
+  const NAME = (s) => names()[R.SEATS.indexOf(s)];
   const savePref = () => { try { localStorage.setItem(PREF_KEY, JSON.stringify({ where, game: pref.game || null, ffa: ffaPref })); } catch (e) {} };
 
   function replay(moves, over, ffa, first) {
@@ -180,11 +187,12 @@ export function mount(o) {
     try {
       const h = JSON.parse(localStorage.getItem(LOCAL_KEY) || "null");
       if (!h) return null;
+      localCall = Array.isArray(h.call) && h.call.length === 4 ? h.call : null;
       return replay(h.moves || [], null, h.ffa);
     } catch (e) { return null; }
   }
   function saveLocal() {
-    try { localStorage.setItem(LOCAL_KEY, JSON.stringify({ ffa: !!localSt.ffa, moves: localSt.history.map((h) => (h.resign ? { resign: h.seat } : { from: h.from, to: h.to })) })); } catch (e) {}
+    try { localStorage.setItem(LOCAL_KEY, JSON.stringify({ ffa: !!localSt.ffa, call: localCall, moves: localSt.history.map((h) => (h.resign ? { resign: h.seat } : { from: h.from, to: h.to })) })); } catch (e) {}
   }
 
   // ── drawing ──
@@ -237,10 +245,10 @@ export function mount(o) {
     return overPlain(ov);
   }
   function overPlain(ov) {
-    if (ov.result === "ffa") return [`${chip(ov.winner)} wins${you === ov.winner ? "!" : ""}`, "Last king standing."];
+    if (ov.result === "ffa") return [`${chip(ov.winner)} ${NAME(ov.winner)} wins${you === ov.winner ? "!" : ""}`, "Last king standing."];
     if (ov.result === "stalemate") return ["Draw", `${chip(ov.loser)} has no legal moves.`];
     const winTeam = ov.winners ? R.TEAM[ov.winners[0]] : 1 - R.TEAM[ov.loser];
-    const main = `${TEAM_NAME[winTeam]} wins${you && R.TEAM[you] === winTeam ? "!" : ""}`;
+    const main = `${TEAM_NAME(winTeam)} wins${you && R.TEAM[you] === winTeam ? "!" : ""}`;
     const sub = ov.result === "mate" ? `${chip(ov.loser)} is checkmated.` : ov.result === "resign" ? `${chip(ov.loser)} resigned.` : `${chip(ov.loser)} lost their king.`;
     return [main, sub];
   }
@@ -277,8 +285,8 @@ export function mount(o) {
       main = `Starting in ${Math.ceil((startAt - Date.now()) / 1000)}`;
       sub = `${chip(st.turn)} moves first${st.turn === you ? ": that's you" : ""}.`;
     } else {
-      main = where === "online" && st.turn === you ? "Your move" : st.ffa ? `${chip(st.turn)} to move` : `${TEAM_NAME[R.TEAM[st.turn]]} ${chip(st.turn)} to move`;
-      const meLine = you ? (st.ffa ? (st.out[you] ? "You're out. Stay and watch." : `You're ${chip(you)}. ${teams}`) : `You're ${chip(you)} on ${TEAM_NAME[R.TEAM[you]]}.`) : "Watching.";
+      main = where === "online" && st.turn === you ? "Your move" : st.ffa ? `${chip(st.turn)} ${NAME(st.turn)} to move` : `${TEAM_NAME(R.TEAM[st.turn])} ${chip(st.turn)} to move`;
+      const meLine = you ? (st.ffa ? (st.out[you] ? "You're out. Stay and watch." : `You're ${chip(you)}. ${teams}`) : `You're ${chip(you)} on ${TEAM_NAME(R.TEAM[you])}.`) : "Watching.";
       sub = checkLine || outLine + (where === "online" ? meLine : `Pass the device after each move. ${teams}`.trim());
     }
     mainEl.innerHTML = main;
@@ -308,7 +316,7 @@ export function mount(o) {
       ? `<div class="f4-seat">${R.SEATS.map((k) => `<span class="cell${!st.over && k === st.turn ? " up" : ""}">${sw(k)}${dot(!st.over && k === st.turn)}</span>`).join("")}</div>`
       : [["S", "N"], ["W", "E"]].map((g, t) => {
           const up = !st.over && g.includes(st.turn);
-          return `<div class="f4-seat${up ? " up" : ""}"><span class="sws">${g.map(sw).join("")}</span><span class="nm">${TEAM_NAME[t]}</span>${dot(up)}</div>`;
+          return `<div class="f4-seat${up ? " up" : ""}"><span class="sws">${g.map(sw).join("")}</span><span class="nm">${TEAM_NAME(t)}</span>${dot(up)}</div>`;
         }).join("");
     // online: one row per seat (take a seat, you, away)
     else if (showSeats) seatsEl.innerHTML = R.SEATS.map((k) => {
@@ -329,7 +337,7 @@ export function mount(o) {
         }
       }
       // swatch, team (teams only), status, then the pink turn dot on the far right
-      return `<div class="f4-seat${up ? " up" : ""}${gone ? " gone" : ""}">${sw(k)}<span class="nm">${st.ffa ? "" : TEAM_NAME[R.TEAM[k]]}</span>${right}${dot(up)}</div>`;
+      return `<div class="f4-seat${up ? " up" : ""}${gone ? " gone" : ""}">${sw(k)}<span class="nm">${st.ffa ? NAME(k) : TEAM_NAME(R.TEAM[k])}</span>${right}${dot(up)}</div>`;
     }).join("");
     // activity: who joined, left or is ready (online only), newest first
     const WORD = { join: "joined", left: "left the table", gone: "dropped out, color is free", opened: "seat opened by the host", takeover: "took over", switch: "switched color", ready: "is ready", unready: "isn't ready"};
@@ -363,7 +371,7 @@ export function mount(o) {
         const d = st.ffa ? score[t] : score[t] - score[1 - t];
         let row = "", prev = null, i = 0;
         for (const p of a) { const same = prev && prev.t === p.t && prev.s === p.s; i = same ? i + 1 : 0; row += `<span class="grp" style="fill:${S[p.s][0]}">${o.capIcon(p.t, "x", i)}</span>`; prev = p; }
-        return `<div class="side"><span class="who">${st.ffa ? chip(g[0]) : TEAM_NAME[t]}</span><span class="row">${row}</span><span class="adv">${d > 0 ? "+" + d : ""}</span></div>`;
+        return `<div class="side"><span class="who">${st.ffa ? chip(g[0]) : TEAM_NAME(t)}</span><span class="row">${row}</span><span class="adv">${d > 0 ? "+" + d : ""}</span></div>`;
       }).join("");
     }
     // moves, one row per round (S W N E)
@@ -416,7 +424,7 @@ export function mount(o) {
   const inviteUrl = () => `${location.origin}${location.pathname}#4p=${gid}`;
   function apply(m) {
     const firstLoad = ver === 0;   // opening a table that already finished: no win / loss animation, just the result
-    ver = m.v; pv = m.pv || ""; you = m.you; seats = m.seats; host = !!m.host; started = !!m.started; first = m.first || "S"; feed = m.log || [];
+    ver = m.v; pv = m.pv || ""; call = m.call || null; you = m.you; seats = m.seats; host = !!m.host; started = !!m.started; first = m.first || "S"; feed = m.log || [];
     startAt = m.startIn ? Date.now() + m.startIn : 0;
     const before = st.history.length, wasFirst = st.history.length ? null : st.turn;
     st = replay(m.moves, m.over, m.ffa, first);
@@ -490,7 +498,7 @@ export function mount(o) {
       try { localStorage.setItem(k, token); } catch (e) {}
     }
     err("");
-    you = null; seats = {}; ver = 0; pv = ""; host = false; started = false; startAt = 0; feed = []; seenOver = null; st = R.initial(ffaPref); sel = null; targets = [];
+    you = null; call = null; seats = {}; ver = 0; pv = ""; host = false; started = false; startAt = 0; feed = []; seenOver = null; st = R.initial(ffaPref); sel = null; targets = [];
     draw(); poll();
   }
   function leave(gone) {
@@ -506,7 +514,7 @@ export function mount(o) {
     if (w === "local") {
       clearTimeout(pollT); gid = null;
       // one Teams / Free for all choice for both tabs: an unstarted local game follows it, a game in progress sets it
-      if (!localSt.history.length && !!localSt.ffa !== ffaPref) { localSt = R.initial(ffaPref); saveLocal(); }
+      if (!localSt.history.length && !!localSt.ffa !== ffaPref) { localSt = R.initial(ffaPref); localCall = R.drawCalls(); saveLocal(); }
       else ffaPref = !!localSt.ffa;
       st = localSt; view = st.turn; savePref(); draw();
     }
@@ -521,7 +529,7 @@ export function mount(o) {
     if (rb) {
       if (rb.disabled) return;   // locked mid-game
       ffaPref = rb.dataset.r === "ffa"; savePref();
-      if (where === "local" && !!st.ffa !== ffaPref) { st = localSt = R.initial(ffaPref); sel = null; targets = []; view = "S"; saveLocal(); }   // switching rules starts a fresh game
+      if (where === "local" && !!st.ffa !== ffaPref) { st = localSt = R.initial(ffaPref); localCall = R.drawCalls(); sel = null; targets = []; view = "S"; saveLocal(); }   // switching rules starts a fresh game
       else if (where === "online" && !gid) st = R.initial(ffaPref);   // online, before a game exists: the preview board follows the pick
       draw(); return;
     }
@@ -532,7 +540,7 @@ export function mount(o) {
     const b = e.target.closest("[data-act]");
     if (!b || b.disabled) return;
     const a = b.dataset.act;
-    if (a === "new") { st = localSt = R.initial(ffaPref); sel = null; targets = []; view = "S"; saveLocal(); draw(); }
+    if (a === "new") { st = localSt = R.initial(ffaPref); localCall = R.drawCalls(); sel = null; targets = []; view = "S"; saveLocal(); draw(); }
     if (a === "undo") { const h = st.history[st.history.length - 1]; if (!h) return; st = localSt = h.prev; sel = null; targets = []; view = st.turn; saveLocal(); draw(); }
     if (a === "resign") {
       if (where === "local") {
