@@ -408,7 +408,7 @@ const css = `
   .board-col { order: 4; margin: .4rem 0 .2rem; display: flex; flex-direction: column; gap: .75rem; min-width: 0; }
   .wrap { --dot-nudge: ${MOBILE_TITLE_DOT_NUDGE}px; }
   .foot { order: 11; }   /* phones: record + visitors count at the very bottom, under Moves */
-  .status { order: 6; } .row-btns { order: 7; } .side-pick { order: 8; } .caps { order: 9; } .move-list { order: 10; }
+  .status { order: 6; } .row-btns { order: 7; } .side-pick { order: 1; }   /* Mode: right under the title in every mode (tano: same spot everywhere) */ .caps { order: 9; } .move-list { order: 10; }
   .row-btns { display: flex; }
   .row-btns .btn { flex: 1 1 auto; white-space: nowrap; }
   .seg { width: 100%; } .seg button { flex: 1; text-align: center; }
