@@ -223,9 +223,14 @@ const css = (o) => `
   .f4-band .lb { flex: none; font: 500 ${o.small}/1 ${o.mono}; letter-spacing: .06em; text-transform: uppercase; }
   .f4-band .hz.mine::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 2px #111; animation: f4-turn 1.3s ease-in-out infinite; pointer-events: none; }
   .f4-band .segs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
-  /* waiting players: their color mixed with a fixed mid grey, no opacity, so the page background can't shift it (tano 12-18, option A) */
-  .f4-band .segs i { --sc: #888; display: block; height: 6px; background: color-mix(in srgb, var(--sc) 45%, #6b6b6b); transition: background-color .2s; }
-  .f4-band .segs i.up { background: var(--sc); }
+  /* every segment in full color (tano: the grey blend was ambiguous); the mover's gets a beam under its bottom edge,
+     same look as the board edge beam: a 3px line in their color with a pink scan running across it */
+  .f4-band .segs { padding-bottom: 6px; }
+  .f4-band .segs i { --sc: #888; position: relative; display: block; height: 6px; background: var(--sc); }
+  .f4-band .segs i.up::after { content: ""; position: absolute; left: 0; right: 0; top: calc(100% + 3px); height: 3px;
+    background: linear-gradient(90deg, transparent, var(--pink), transparent) 0 0 / 35% 100% no-repeat, var(--sc); animation: f4-scan 1.6s linear infinite; }
+  @keyframes f4-scan { from { background-position: -40% 0, 0 0; } to { background-position: 140% 0, 0 0; } }
+  @media (prefers-reduced-motion: reduce) { .f4-band .segs i.up::after { animation: none; background: var(--sc); } }
   .f4-band .segs i.out { background: color-mix(in srgb, var(--mute) 40%, var(--bg)) !important; }   /* out: recedes into the page, solid (no opacity) */
   .f4-band .segs i.me { outline: 1px solid var(--pink); outline-offset: 1px; }
   .f4-panel.f4-banded .f4-seat .td { display: none; }   /* the band says whose move it is: no dot in the seat rows */
