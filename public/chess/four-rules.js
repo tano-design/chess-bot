@@ -7,7 +7,9 @@
   const N = 14, SEATS = ["S", "W", "N", "E"];
   const TEAM = { S: 0, N: 0, W: 1, E: 1 };
   const FWD = { S: [-1, 0], N: [1, 0], W: [0, 1], E: [0, -1] };   // pawn direction
-  const PROMO_STEPS = 6;   // pawns promote after 6 steps forward from their start rank (the middle line, 8th rank)
+  // pawns promote to a queen on (chess.com rules, tano 2026-12-18): free for all = their 8th rank (the middle line, 6 steps
+  // from the start rank); teams = their 11th rank (9 steps)
+  const PROMO_STEPS = 6, PROMO_STEPS_TEAMS = 9;
   const onBoard = (r, c) => r >= 0 && r < N && c >= 0 && c < N && !((r < 3 || r > 10) && (c < 3 || c > 10));
   const KN = [[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]];
   const DIAG = [[1,1],[1,-1],[-1,1],[-1,-1]], ORTH = [[1,0],[-1,0],[0,1],[0,-1]], ALL = DIAG.concat(ORTH);
@@ -66,7 +68,7 @@
       }
       const side = fr ? [[fr, 1], [fr, -1]] : [[1, fc], [-1, fc]];
       for (const [dr, dc] of side) { const tr = r + dr, tc = c + dc; if (onBoard(tr, tc) && b[tr][tc] && enemy(p.s, b[tr][tc].s)) add(tr, tc); }
-      for (const m of out) if (pawnSteps(p.s, m.to[0], m.to[1]) >= PROMO_STEPS) m.promo = "q";
+      for (const m of out) if (pawnSteps(p.s, m.to[0], m.to[1]) >= (st.ffa ? PROMO_STEPS : PROMO_STEPS_TEAMS)) m.promo = "q";
       return out;
     }
     if (p.t === "n" || p.t === "k") {
