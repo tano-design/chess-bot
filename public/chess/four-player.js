@@ -184,6 +184,37 @@ const css = (o) => `
   .f4-kmenu { position: absolute; right: .5rem; top: calc(100% - 4px); z-index: 7; background: var(--bg); border: 1px solid var(--btn-line); }
   .f4-kmenu button { all: unset; box-sizing: border-box; display: block; padding: .6rem .8rem; cursor: pointer; white-space: nowrap; color: var(--fg); position: relative; }
   .f4-kmenu button:hover { background: var(--field); }
+  /* whose move (tano, 2026-12-18): a hazard stripe band in the mover's color, local + online. Both plates share one height and
+     the same inset, centered on the band. Your own move online: the band turns pink and pulses. Under it, the turn order as 4 segments */
+  .f4-band { display: grid; gap: 4px; }
+  .f4-band .hz { --hc: #888; position: relative; height: 58px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 12px; overflow: hidden; background: var(--hc); }
+  .f4-band .hz::before { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(135deg, rgba(0,0,0,.24) 0 7px, transparent 7px 16px) 0 0 / 22.63px 22.63px; animation: f4-hz 1.2s linear infinite; }
+  @keyframes f4-hz { to { background-position: 22.63px 0; } }
+  .f4-band .hz > span { position: relative; height: 30px; display: flex; align-items: center; padding: 0 10px; background: var(--hc); color: #111; white-space: nowrap; min-width: 0; }
+  .f4-band .nm { font-weight: 700; font-size: 1.15rem; letter-spacing: .02em; text-transform: uppercase; line-height: 1; overflow: hidden; }
+  .f4-band .lb { flex: none; font: 500 ${o.small}/1 ${o.mono}; letter-spacing: .06em; text-transform: uppercase; }
+  .f4-band .hz.mine::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 2px #111; animation: f4-turn 1.3s ease-in-out infinite; pointer-events: none; }
+  .f4-band .segs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .f4-band .segs i { display: block; height: 6px; opacity: .3; transition: opacity .2s; }
+  .f4-band .segs i.up { opacity: 1; }
+  .f4-band .segs i.out { background: var(--mute) !important; opacity: .35; }
+  .f4-band .segs i.me { outline: 1px solid var(--pink); outline-offset: 1px; }
+  .f4-panel.f4-banded .f4-seat .td { display: none; }   /* the band says whose move it is: no dot in the seat rows */
+  /* online only: heading ring in the board's empty top-right corner (top-left has - / +). One thin circle, nothing inside,
+     a triangle in the mover's color on the ring, facing their side of the board. It glides round with a light trail, then locks in */
+  .f4-cmp { position: absolute; right: 0; top: 0; width: calc(300% / 14); height: calc(300% / 14); display: grid; place-items: center; z-index: 3; pointer-events: none; }
+  .f4-cmp[hidden] { display: none; }
+  .f4-cmp svg { width: 66%; height: 66%; overflow: visible; display: block; }
+  .f4-cmp .ring { fill: none; stroke: var(--mute); stroke-width: 1.25; opacity: .8; }
+  .f4-cmp .trail { fill: none; stroke: var(--ac); stroke-width: 3; opacity: 0; transition: opacity .45s ease; }
+  .f4-cmp .trail.on { opacity: .9; transition: none; }
+  .f4-cmp .mk { fill: var(--ac); }
+  .f4-cmp .gh { opacity: 0; }
+  .f4-cmp.moving .gh { opacity: .35; } .f4-cmp.moving .gh + .gh { opacity: .15; }
+  .f4-cmp .lock { animation: f4-lock .34s steps(1); }
+  @keyframes f4-lock { 0% { opacity: .15; } 25% { opacity: 1; } 45% { opacity: .25; } 65% { opacity: 1; } 80% { opacity: .5; } 100% { opacity: 1; } }
+  .f4-cmp.mine .ring { stroke: var(--pink); opacity: 1; animation: f4-turn 1.3s ease-in-out infinite; }
+  @media (prefers-reduced-motion: reduce) { .f4-band .hz::before, .f4-band .hz.mine::after, .f4-cmp.mine .ring { animation: none; } }
   @media (prefers-reduced-motion: reduce) { .f4-sq.f4win::after { animation: none; background: color-mix(in srgb, var(--pink) 45%, transparent); } }
 `;
 
@@ -204,6 +235,11 @@ export function mount(o) {
   zoomEl.className = "f4-zoom";
   zoomEl.innerHTML = `<button type="button" data-z="1" aria-label="Bigger board"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="2" fill="currentColor"/><rect x="5" y="2" width="2" height="8" fill="currentColor"/></svg></button><button type="button" data-z="-1" aria-label="Smaller board"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="2" fill="currentColor"/></svg></button>`;
   box.appendChild(zoomEl);
+  const cmpEl = document.createElement("div");
+  cmpEl.className = "f4-cmp"; cmpEl.hidden = true; cmpEl.setAttribute("aria-hidden", "true");
+  const MARK = '<path class="mk" d="M50 8 L61.5 27 L38.5 27 Z"/>';
+  cmpEl.innerHTML = `<svg viewBox="0 0 100 100"><circle class="ring" cx="50" cy="50" r="46"/><path class="trail"/><g class="gh">${MARK}</g><g class="gh">${MARK}</g><g class="mg">${MARK}</g></svg>`;
+  box.appendChild(cmpEl);
   const kickEl = document.createElement("div");
   kickEl.className = "f4-kick"; kickEl.hidden = true;
   kickEl.innerHTML = `<div class="f4-kc" role="dialog" aria-live="polite"></div>`;
@@ -280,6 +316,7 @@ export function mount(o) {
         <div class="f4-sub" data-for="local"><button type="button" class="mode-opt f4-ropt" data-r="teams"><span class="nm">Teams</span><span class="ds">2 vs 2. Partners sit across from each other.</span></button><button type="button" class="mode-opt f4-ropt" data-r="ffa"><span class="nm">Free for all</span><span class="ds">Every player for themselves. Last king standing.</span></button></div>
       </div>
     </div>
+    <div class="f4-band" hidden><div class="hz"><span class="nm"></span><span class="lb"></span></div><div class="segs">${R.SEATS.map((k) => `<i data-s="${k}"></i>`).join("")}</div></div>
     <div class="status" aria-live="polite"><div class="main"></div><div class="sub"></div></div>
     <div class="f4-err"></div>
     <div class="f4-invite" hidden><input class="lnk" type="text" readonly spellcheck="false" aria-label="Invite link"><button class="btn" type="button" data-act="copy"><span class="t">Copy invite</span></button></div>
@@ -304,6 +341,7 @@ export function mount(o) {
   const mainEl = q(".status .main"), subEl = q(".status .sub"), errEl = q(".f4-err"), seatsEl = q(".f4-seats"), capsEl = q(".f4-caps"), feedEl = q(".f4-feed");
   const invEl = q(".f4-invite"), lnkEl = q(".f4-invite .lnk"), movesEl = mv.querySelector(".moves"), mvTog = mv.querySelector(".mv-tog");
   const btn = (a) => q(`[data-act="${a}"]`);
+  const bandEl = q(".f4-band"), hzEl = q(".f4-band .hz");
 
   // ── state ──
   let pref = {};
@@ -428,6 +466,32 @@ export function mount(o) {
     return [main, sub];
   }
 
+  // heading ring: glide the short way round, trail + two ghosts behind, then a stepped lock-in flicker
+  const CMP_BASE = { N: 0, E: 90, S: 180, W: 270 };   // each seat's side on the unturned board, clockwise from the top
+  let cmpA = null, cmpRaf = 0;
+  const cmpPt = (a) => { const t = a * Math.PI / 180; return [(50 + 46 * Math.sin(t)).toFixed(2), (50 - 46 * Math.cos(t)).toFixed(2)]; };
+  const cmpArc = (a0, a1) => { const [x0, y0] = cmpPt(a0), [x1, y1] = cmpPt(a1), d = a1 - a0; return `M${x0} ${y0} A46 46 0 ${Math.abs(d) > 180 ? 1 : 0} ${d > 0 ? 1 : 0} ${x1} ${y1}`; };
+  const cmpEase = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  function heading(target) {
+    const [g1, g2, m] = cmpEl.querySelectorAll("svg > g"), tr = cmpEl.querySelector(".trail");
+    const put = (g, a) => g.setAttribute("transform", `rotate(${a} 50 50)`);
+    if (cmpA === null || matchMedia("(prefers-reduced-motion: reduce)").matches) { cmpA = target; [g1, g2, m].forEach((g) => put(g, target)); return; }
+    const d = ((target - cmpA) % 360 + 540) % 360 - 180;
+    if (!d) return;
+    const a0 = cmpA; cmpA += d;
+    cancelAnimationFrame(cmpRaf);
+    const T = Math.min(620, 260 + Math.abs(d) * 2.2), t0 = performance.now();
+    cmpEl.classList.add("moving"); tr.classList.add("on"); m.classList.remove("lock");
+    const f = (now) => {
+      const t = Math.min(1, (now - t0) / T), a = a0 + d * cmpEase(t);
+      put(m, a); put(g1, a0 + d * cmpEase(Math.max(0, t - 0.08))); put(g2, a0 + d * cmpEase(Math.max(0, t - 0.16)));
+      tr.setAttribute("d", cmpArc(a0 + d * cmpEase(Math.max(0, t - 0.35)), a));
+      if (t < 1) cmpRaf = requestAnimationFrame(f);
+      else { cmpEl.classList.remove("moving"); tr.classList.remove("on"); void m.getBBox(); m.classList.add("lock"); }
+    };
+    cmpRaf = requestAnimationFrame(f);
+  }
+
   function draw() {
     drawBoard();
     const S = C();
@@ -474,6 +538,30 @@ export function mount(o) {
     if (mine && !wasMine) { try { navigator.vibrate && navigator.vibrate(60); } catch (e) {} }
     wasMine = mine; showTitle();
     subEl.innerHTML = sub;
+    // whose move: the hazard band (local + online) replaces the "X to move" line and the pink dot
+    const banded = !st.over && (where === "local" || !!(online() && started && !counting()));
+    bandEl.hidden = !banded; mainEl.hidden = banded; panel.classList.toggle("f4-banded", banded);
+    if (banded) {
+      hzEl.style.setProperty("--hc", mine ? "var(--pink)" : S[st.turn][0]);
+      hzEl.classList.toggle("mine", mine);
+      const who = st.ffa ? NAME(st.turn) : TEAM_NAME(R.TEAM[st.turn]);
+      hzEl.firstElementChild.textContent = mine ? "Your move" : who;
+      hzEl.lastElementChild.textContent = mine ? who : "To move";
+      hzEl.setAttribute("aria-label", mine ? "Your move" : `${S[st.turn][1]}, ${who}, to move`);
+      bandEl.querySelectorAll(".segs i").forEach((e) => {
+        const k = e.dataset.s;
+        e.style.background = S[k][0];
+        e.className = (k === st.turn ? "up" : "") + (st.out && st.out[k] ? " out" : "") + (online() && k === you ? " me" : "");
+      });
+    }
+    // online only: the heading ring points at the mover's side (local turns the board, so it would always point down)
+    const showCmp = banded && where === "online";
+    cmpEl.hidden = !showCmp;
+    if (showCmp) {
+      cmpEl.style.setProperty("--ac", S[st.turn][0]);
+      cmpEl.classList.toggle("mine", mine);
+      heading(CMP_BASE[st.turn] + ROT[you || "S"]);
+    } else cmpA = null;
 
     // start flow (tano, option A): just Online and Local; each row shows its rule on the right (TEAMS / FFA).
     // Clicking a row picks it and opens its Teams / Free for all; picking a rule keeps it open; clicking the row again closes it
@@ -504,7 +592,7 @@ export function mount(o) {
     if (online() && lnkEl.value !== inviteUrl()) lnkEl.value = inviteUrl();   // a real text field: drag to select any part, scroll to see it all
     // seats
     const showSeats = where === "local" || gid;
-    seatsEl.hidden = !showSeats;
+    seatsEl.hidden = !showSeats || (where === "local" && !st.over);   // local: the band shows the turn order; the seat row comes back at game over
     const sw = (k) => `<i class="sw${st.out && st.out[k] ? " out" : ""}" style="background:${S[k][0]}" role="img" aria-label="${S[k][1]}${st.out && st.out[k] ? ", out" : ""}"></i>`;
     const dot = (on) => `<b class="td"${on ? ' aria-label="To move"' : ""}></b>`;
     seatsEl.classList.toggle("ffa", where === "local" && !!st.ffa);
