@@ -447,8 +447,8 @@ export function mount(o) {
     } else if (online() && !started) {
       // lobby: the number counts players who are actually here right now
       const n = here().length;
-      if (!you) { main = `Table ${n}/4`; sub = creator ? "Pick your color, then send the invite." : "Pick a color to join."; }
-      else if (!full()) { main = `Table ${n}/4`; sub = creator ? "Send the invite. Everyone taps Ready once all four are in." : "You're in. Ready up as soon as all four players are here."; }
+      if (!you) { main = `Table ${n}/4`; sub = host ? "Pick your color, then send the invite." : "Pick a color to join."; }
+      else if (!full()) { main = `Table ${n}/4`; sub = host ? "Send the invite. Everyone taps Ready once all four are in." : "You're in. Ready up as soon as all four players are here."; }
       else {
         const rc = taken().filter((s) => seats[s].ready).length;
         main = `Ready ${rc}/4`;
@@ -494,7 +494,7 @@ export function mount(o) {
       d.style.setProperty("--bb", (d.clientHeight - l.offsetTop - l.offsetHeight / 2) + "px");
     });
     // invite link
-    invEl.hidden = !(online() && creator && you && !full());   // only the player who made the table, once they've picked a color, while a seat is free (tano)
+    invEl.hidden = !(online() && host && you && !full());   // the host only (the role passes on if they leave), once they've picked a color, while a seat is free
     if (online() && lnkEl.value !== inviteUrl()) lnkEl.value = inviteUrl();   // a real text field: drag to select any part, scroll to see it all
     // seats
     const showSeats = where === "local" || gid;
