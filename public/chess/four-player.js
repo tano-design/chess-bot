@@ -19,6 +19,7 @@ const TEAM_COLORS = {
   light: { S: ["#f7b878", "Light orange"], N: ["#d06f22", "Dark orange"], W: ["#c3cc8f", "Light olive"], E: ["#858f55", "Dark olive"] },
 };
 const OUTLINE = { dark: "#0e0e0e", light: "#191919" };
+const KING_CROSS = { light: "#191919" };   // light mode: every king's cross is solid black, same as the 2 player board (tano). Dark: cross = body color
 const DEAD = { dark: "#4a4a4c", light: "#b3b3b3" };       // free for all: a knocked-out player's pieces turn grey (anyone can take them)
 const OUT_WORD = { mate: "Mated", stalemate: "Stuck", resign: "Resigned", kingtaken: "King taken" };   // piece outline, same as the 2 player board
 const TEAM_NAME = ["Team A", "Team B"];   // teams: S + N = Team A, W + E = Team B
@@ -175,7 +176,7 @@ export function mount(o) {
   // ── drawing ──
   function pieceSvg(s, t, rot, dead) {
     const out = OUTLINE[theme()], col = dead ? DEAD[theme()] : C()[s][0];
-    return `<svg viewBox="${-PIECE_PAD} ${-PIECE_PAD} ${1080 + 2 * PIECE_PAD} ${1080 + 2 * PIECE_PAD}" aria-hidden="true" style="--fc:${col};--ps:${out};--pd:${out};--kc:${col};--kcs:none;transform:rotate(${rot}deg)">${o.pieces[t]}</svg>`;
+    return `<svg viewBox="${-PIECE_PAD} ${-PIECE_PAD} ${1080 + 2 * PIECE_PAD} ${1080 + 2 * PIECE_PAD}" aria-hidden="true" style="--fc:${col};--ps:${out};--pd:${out};--kc:${KING_CROSS[theme()] || col};--kcs:none;transform:rotate(${rot}deg)">${o.pieces[t]}</svg>`;
   }
   const full = () => R.SEATS.every((s) => seats[s] && seats[s].taken);
   const online = () => where === "online" && gid;
@@ -234,7 +235,7 @@ export function mount(o) {
     } else if (where === "online" && !full()) {
       const n = R.SEATS.filter((s) => seats[s] && seats[s].taken).length;
       main = `Waiting for players ${n}/4`;
-      sub = you ? "Send the invite. The game starts when all four colors are taken." : "Pick a free color to join.";
+      sub = you ? (isHost() ? "Send the invite. The game starts when all four colors are taken." : "The game starts when all four colors are taken.") : "Pick a free color to join.";
     } else {
       main = where === "online" && st.turn === you ? "Your move" : st.ffa ? `${chip(st.turn)} to move` : `${TEAM_NAME[R.TEAM[st.turn]]} ${chip(st.turn)} to move`;
       const meLine = you ? (st.ffa ? (st.out[you] ? "You're out. Stay and watch." : `You're ${chip(you)}. ${teams}`) : `You're ${chip(you)} on ${TEAM_NAME[R.TEAM[you]]}.`) : "Watching.";
@@ -252,7 +253,7 @@ export function mount(o) {
     q(".f4-rules").hidden = !!online();
     panel.querySelectorAll(".f4-rules button").forEach((b) => { b.setAttribute("aria-pressed", String((b.dataset.r === "ffa") === ruleFfa)); b.disabled = ruleLock; });
     // invite link
-    invEl.hidden = !online();
+    invEl.hidden = !(online() && isHost());
     if (online()) lnkEl.textContent = inviteUrl();
     // seats
     const showSeats = where === "local" || gid;
@@ -359,6 +360,9 @@ export function mount(o) {
   });
 
   // ── online ──
+  // the invite link only shows for whoever created the game on this browser (tano: guests don't need it)
+  const HOST_KEY = (id) => "tanomate-4p-host-" + id;
+  const isHost = () => { try { return !!gid && localStorage.getItem(HOST_KEY(gid)) === "1"; } catch (e) { return false; } };
   const inviteUrl = () => `${location.origin}${location.pathname}#4p=${gid}`;
   function apply(m) {
     ver = m.v; pv = m.pv || ""; you = m.you; seats = m.seats;
@@ -457,7 +461,7 @@ export function mount(o) {
       try {
         const r = await fetch(`${API}?a=create`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ffa: ffaPref }) });
         const j = await r.json();
-        if (j.id) join(j.id); else err(j.error || "Couldn't create a game.");
+        if (j.id) { try { localStorage.setItem(HOST_KEY(j.id), "1"); } catch (e3) {} join(j.id); } else err(j.error || "Couldn't create a game.");
       } catch (e2) { err("Couldn't reach the game server."); }
       b.disabled = false;
     }
