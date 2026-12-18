@@ -36,7 +36,7 @@ const css = (o) => `
   .f4-panel { order: 6; display: flex; flex-direction: column; gap: 1.1rem; min-width: 0; }
   .f4-mv { order: 9; }
   /* 4 Player board is 14 squares wide, so it gets more room than the 8x8 board: as big as the column and the window allow (tano) */
-  @container (min-width: ${o.twoColAt}px) { .wrap.four .layout { grid-template-columns: minmax(0, ${o.board4Max}) minmax(300px, 340px); column-gap: 2.5rem; } }
+  @container (min-width: ${o.twoColAt}px) { .wrap.four .layout { grid-template-columns: minmax(0, ${o.board4Max}) minmax(300px, 340px); } }
   .f4-box { position: relative; width: 100%; max-width: ${o.board4Max}; aspect-ratio: 1; flex: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   @media (max-width: ${o.phoneMax}px) {   /* phones: the board runs edge to edge, past the page padding */
     .f4-box { width: calc(100% + 2 * ${o.sidePad}); max-width: none; margin-inline: calc(-1 * ${o.sidePad}); }
@@ -62,9 +62,8 @@ const css = (o) => `
   .status .main.f4-you { color: var(--pink); }
   .light .status .main.f4-you { color: var(--pink-dark); }
   /* board size: - / + under the board, right side. Default = biggest that fits the screen */
-  /* - / + sit just right of the board, bottom edge level with the board's bottom edge (tano); + on top */
-  .f4-zoom { position: absolute; left: calc(100% + 12px); bottom: 0; display: flex; flex-direction: column-reverse; gap: 6px; z-index: 5; }
-  @media (max-width: ${o.phoneMax}px) { .f4-zoom { left: auto; right: ${o.sidePad}; bottom: auto; top: calc(100% + 8px); flex-direction: row; } }
+  /* - / + sit inside the board's empty bottom-left corner: left and bottom edges flush with the board's edges (tano); + on top */
+  .f4-zoom { position: absolute; left: 0; top: 0; display: flex; flex-direction: column-reverse; gap: 6px; z-index: 5; }
   .f4-zoom button { position: relative; width: 16px; height: 16px; background: #767776; color: #fff; display: grid; place-items: center; }
   .f4-zoom button::before { content: ""; position: absolute; inset: -6px; }   /* bigger tap target, invisible */
   .f4-zoom button:disabled { opacity: .35; }
@@ -90,7 +89,7 @@ const css = (o) => `
   .f4-setup { display: grid; gap: 6px; }
   .f4-setup [hidden] { display: none !important; }
   .f4-slist { display: grid; max-width: none; }
-  .f4-sub { display: grid; border-top: 1px solid var(--btn-line); padding: .45rem 0 .45rem 1.4rem; position: relative; }
+  .f4-sub { display: grid; border-top: 1px solid var(--btn-line); padding: .45rem 6px .45rem 1.4rem; position: relative; }   /* right padding only: the Teams / Free for all highlight stops short of the right edge (tano) */
   .f4-sub::before { content: ""; position: absolute; left: .8rem; top: .9rem; bottom: .9rem; width: 1px; background: var(--btn-line); }
   .f4-sub + .mode-opt { border-top: 1px solid var(--btn-line); }
   .f4-sub .f4-ropt { padding: .5rem .8rem; border: 0; }
@@ -122,7 +121,7 @@ const css = (o) => `
   .f4-seat .cell { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: 0 .8rem 0 0; min-height: 2.6rem; }
   .f4-seat .cell + .cell { border-left: 1px solid var(--line); padding-left: .8rem; }
   /* a player named in a sentence: their swatch, inline */
-  .f4-chip { display: inline-block; width: .72em; height: .72em; margin-right: .1em; vertical-align: -.02em; box-shadow: 0 0 0 1px var(--mute); }
+  .f4-chip { display: inline-block; width: .72em; height: .72em; margin: 0 .3em; vertical-align: -.02em; box-shadow: 0 0 0 1px var(--mute); }
   .f4-seat .btn { padding: .45rem .7rem; font-size: ${o.small}; }
   .f4-invite { display: flex; gap: 6px; align-items: stretch; min-width: 0; }
   .f4-invite .lnk { all: unset; box-sizing: border-box; flex: 1 1 auto; min-width: 0; border: 1px solid var(--btn-line); padding: .6rem .7rem; cursor: text;
@@ -167,7 +166,7 @@ export function mount(o) {
   const zoomEl = document.createElement("div");
   zoomEl.className = "f4-zoom";
   zoomEl.innerHTML = `<button type="button" data-z="-1" aria-label="Smaller board"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="2" fill="currentColor"/></svg></button><button type="button" data-z="1" aria-label="Bigger board"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="2" fill="currentColor"/><rect x="5" y="2" width="2" height="8" fill="currentColor"/></svg></button>`;
-  box.appendChild(zoomEl);
+  o.boardCol.appendChild(zoomEl);   // in the board column, not the board: it stays put while the board zooms (tano)
   const boardEl = box.firstElementChild;
   boardEl.appendChild(bgEl);
   const cells = [];   // [r*14+c] -> { el, cls, pc }
@@ -189,22 +188,24 @@ export function mount(o) {
     if (!box.isConnected) return;
     const phone = matchMedia(`(max-width: ${o.phoneMax}px)`).matches;
     const pad = phone ? parseFloat(getComputedStyle(wrap).paddingLeft) || 0 : 0;
-    // right edge: the panel stops where the site's top nav ends (the ABOUT link), not at the page's edge
-    const layout = o.boardCol.parentElement, nav = document.querySelector(".tn-nav");
-    layout.style.marginRight = "";
-    if (!phone && nav && getComputedStyle(layout).display === "grid") {
-      const over = Math.round(layout.getBoundingClientRect().right - nav.getBoundingClientRect().right);
-      if (over > 0 && over < 200) layout.style.marginRight = over + "px";
-    }
-    const colW = o.boardCol.clientWidth, avail = colW + 2 * pad;
+    // two columns: the board column is exactly the board's width, so the panel sits right next to it (flush left, like the other modes)
+    const layout = o.boardCol.parentElement, cs = getComputedStyle(layout);
+    const grid = !phone && cs.display === "grid";
+    const colW = grid ? layout.clientWidth - (parseFloat(cs.columnGap) || 0) - 300 : o.boardCol.clientWidth, avail = colW + 2 * pad;
     // height: the whole board in view on load, counting the page space above it (header, nav)
     const top = box.getBoundingClientRect().top + window.scrollY;
     const room = top < window.innerHeight * 0.4 ? window.innerHeight - top - (phone ? 8 : 16) : window.innerHeight - (phone ? 12 : 32);
     const base = Math.min(avail, room, 1000);
     const size = Math.max(160, Math.floor(base * ZOOMS[zi]));
     box.style.width = size + "px"; box.style.maxWidth = "none";
+    layout.style.gridTemplateColumns = grid ? `${size}px minmax(300px, 340px)` : "";
     box.style.marginLeft = box.style.marginRight = "";
     if (phone) box.style.marginLeft = Math.round((avail - size) / 2 - pad) + "px";   // phones: centered, edge to edge at full size
+    // - / + stay where the full-size board's bottom-left corner is, whatever the zoom
+    const full = Math.max(160, Math.floor(base));
+    o.boardCol.style.position = "relative"; o.boardCol.style.minHeight = full + "px";
+    zoomEl.style.left = (phone ? -pad : 0) + "px";
+    zoomEl.style.top = (full - zoomEl.offsetHeight) + "px";
     zoomEl.querySelector('[data-z="-1"]').disabled = zi === 0;
     zoomEl.querySelector('[data-z="1"]').disabled = zi === ZOOMS.length - 1;
   }
@@ -215,7 +216,7 @@ export function mount(o) {
     fit();
   });
   const fitObs = new ResizeObserver(() => fit());
-  fitObs.observe(o.boardCol);
+  fitObs.observe(o.boardCol.parentElement);
   window.addEventListener("resize", fit);
   requestAnimationFrame(fit);
   setTimeout(fit, 700);   // the site's header can settle after we mount (fonts, images): measure again
@@ -227,10 +228,10 @@ export function mount(o) {
     <div class="f4-setup">
       <button type="button" class="f4-sbar" aria-expanded="false" hidden><span class="label lbl"></span><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.25L5 6.75L8.5 3.25" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="square"/></svg></button>
       <div class="mode-list f4-slist">
-        <button type="button" class="mode-opt f4-wopt" data-w="local"><span class="nm">Local</span><span class="ds">Pass and play on this screen.</span></button>
-        <div class="f4-sub" data-for="local"><button type="button" class="mode-opt f4-ropt" data-r="teams"><span class="nm">Teams</span><span class="ds">2 vs 2. Partners sit across from each other.</span></button><button type="button" class="mode-opt f4-ropt" data-r="ffa"><span class="nm">Free for all</span><span class="ds">Every player for themselves. Last king standing.</span></button></div>
         <button type="button" class="mode-opt f4-wopt" data-w="online"><span class="nm">Online</span><span class="ds">Invite 3 friends with a link.</span></button>
         <div class="f4-sub" data-for="online"><button type="button" class="mode-opt f4-ropt" data-r="teams"><span class="nm">Teams</span><span class="ds">2 vs 2. Partners sit across from each other.</span></button><button type="button" class="mode-opt f4-ropt" data-r="ffa"><span class="nm">Free for all</span><span class="ds">Every player for themselves. Last king standing.</span></button></div>
+        <button type="button" class="mode-opt f4-wopt" data-w="local"><span class="nm">Local</span><span class="ds">Pass and play on this screen.</span></button>
+        <div class="f4-sub" data-for="local"><button type="button" class="mode-opt f4-ropt" data-r="teams"><span class="nm">Teams</span><span class="ds">2 vs 2. Partners sit across from each other.</span></button><button type="button" class="mode-opt f4-ropt" data-r="ffa"><span class="nm">Free for all</span><span class="ds">Every player for themselves. Last king standing.</span></button></div>
       </div>
     </div>
     <div class="status" aria-live="polite"><div class="main"></div><div class="sub"></div></div>
@@ -262,7 +263,7 @@ export function mount(o) {
   let pref = {};
   try { pref = JSON.parse(localStorage.getItem(PREF_KEY) || "{}") || {}; } catch (e) {}
   let localCall = null;   // same device game callsigns (saved with the game)
-  let where = pref.where === "online" ? "online" : "local";
+  let where = "online";   // 4 Player always opens on Online (tano); a saved local game waits under Local
   let ffaPref = !!pref.ffa;   // rules for the next game: teams or free for all
   let st = loadLocal() || R.initial(ffaPref);    // shown game (local game, or the online game rebuilt from its moves)
   let localSt = st;
@@ -740,14 +741,14 @@ export function mount(o) {
 
   if (o.invite) join(o.invite);
   else if (where === "online" && pref.game && !pref.left) join(pref.game);
-  else draw();
+  else { if (where === "online") st = R.initial(ffaPref); draw(); }   // online preview board; the saved local game stays under Local
 
   return {
     join,
     destroy() {
       alive = false; clearTimeout(pollT); clearTimeout(flipT); clearTimeout(errT); clearTimeout(tickT);
       document.removeEventListener("visibilitychange", onVis);
-      themeObs.disconnect(); fitObs.disconnect(); window.removeEventListener("resize", fit); zoomEl.remove(); o.boardCol.parentElement.style.marginRight = ""; restoreTitle();
+      themeObs.disconnect(); fitObs.disconnect(); window.removeEventListener("resize", fit); zoomEl.remove(); o.boardCol.parentElement.style.gridTemplateColumns = ""; o.boardCol.style.minHeight = o.boardCol.style.position = ""; restoreTitle();
       box.remove(); panel.remove(); mv.remove(); style.remove();
     },
   };
