@@ -223,15 +223,18 @@ const css = (o) => `
   .f4-band .lb { flex: none; font: 500 ${o.small}/1 ${o.mono}; letter-spacing: .06em; text-transform: uppercase; }
   .f4-band .hz.mine::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 2px #111; animation: f4-turn 1.3s ease-in-out infinite; pointer-events: none; }
   .f4-band .segs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
-  /* under the band: four thin strokes, one per player in their color (tano). The edge beam (pink scan) runs on the mover's
+  /* under the band: four thin strokes, one per player in their color (tano). The scan runs on the mover's
      stroke only and slides to the next stroke each move */
   .f4-band .segs { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; height: 3px; }
   .f4-band .segs i { display: block; height: 3px; background: var(--sc, #888); }
   .f4-band .segs i.out { background: color-mix(in srgb, var(--mute) 40%, var(--bg)); }   /* out: dark grey, like their pieces */
+  /* the scan: a hard-edged break in the page color (a wide notch + a thin one) sliding along the mover's stroke, like a signal
+     dropout. Pink washed out on bone / orange / steel (tano); the page color cuts through every player color in both modes */
   .f4-band .segs b { position: absolute; top: 0; height: 3px; width: calc(25% - 3px); left: calc(var(--at, 0) * (25% + 1px)); transition: left .35s cubic-bezier(.7,0,.2,1);
-    background: linear-gradient(90deg, transparent, var(--pink), transparent) 0 0 / 35% 100% no-repeat; animation: f4-scan 1.6s linear infinite; pointer-events: none; }
-  @keyframes f4-scan { from { background-position: -40% 0; } to { background-position: 140% 0; } }
-  @media (prefers-reduced-motion: reduce) { .f4-band .segs b { animation: none; transition: none; background: var(--pink); opacity: .6; } }
+    background: linear-gradient(var(--bg), var(--bg)) 0 0 / 14% 100% no-repeat, linear-gradient(var(--bg), var(--bg)) 0 0 / 3% 100% no-repeat;
+    animation: f4-scan 1.6s linear infinite; pointer-events: none; }
+  @keyframes f4-scan { from { background-position: -20% 0, -45% 0; } to { background-position: 120% 0, 95% 0; } }
+  @media (prefers-reduced-motion: reduce) { .f4-band .segs b { animation: none; transition: none; background: linear-gradient(var(--bg), var(--bg)) 50% 0 / 14% 100% no-repeat; } }
   .f4-panel.f4-banded .f4-seat .td { display: none; }   /* the band says whose move it is: no dot in the seat rows */
   /* online only: heading ring in the board's empty top-right corner (top-left has - / +). One thin circle, nothing inside,
      a triangle in the mover's color on the ring, facing their side of the board. It glides round with a light trail, then locks in */
