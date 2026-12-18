@@ -41,7 +41,9 @@ function norm(g) {
   if (g.started === undefined) g.started = g.moves.length > 0 || R.SEATS.every((s) => g.seats[s]);
   if (!g.first) g.first = "S";
   if (!g.call) g.call = R.drawCalls();   // callsigns, kept through rematches
-  g.spared = g.spared || {};             // players a failed kick vote protects for the rest of this game
+  g.spared = g.spared || {};
+  g.banned = g.banned || [];             // tokens of kicked players: they can't come back to this table (tano)
+  if (g.creator === undefined) g.creator = g.host || null;   // only the player who made the table gets the invite link             // players a failed kick vote protects for the rest of this game
   return g;
 }
 function replay(g) {
@@ -65,8 +67,9 @@ function free(g, s, why) {   // empty a seat; in the lobby that also clears ever
 // vote to kick (online only, tano 2026-12-18): any player starts it on another player, their own yes counts at once.
 // All 3 others must vote yes within 20s. One no, or time running out, cancels it and that player can't be voted on
 // again this game. Kicked = their pieces go grey, same as resigning. Moves wait while a vote runs. Votes stay anonymous.
-const voters = (g, t) => R.SEATS.filter((s) => s !== t);
-function kickDone(g, r, now) { g.kickRes = { t: g.kick.t, r, at: now, n: Object.keys(g.kick.yes).length }; if (r !== "kicked") g.spared[g.kick.t] = true; g.kick = null; }
+// voters = everyone else still seated (after a kick in free for all, that's the 2 left)
+const voters = (g, t) => R.SEATS.filter((s) => s !== t && g.seats[s]);
+function kickDone(g, r, now) { g.kickRes = { t: g.kick.t, r, at: now, n: Object.keys(g.kick.yes).length, need: g.kick.need }; if (r !== "kicked") g.spared[g.kick.t] = true; g.kick = null; }
 function kickTimeout(g, now) { if (g.kick && now >= g.kick.end) { kickDone(g, "failed", now); return true; } return false; }
 const kickNew = (g) => { g.kick = null; g.kickRes = null; g.spared = {}; };
 // lobby seats whose page is gone, to free on this request
@@ -85,8 +88,9 @@ function view(g, token) {
   return { id: g.id, v: g.v, ffa: !!g.ffa, call: g.call, you, host, hasHost: !!g.host, seats, moves: g.moves, first: g.first, started: !!g.started,
     startIn: g.started && g.startAt ? Math.max(0, g.startAt - now) : 0, log: g.log.slice(-3), now,
     turn: st.turn, out: st.out,
-    kick: g.kick && now < g.kick.end ? { t: g.kick.t, n: Object.keys(g.kick.yes).length, left: g.kick.end - now, voted: !!(you && g.kick.yes[you]) } : null,
-    kickRes: g.kickRes && now - g.kickRes.at < KICK_SHOW_MS ? { t: g.kickRes.t, r: g.kickRes.r, n: g.kickRes.n || 0, left: KICK_SHOW_MS - (now - g.kickRes.at) } : null,
+    banned: !!token && g.banned.includes(token), creator: !!token && g.creator === token,
+    kick: g.kick && now < g.kick.end ? { t: g.kick.t, n: Object.keys(g.kick.yes).length, need: g.kick.need, left: g.kick.end - now, voted: !!(you && g.kick.yes[you]) } : null,
+    kickRes: g.kickRes && now - g.kickRes.at < KICK_SHOW_MS ? { t: g.kickRes.t, r: g.kickRes.r, n: g.kickRes.n || 0, need: g.kickRes.need || 3, left: KICK_SHOW_MS - (now - g.kickRes.at) } : null,
     spared: Object.keys(g.spared || {}),
     over: st.over ? { result: st.over.result, loser: st.over.loser || null, winner: st.over.winner || null, winners: st.over.winners || null } : null };
 }
@@ -126,7 +130,7 @@ export default async function handler(req, res) {
     const token = String(q.token || body.token || "").slice(0, 64);
     if (req.method === "POST" && q.a === "create") {
       let id; for (let i = 0; i < 5; i++) { id = newId(); if (!(await r.exists(key(id)))) break; }
-      const g = norm({ id, v: 1, ffa: !!body.ffa, moves: [], seats: {}, over: null, created: Date.now(), host: token.length >= 16 ? token : null, started: false, first: "S" });
+      const g = norm({ id, v: 1, ffa: !!body.ffa, moves: [], seats: {}, over: null, created: Date.now(), host: token.length >= 16 ? token : null, creator: token.length >= 16 ? token : null, started: false, first: "S" });
       await r.set(key(id), JSON.stringify(g), { EX: TTL_S });
       return res.status(200).json({ id });
     }
@@ -170,6 +174,8 @@ export default async function handler(req, res) {
       if (a === "claim") {   // pick a color (lobby), take over an opened seat (game), or fill a seat after a game
         const s = body.seat;
         if (!R.SEATS.includes(s)) return { error: "No such seat.", status: 400 };
+        if (g.banned.includes(token)) return { error: "You were kicked from this table.", status: 403 };
+        if (g.started && !st.over && st.out[s]) return { error: "That player is out of this game.", status: 409 };
         if (g.seats[s]) return { error: "That color was just taken.", status: 409 };
         if (mine) {   // before the game starts, a seated player can switch to any free color (tano); Ready marks reset
           if (g.started) return { error: "You already have a seat.", status: 409 };
@@ -227,7 +233,9 @@ export default async function handler(req, res) {
         if (st.out[t]) return { error: "They're already out.", status: 409 };
         if (g.kick) return { error: "A vote is already running.", status: 409 };
         if (g.spared[t]) return { error: "They can't be voted on again this game.", status: 409 };
-        g.kick = { t, yes: { [mine]: 1 }, end: now + KICK_MS }; g.kickRes = null; return;
+        const need = voters(g, t).length;
+        if (need < 2) return { error: "Not enough players to vote.", status: 409 };
+        g.kick = { t, yes: { [mine]: 1 }, need, end: now + KICK_MS }; g.kickRes = null; return;
       }
       if (a === "vote") {
         if (!g.kick) return { error: "The vote is over.", status: 409 };
@@ -235,7 +243,11 @@ export default async function handler(req, res) {
         if (g.kick.yes[mine]) return { error: "You already voted.", status: 409 };
         if (body.on === false) { kickDone(g, "failed", now); return; }
         g.kick.yes[mine] = 1;
-        if (voters(g, g.kick.t).every((s) => g.kick.yes[s])) { g.moves.push({ resign: g.kick.t, kick: true }); kickDone(g, "kicked", now); }
+        if (voters(g, g.kick.t).every((s) => g.kick.yes[s])) {
+          const t = g.kick.t, tok = g.seats[t] && g.seats[t].token;
+          g.moves.push({ resign: t, kick: true }); kickDone(g, "kicked", now);
+          if (tok) { g.banned.push(tok); free(g, t, "kicked"); }   // off the table for good; their grey pieces stay on the board
+        }
         return;
       }
       if (a === "rematch") {   // everyone at the table votes; when all four seats are filled and in, a new game starts

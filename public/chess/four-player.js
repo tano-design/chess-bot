@@ -318,6 +318,7 @@ export function mount(o) {
   // online
   let gid = null, token = null, you = null, seats = {}, ver = 0, pv = "", pollT = null, busy = false, alive = true;
   let call = null;   // this game's callsigns
+  let banned = false, creator = false, kickedFrom = null;
   let kick = null, kickEnd = 0, kickRes = null, kickResEnd = 0, spared = [], kMenu = null, kickKey = "", kickT = null;
   let host = false, started = false, first = "S", startAt = 0, tickT = null, feed = [], seenOver = null, winSqs = [], winUntil = 0;
   const API = o.base + "/api/4p";
@@ -446,8 +447,8 @@ export function mount(o) {
     } else if (online() && !started) {
       // lobby: the number counts players who are actually here right now
       const n = here().length;
-      if (!you) { main = `Table ${n}/4`; sub = host ? "Pick your color, then send the invite." : "Pick a color to join."; }
-      else if (!full()) { main = `Table ${n}/4`; sub = host ? "Send the invite. Everyone taps Ready once all four are in." : "Waiting for players. Everyone taps Ready once all four are in."; }
+      if (!you) { main = `Table ${n}/4`; sub = creator ? "Pick your color, then send the invite." : "Pick a color to join."; }
+      else if (!full()) { main = `Table ${n}/4`; sub = creator ? "Send the invite. Everyone taps Ready once all four are in." : "You're in. Ready up as soon as all four players are here."; }
       else {
         const rc = taken().filter((s) => seats[s].ready).length;
         main = `Ready ${rc}/4`;
@@ -476,6 +477,7 @@ export function mount(o) {
     const rowFfa = { local: !!localSt.ffa, online: online() ? !!st.ffa : ffaPref };
     panel.querySelectorAll(".f4-wopt").forEach((b) => {
       const k = b.dataset.w;
+      b.hidden = k === "local" && !!online();   // at an online table (made or joined): only Online shows, until you leave (tano)
       b.setAttribute("aria-pressed", String(k === where));
       b.setAttribute("aria-expanded", String(openW === k && !(k === "online" && online())));
       b.querySelector(".f4-rv .v").textContent = rowFfa[k] ? "FFA" : "Teams";
@@ -492,7 +494,7 @@ export function mount(o) {
       d.style.setProperty("--bb", (d.clientHeight - l.offsetTop - l.offsetHeight / 2) + "px");
     });
     // invite link
-    invEl.hidden = !(online() && host && you && !full());   // host only, once they've picked a color, while a seat is free
+    invEl.hidden = !(online() && creator && you && !full());   // only the player who made the table, once they've picked a color, while a seat is free (tano)
     if (online() && lnkEl.value !== inviteUrl()) lnkEl.value = inviteUrl();   // a real text field: drag to select any part, scroll to see it all
     // seats
     const showSeats = where === "local" || gid;
@@ -607,7 +609,7 @@ export function mount(o) {
 
   // ── errors ──
   let errT = null;
-  function err(m) { errEl.textContent = m || ""; clearTimeout(errT); if (m) errT = setTimeout(() => { errEl.textContent = ""; }, 4000); }
+  function err(m, stay) { errEl.textContent = m || ""; clearTimeout(errT); if (m && !stay) errT = setTimeout(() => { errEl.textContent = ""; }, 4000); }
 
   // ── board clicks ──
   boardEl.addEventListener("click", (e) => {
@@ -644,6 +646,7 @@ export function mount(o) {
     const firstLoad = ver === 0;   // opening a table that already finished: no win / loss animation, just the result
     ver = m.v; pv = m.pv || ""; call = m.call || null; you = m.you; seats = m.seats; host = !!m.host; started = !!m.started; first = m.first || "S"; feed = m.log || [];
     startAt = m.startIn ? Date.now() + m.startIn : 0;
+    banned = !!m.banned; creator = !!m.creator;
     kick = m.kick || null; kickEnd = kick ? Date.now() + kick.left : 0; spared = m.spared || [];
     if (m.kickRes) { kickRes = m.kickRes; kickResEnd = Date.now() + m.kickRes.left; }
     if (kick) kMenu = null;
@@ -654,6 +657,12 @@ export function mount(o) {
     draw();
     drawKick();
     if (startAt) countdown();
+    kickedOut();
+  }
+  // kicked: once everyone has seen the KICKED card, you're taken off the table and this link won't let you back in (tano)
+  function kickedOut() {
+    if (!banned || !gid || (kickRes && Date.now() < kickResEnd)) return;
+    banned = false; kickedFrom = gid; leave(true); err("You were kicked from that table.", true);
   }
   // vote to kick card. Only rebuilt when something on it changes, so the time bar runs smoothly (one CSS animation)
   function drawKick() {
@@ -662,26 +671,27 @@ export function mount(o) {
     const res = !kick && kickRes && now < kickResEnd ? kickRes : null;
     if (!online() || (!kick && !res)) { kickEl.hidden = true; kickKey = ""; return; }
     const t = kick ? kick.t : res.t;
-    const key = kick ? `v${t}${kick.n}${kick.voted}${you}${theme()}` : `r${t}${res.r}${theme()}`;
+    const me = you || (banned ? t : null);   // the kicked player has no seat any more, but the card still speaks to them
+    const key = kick ? `v${t}${kick.n}${kick.voted}${me}${theme()}` : `r${t}${res.r}${me}${theme()}`;
     kickEl.hidden = false;
     if (key !== kickKey) {
       kickKey = key;
       const sq = `<i class="sq" style="background:${res && res.r === "kicked" ? DEAD[theme()] : C()[t][0]}" role="img" aria-label="${C()[t][1]}"></i>`;
-      const who = `<div class="row name">${sq}<span class="t">${t === you ? "You" : st.ffa ? NAME(t) : TEAM_NAME(R.TEAM[t])}</span></div>`;
-      const n = kick ? kick.n : res.r === "kicked" ? 3 : res.n || 0;
-      const tally = `<span class="tally${res && res.r !== "kicked" ? " off" : ""}" role="img" aria-label="${n} of 3 voted to kick">${[0, 1, 2].map((i) => `<i class="${i < n ? "on" : ""}"></i>`).join("")}</span>`;
+      const who = `<div class="row name">${sq}<span class="t">${t === me ? "You" : st.ffa ? NAME(t) : TEAM_NAME(R.TEAM[t])}</span></div>`;
+      const need = (kick || res).need || 3, n = kick ? kick.n : res.r === "kicked" ? need : res.n || 0;
+      const tally = `<span class="tally${res && res.r !== "kicked" ? " off" : ""}" role="img" aria-label="${n} of ${need} voted to kick">${Array.from({ length: need }, (_, i) => i).map((i) => `<i class="${i < n ? "on" : ""}"></i>`).join("")}</span>`;
       if (res) kcEl.innerHTML = res.r === "kicked" ? `<div class="row lab hit"><span class="t">Kicked</span>${tally}</div>${who}` : `<div class="row lab"><span class="t">Vote failed</span>${tally}</div>${who}`;
       else {
         // the player being voted on watches with no buttons; votes are anonymous (only the count shows)
         const voted = kick.voted;
-        const btns = !you || you === t ? "" : `<div class="row btns"><button type="button" data-vote="yes" class="${voted ? "on" : ""}" ${voted ? "disabled" : ""}><span class="t">Kick</span></button><button type="button" data-vote="no" ${voted ? "disabled" : ""}><span class="t">Keep</span></button></div>`;
+        const btns = !you || me === t ? "" : `<div class="row btns"><button type="button" data-vote="yes" class="${voted ? "on" : ""}" ${voted ? "disabled" : ""}><span class="t">Kick</span></button><button type="button" data-vote="no" ${voted ? "disabled" : ""}><span class="t">Keep</span></button></div>`;
         const total = 20000, gone = Math.max(0, total - (kickEnd - now));
         kcEl.innerHTML = `<div class="row lab"><span class="t">Vote to kick</span>${tally}</div>${who}${btns}<div class="bar"><i style="--dur:${total}ms;--delay:-${gone}ms"></i></div>`;
       }
     }
     // when time is up or the result card is done, check the server and take the card down
     const until = kick ? kickEnd : kickResEnd;
-    kickT = setTimeout(() => { if (kick) { kick = null; poll(); } drawKick(); draw(); }, Math.max(50, until - now + 60));
+    kickT = setTimeout(() => { if (kick) { kick = null; poll(); } drawKick(); draw(); kickedOut(); }, Math.max(50, until - now + 60));
   }
   // 3, 2, 1: redraw the status every quarter second until the game starts
   function countdown() {
@@ -749,6 +759,7 @@ export function mount(o) {
   }
   const newToken = () => (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now() + String(Math.random()).slice(2)).replace(/-/g, "");
   function join(id) {
+    if (id === kickedFrom) { err("You were kicked from that table.", true); return; }
     gid = id; where = "online"; pref.game = id; pref.left = false; savePref();
     const k = "tanomate-4p-token-" + id;
     try { token = localStorage.getItem(k); } catch (e) {}
@@ -758,6 +769,7 @@ export function mount(o) {
     }
     err("");
     kick = kickRes = null; kMenu = null;
+    banned = false; creator = false;
     you = null; call = null; seats = {}; ver = 0; pv = ""; host = false; started = false; startAt = 0; feed = []; seenOver = null; st = R.initial(ffaPref); sel = null; targets = [];
     draw(); poll();
   }
