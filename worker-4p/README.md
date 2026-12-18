@@ -1,23 +1,18 @@
-# TANOMATE 4 Player online: Cloudflare version (NOT deployed)
+# TANOMATE 4 Player online: Cloudflare version (LIVE trial from 2026-12-18)
 
-> The live prototype runs on Vercel only (`api/4p.js` + Redis, the page polls every 1.5s).
-> This folder is the ready-made Cloudflare Worker version (instant updates over WebSockets) for a later move.
-> To switch: deploy this, then point the page's API at it and swap polling for the WebSocket client.
+Live at https://tanomate-4p.cdegaetadesign.workers.dev. The page uses it when `API_4P` in public/chess/tano-chess.js
+is set to that address (set it to "" to go back to the Vercel function, api/4p.js + Redis).
 
-Game server for online 4 Player Teams. Runs on Cloudflare Workers (free plan) next to the Vercel site.
-One Durable Object per game room keeps the moves and pushes them to every player over a WebSocket.
+- Same HTTP API as api/4p.js: `POST /api/4p?a=create`, `GET /api/4p?id&token&v&pv`, `POST /api/4p?a=<action>`.
+- Plus `GET /api/4p/ws?id&token`: a WebSocket per player. Every change is pushed to everyone at once, so moves show up
+  in about a tenth of a second instead of on the next 1.5s poll. An open socket also counts as "this player is here".
+- One Durable Object per table (WebSocket hibernation: an idle table costs nothing). Alarms handle the timers: Away after
+  12s, lobby seat freed after 30s, vote to kick timeout, table closes after 4h with nobody there.
+- The table logic is lib/four-table.js and the rules are public/chess/four-rules.js, both shared with the Vercel function.
 
-- `POST /games` makes a room and returns `{ id }`.
-- `GET /games/:id/ws?token=...` joins it (token = a random id each browser keeps per game; it is the seat key).
-- Messages in: `claim {seat}`, `move {from,to}`, `resign`, `rematch`. Out: `state`, `move`, `error`.
-- Every move is checked with `src/rules.js` (same rules as the page). Rooms delete themselves after 7 days idle.
+## Deploy
+Workers Builds (connected 2026-12-18): repo tano-design/chess-bot, root directory `worker-4p`, deploy command
+`npx wrangler deploy`. Every merge to main redeploys it.
 
-Prototype page: `public/chess/4p-online.html` (not linked from the site). Set `WORKER_URL` in it after the first deploy,
-or open it with `?api=https://tanomate-4p.<your-subdomain>.workers.dev`.
-
-## Deploy (one time)
-1. Cloudflare dashboard > Workers & Pages > Create > Import a repository > tano-design/chess-bot.
-2. Root directory: `worker-4p`. Build command: none. Deploy command: `npx wrangler deploy`.
-3. Every push to main redeploys it.
-
-Local: `npm i && npx wrangler dev`, then open the page with `?api=http://127.0.0.1:8787`. Tests: `npm test`.
+Local: `npm i && npx wrangler dev`, then in the page's console `localStorage.setItem("tanomate-4p-api", "http://127.0.0.1:8787")`.
+Tests: `npm test`.
