@@ -581,7 +581,11 @@ export function mount(o) {
   });
 
   // ── online ──
-  const inviteUrl = () => `${location.origin}${location.pathname}#4p=${gid}`;
+  // invite link: goes through /play on the chess server so message apps show a chess preview (image + "4 player chess" text),
+  // then on to this page with #4p=<id>. Off tanodsgn.com (tests), it carries this page's address so people land back here
+  const inviteUrl = () => o.base
+    ? `${o.base}/play?t=${gid}${/(^|\.)tanodsgn\.com$/.test(location.hostname) ? "" : "&to=" + encodeURIComponent(location.origin + location.pathname)}`
+    : `${location.origin}${location.pathname}#4p=${gid}`;
   function apply(m, fromSend) {
     if (!fromSend && ver && m.v < ver) return;   // an older poll answer that arrived late: keep the newer state
     const firstLoad = ver === 0;   // opening a table that already finished: no win / loss animation, just the result
