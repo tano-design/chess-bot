@@ -408,7 +408,7 @@ const css = `
   .board-col { order: 4; margin: .4rem 0 .2rem; display: flex; flex-direction: column; gap: .75rem; min-width: 0; }
   .wrap { --dot-nudge: ${MOBILE_TITLE_DOT_NUDGE}px; }
   .foot { order: 11; }   /* phones: record + visitors count at the very bottom, under Moves */
-  .status { order: 6; } .row-btns { order: 7; } .side-pick { order: 3; }   /* Mode: right after the intro in every mode (Tano: title, text, ratings; other modes: just the title) */ .caps { order: 9; } .move-list { order: 10; }
+  .status { order: 6; } .row-btns { order: 7; } .side-pick { order: 8; }   /* phones: Mode (and White / Black) under the board, after the game buttons (tano 2026-12-18, all modes) */ .caps { order: 9; } .move-list { order: 10; }
   .row-btns { display: flex; }
   .row-btns .btn { flex: 1 1 auto; white-space: nowrap; }
   .seg { width: 100%; } .seg button { flex: 1; text-align: center; }
@@ -417,6 +417,7 @@ const css = `
     .panel { display: flex; flex-direction: column; gap: ${SECTION_GAP}; }
     .board-col { margin: 0; order: 0; }
     .caps { order: 6; } .move-list { order: 9; }
+    .side-pick { order: 3; }   /* desktop: Mode right after the intro in every mode (Tano: title, text, ratings; other modes: just the title) */
     .board-col { position: relative; }
     .wrap .side-pick .pa-lbl { display: none; } .wrap .side-pick .mode-lbl { display: inline; } .wrap .side-pick .mode-tog { display: grid; }
     .wrap .side-pick.open .mode-list { display: grid; }
