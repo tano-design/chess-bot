@@ -198,6 +198,8 @@ export function mount(o) {
   const taken = () => R.SEATS.filter((s) => seats[s] && seats[s].taken);
   const here = () => taken().filter((s) => seats[s].online && !seats[s].left);
 
+  // a player who resigned: their pieces go grey (dead) like a knocked-out player in free for all (tano)
+  const gone = (s) => !!(st.out && st.out[s]) || (st.over && st.over.result === "resign" && st.over.loser === s);
   function drawBoard() {
     const face = where === "local" ? view : (you || "S");
     let rot = ROT[face];
@@ -216,7 +218,7 @@ export function mount(o) {
       if (chk.has(k)) cls.push("f4chk");
       if (winSqs.includes(k) && Date.now() < winUntil) cls.push("f4win");
       if (targets.some((m) => m.to + "" === k)) cls.push(p ? "f4take" : "f4hint");
-      h += `<div class="${cls.join(" ")}" data-r="${r}" data-c="${c}">${p ? pieceSvg(p.s, p.t, -rot, p.dead) : ""}</div>`;
+      h += `<div class="${cls.join(" ")}" data-r="${r}" data-c="${c}">${p ? pieceSvg(p.s, p.t, -rot, p.dead || gone(p.s)) : ""}</div>`;
     }
     boardEl.innerHTML = h;
     boardEl.style.transform = `rotate(${rot}deg)`;
@@ -317,7 +319,9 @@ export function mount(o) {
       else if (where === "online") {
         const t = seats[k] || {}, mid = started && !st.over;
         const mark = !started ? (t.ready ? "Ready" : full() ? "Not ready" : "") : st.over ? (t.rematch ? "Rematch" : "") : "";
-        if (!t.taken) right = you ? `<span class="st">Open</span>` : `<button class="btn" type="button" data-seat="${k}"><span class="t">${mid ? "Take over" : "Take seat"}</span></button>`;
+        // free color: take it, or (already seated, before the game starts) switch to it
+        if (!t.taken) right = !you ? `<button class="btn" type="button" data-seat="${k}"><span class="t">${mid ? "Take over" : "Take seat"}</span></button>`
+          : !started ? `<button class="btn" type="button" data-seat="${k}"><span class="t">Switch</span></button>` : `<span class="st">Open</span>`;
         else if (k === you) right = `<span class="st you">You${mark ? " · " + mark : ""}</span>`;
         else {
           right = `<span class="st">${t.left ? "Left" : !t.online ? "Away" : mark || "Taken"}</span>`;   // never blank: newcomers need to see the color is taken (tano)
@@ -328,7 +332,7 @@ export function mount(o) {
       return `<div class="f4-seat${up ? " up" : ""}${gone ? " gone" : ""}">${sw(k)}<span class="nm">${st.ffa ? "" : TEAM_NAME[R.TEAM[k]]}</span>${right}${dot(up)}</div>`;
     }).join("");
     // activity: who joined, left or is ready (online only), newest first
-    const WORD = { join: "joined", left: "left the table", gone: "dropped out, color is free", opened: "seat opened by the host", takeover: "took over", ready: "is ready", unready: "isn't ready"};
+    const WORD = { join: "joined", left: "left the table", gone: "dropped out, color is free", opened: "seat opened by the host", takeover: "took over", switch: "switched color", ready: "is ready", unready: "isn't ready"};
     feedEl.innerHTML = online() ? feed.slice().reverse().map((x) => `<span>${chip(x.s)} ${WORD[x.e] || ""}</span>`).join("") : "";
     // buttons
     const loc = where === "local";

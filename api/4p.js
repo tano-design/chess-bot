@@ -153,8 +153,12 @@ export default async function handler(req, res) {
       if (a === "claim") {   // pick a color (lobby), take over an opened seat (game), or fill a seat after a game
         const s = body.seat;
         if (!R.SEATS.includes(s)) return { error: "No such seat.", status: 400 };
-        if (mine) return { error: "You already have a seat.", status: 409 };
         if (g.seats[s]) return { error: "That color was just taken.", status: 409 };
+        if (mine) {   // before the game starts, a seated player can switch to any free color (tano); Ready marks reset
+          if (g.started) return { error: "You already have a seat.", status: 409 };
+          g.seats[s] = g.seats[mine]; g.seen[s] = now; delete g.seats[mine]; delete g.seen[mine]; g.ready = {};
+          log(g, s, "switch"); return;
+        }
         g.seats[s] = { token }; g.seen[s] = now;
         if (!g.host) g.host = token;
         log(g, s, g.started && !st.over ? "takeover" : "join"); return;
