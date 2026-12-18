@@ -113,7 +113,7 @@ const css = (o) => `
   /* Create game waits for a rule pick; the line under it says why, and the Online row is outlined while it's missing */
   .f4-why { display: block; font-size: ${o.small}; color: var(--pink); margin-top: -.5rem; }
   .light .f4-why { color: var(--pink-dark); }
-  .f4-why svg { display: inline-block; width: 13px; height: 13px; margin-right: .45rem; vertical-align: -3px; }   /* the bottom of the i's stem (y 10 of 13) sits on the text baseline (tano) */
+  .f4-why svg { display: inline-block; width: 12px; height: 12px; margin-right: .45rem; vertical-align: -1px; }   /* circle centered on the text's cap height (tano) */
   .f4-why[hidden] { display: none; }
   .f4-panel .btn[aria-disabled="true"] { opacity: .45; cursor: default; }
   .f4-panel .btn[aria-disabled="true"]::after { animation: none !important; }
