@@ -38,6 +38,7 @@ function norm(g) {
   g.seen = g.seen || {}; g.ready = g.ready || {}; g.rematch = g.rematch || {}; g.left = g.left || {}; g.log = g.log || [];
   if (g.started === undefined) g.started = g.moves.length > 0 || R.SEATS.every((s) => g.seats[s]);
   if (!g.first) g.first = "S";
+  if (!g.call) g.call = R.drawCalls();   // callsigns, kept through rematches
   return g;
 }
 function replay(g) {
@@ -71,7 +72,7 @@ function view(g, token) {
     seats[s] = { taken: true, online: on, left: !!g.left[s], ready: !!g.ready[s], rematch: !!g.rematch[s],
       canOpen: host && s !== you && (!g.started || st.over || g.left[s] || awayMs >= OPEN_AFTER_MS) };
   }
-  return { id: g.id, v: g.v, ffa: !!g.ffa, you, host, hasHost: !!g.host, seats, moves: g.moves, first: g.first, started: !!g.started,
+  return { id: g.id, v: g.v, ffa: !!g.ffa, call: g.call, you, host, hasHost: !!g.host, seats, moves: g.moves, first: g.first, started: !!g.started,
     startIn: g.started && g.startAt ? Math.max(0, g.startAt - now) : 0, log: g.log.slice(-3), now,
     turn: st.turn, out: st.out,
     over: st.over ? { result: st.over.result, loser: st.over.loser || null, winner: st.over.winner || null, winners: st.over.winners || null } : null };
@@ -153,8 +154,12 @@ export default async function handler(req, res) {
       if (a === "claim") {   // pick a color (lobby), take over an opened seat (game), or fill a seat after a game
         const s = body.seat;
         if (!R.SEATS.includes(s)) return { error: "No such seat.", status: 400 };
-        if (mine) return { error: "You already have a seat.", status: 409 };
         if (g.seats[s]) return { error: "That color was just taken.", status: 409 };
+        if (mine) {   // before the game starts, a seated player can switch to any free color (tano); Ready marks reset
+          if (g.started) return { error: "You already have a seat.", status: 409 };
+          g.seats[s] = g.seats[mine]; g.seen[s] = now; delete g.seats[mine]; delete g.seen[mine]; g.ready = {};
+          log(g, s, "switch"); return;
+        }
         g.seats[s] = { token }; g.seen[s] = now;
         if (!g.host) g.host = token;
         log(g, s, g.started && !st.over ? "takeover" : "join"); return;

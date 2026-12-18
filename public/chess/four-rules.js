@@ -169,6 +169,13 @@
     const P = h.piece === "p" ? "" : h.piece.toUpperCase();
     return P + sqName(h.from) + (h.cap ? "x" : "-") + sqName(h.to) + (h.promo ? "=Q" : "");
   }
-  const api = { N, SEATS, TEAM, onBoard, initial, legal, allLegal, move, resign, inCheck, kingOf, sqName, san, clone };
+  // callsigns: each table draws its own (Teams: first two name Team A / Team B; free for all: one per seat, S W N E).
+  // tano's approved list (2026-12-17, second pass); add names here, server and page both read it
+  const CALLSIGNS = ["Merlin", "Nomad", "Spectre", "Echo", "Nova", "Alpha", "Bravo", "Delta", "Sierra", "Tango", "Zulu", "Rogue", "Darkstar", "Wraith", "Comanche", "Blackbird", "Spirit", "Raptor", "Nexus", "Daemon", "Wintermute", "Balalaika", "Vanta", "Lilith"];
+  function drawCalls() { const a = CALLSIGNS.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    // designation number 01-99, all four different (tano): "Wraith-03"
+    const nums = new Set(); while (nums.size < 4) nums.add(1 + Math.floor(Math.random() * 99));
+    return a.slice(0, 4).map((n, i) => n + "-" + String([...nums][i]).padStart(2, "0")); }
+  const api = { N, SEATS, TEAM, onBoard, initial, legal, allLegal, move, resign, inCheck, kingOf, sqName, san, clone, CALLSIGNS, drawCalls };
   if (typeof module !== "undefined") module.exports = api; else root.FourRules = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

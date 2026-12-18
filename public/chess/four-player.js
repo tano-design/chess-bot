@@ -23,7 +23,7 @@ const OUTLINE = { dark: "#0e0e0e", light: "#191919" };
 const KING_CROSS = { light: "#191919" };   // light mode: every king's cross is solid black, same as the 2 player board (tano). Dark: cross = body color
 const DEAD = { dark: "#4a4a4c", light: "#b3b3b3" };       // free for all: a knocked-out player's pieces turn grey (anyone can take them)
 const OUT_WORD = { mate: "Mated", stalemate: "Stuck", resign: "Resigned", kingtaken: "King taken" };   // piece outline, same as the 2 player board
-const TEAM_NAME = ["Team A", "Team B"];   // teams: S + N = Team A, W + E = Team B
+// names: random callsigns per table (R.CALLSIGNS, tano). Teams: call[0] = S + N, call[1] = W + E. Free for all: call[i] = seat SEATS[i]
 const ROT = { S: 0, W: -90, N: -180, E: -270 };          // board turn so that seat sits at the bottom
 const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const POLL_MS = 1500, POLL_HIDDEN_MS = 6000;             // online: how often to check for moves (tab visible / hidden)
@@ -35,14 +35,23 @@ const css = (o) => `
   .wrap .f4-panel [hidden], .wrap .f4-mv[hidden] { display: none !important; }
   .f4-panel { order: 6; display: flex; flex-direction: column; gap: 1.1rem; min-width: 0; }
   .f4-mv { order: 9; }
-  .f4-box { position: relative; width: 100%; max-width: ${o.boardMax}; aspect-ratio: 1; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  /* 4 Player board is 14 squares wide, so it gets more room than the 8x8 board: as big as the column and the window allow (tano) */
+  @container (min-width: ${o.twoColAt}px) { .wrap.four .layout { grid-template-columns: minmax(0, ${o.board4Max}) minmax(300px, 340px); } }
+  .f4-box { position: relative; width: 100%; max-width: ${o.board4Max}; aspect-ratio: 1; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   @media (max-width: ${o.phoneMax}px) {   /* phones: the board runs edge to edge, past the page padding */
     .f4-box { width: calc(100% + 2 * ${o.sidePad}); max-width: none; margin-inline: calc(-1 * ${o.sidePad}); }
   }
   .f4-board { position: absolute; inset: 0; display: grid; grid-template: repeat(14, 1fr) / repeat(14, 1fr); transition: transform .6s cubic-bezier(.6,0,.2,1); }
+  /* speed: the drifting hatch is ONE layer under the whole cross-shaped board, moved with a GPU transform, instead of
+     100 dark squares each repainting an animated background every frame. Light squares cover it; dark squares are see-through */
+  .f4-bg { position: absolute; inset: 0; overflow: hidden; pointer-events: none; background: var(--sq-dark);
+    clip-path: polygon(21.43% 0, 78.57% 0, 78.57% 21.43%, 100% 21.43%, 100% 78.57%, 78.57% 78.57%, 78.57% 100%, 21.43% 100%, 21.43% 78.57%, 0 78.57%, 0 21.43%, 21.43% 21.43%); }
+  .f4-bg i { position: absolute; top: 0; bottom: 0; left: -${o.hatchTile}px; right: 0; will-change: transform;
+    background: repeating-linear-gradient(135deg, var(--sq-hatch) 0 1px, transparent 1px 6px) 0 0 / ${o.hatchTile}px ${o.hatchTile}px;
+    animation: f4-drift ${o.hatchS}s linear infinite; }
+  @keyframes f4-drift { to { transform: translateX(${o.hatchTile}px); } }
   .f4-sq { position: relative; background: var(--sq-light); box-shadow: inset 0 0 0 .5px var(--line); }
-  .f4-sq.f4d { background: repeating-linear-gradient(135deg, var(--sq-hatch) 0 1px, transparent 1px 6px) 0 0 / ${o.hatchTile}px ${o.hatchTile}px, var(--sq-dark);
-             animation: hatch-drift ${o.hatchS}s linear infinite; }
+  .f4-sq.f4d { background: transparent; }
   .f4-sq.f4v { cursor: pointer; }
   .f4-sq svg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; transition: transform .6s cubic-bezier(.6,0,.2,1); }
   .f4-sq.f4last::before, .f4-sq.f4chk::before { content: ""; position: absolute; inset: 0; pointer-events: none; }
@@ -56,7 +65,7 @@ const css = (o) => `
       linear-gradient(var(--c), var(--c)) bottom right / var(--len) var(--k) no-repeat, linear-gradient(var(--c), var(--c)) bottom right / var(--k) var(--len) no-repeat; }
   .f4-sq.f4hint::after { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none;
     background: linear-gradient(var(--pink), var(--pink)) center / 20% 2px no-repeat, linear-gradient(var(--pink), var(--pink)) center / 2px 20% no-repeat; }
-  @media (prefers-reduced-motion: reduce) { .f4-sq.d, .f4-sq.f4chk::before { animation: none; } .f4-board, .f4-sq svg { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .f4-bg i, .f4-sq.f4chk::before { animation: none; } .f4-board, .f4-sq svg { transition: none; } }
   .f4-where .tag, .f4-note .tag { font: inherit; }
   .f4-note { color: var(--mute); }
   .f4-seats { display: grid; border: 1px solid var(--btn-line); }
@@ -79,8 +88,9 @@ const css = (o) => `
   .f4-chip { display: inline-block; width: .72em; height: .72em; margin-right: .1em; vertical-align: -.02em; box-shadow: 0 0 0 1px var(--mute); }
   .f4-seat .btn { padding: .45rem .7rem; font-size: ${o.small}; }
   .f4-invite { display: flex; gap: 6px; align-items: stretch; min-width: 0; }
-  .f4-invite .lnk { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid var(--btn-line); padding: .6rem .7rem;
-    font: 400 ${o.small}/1.2 ${o.num}; color: var(--fg); user-select: all; -webkit-user-select: all; }
+  .f4-invite .lnk { all: unset; box-sizing: border-box; flex: 1 1 auto; min-width: 0; border: 1px solid var(--btn-line); padding: .6rem .7rem; cursor: text;
+    user-select: text !important; -webkit-user-select: text !important;
+    font: 400 ${o.small}/1.2 ${o.num}; color: var(--fg); }
   .f4-invite .btn { white-space: nowrap; flex: none; }
   .f4-err { color: var(--pink); min-height: 0; }
   .light .f4-err { color: var(--pink-dark); }
@@ -88,7 +98,7 @@ const css = (o) => `
   .f4-panel .row-btns { display: flex; flex-wrap: wrap; gap: 6px; }
   .f4-panel .row-btns .btn { flex: none; }
   .f4-panel .row-btns .btn[hidden] { display: none; }
-  .f4-panel .caps .who { width: 4.6em; }
+  .f4-panel .caps .who { width: 8.6em; white-space: nowrap; }   /* fits the longest designation, "Wintermute-00" */
   .f4-panel .caps.ffa .who { width: 1.2em; }
   .f4-rules[hidden] { display: none; }
   .f4-mv .moves { grid-template-columns: 2em repeat(4, minmax(0, 6.2em)); max-width: 30rem; }
@@ -115,8 +125,19 @@ export function mount(o) {
   const box = document.createElement("div");
   box.className = "f4-box";
   box.innerHTML = `<div class="f4-board" role="group" aria-label="4 player chess board"></div>`;
+  // board cells are made once; each draw only touches the squares that changed (speed)
+  const bgEl = document.createElement("div"); bgEl.className = "f4-bg"; bgEl.innerHTML = "<i></i>";
   o.boardCol.prepend(box);
   const boardEl = box.firstElementChild;
+  boardEl.appendChild(bgEl);
+  const cells = [];   // [r*14+c] -> { el, cls, pc }
+  for (let r = 0; r < 14; r++) for (let c = 0; c < 14; c++) {
+    const el = document.createElement("div");
+    if (R.onBoard(r, c)) { el.dataset.r = r; el.dataset.c = c; el.dataset.sq = R.sqName([r, c]); }   // data-sq: the site cursor shows it (D1, N14...)
+    boardEl.appendChild(el);
+    cells.push({ el, cls: "", pc: "" });
+  }
+  const svgCache = new Map();
 
   const panel = document.createElement("div");
   panel.className = "f4-panel";
@@ -125,7 +146,7 @@ export function mount(o) {
     <div class="seg f4-rules" role="group" aria-label="Rules"><button type="button" data-r="teams" aria-pressed="true"><span class="t">Teams</span></button><button type="button" data-r="ffa" aria-pressed="false"><span class="t">Free for all</span></button></div>
     <div class="status" aria-live="polite"><div class="main"></div><div class="sub"></div></div>
     <div class="f4-err"></div>
-    <div class="f4-invite" hidden><div class="lnk"></div><button class="btn" type="button" data-act="copy"><span class="t">Copy invite</span></button></div>
+    <div class="f4-invite" hidden><input class="lnk" type="text" readonly spellcheck="false" aria-label="Invite link"><button class="btn" type="button" data-act="copy"><span class="t">Copy invite</span></button></div>
     <div class="f4-seats"></div>
     <div class="f4-feed" aria-live="polite"></div>
     <div class="row-btns">
@@ -151,18 +172,25 @@ export function mount(o) {
   // ── state ──
   let pref = {};
   try { pref = JSON.parse(localStorage.getItem(PREF_KEY) || "{}") || {}; } catch (e) {}
+  let localCall = null;   // same device game callsigns (saved with the game)
   let where = pref.where === "online" ? "online" : "local";
   let ffaPref = !!pref.ffa;   // rules for the next game: teams or free for all
   let st = loadLocal() || R.initial(ffaPref);    // shown game (local game, or the online game rebuilt from its moves)
   let localSt = st;
+  if (!localCall) localCall = R.drawCalls();   // first visit, or a game saved before callsigns
   let sel = null, targets = [], ang = 0, view = st.turn, flipT = null;
   // online
   let gid = null, token = null, you = null, seats = {}, ver = 0, pv = "", pollT = null, busy = false, alive = true;
+  let call = null;   // this game's callsigns
   let host = false, started = false, first = "S", startAt = 0, tickT = null, feed = [], seenOver = null, winSqs = [], winUntil = 0;
   const API = o.base + "/api/4p";
 
   const theme = () => (wrap.classList.contains("light") ? "light" : "dark");
   const C = () => (st.ffa ? SEAT_COLORS : TEAM_COLORS)[theme()];
+  // shown game's callsigns: online = the table's, same device = drawn per local game
+  const names = () => (where === "online" && gid ? call : localCall) || ["Team A", "Team B", "Team C", "Team D"];
+  const TEAM_NAME = (t) => names()[t];
+  const NAME = (s) => names()[R.SEATS.indexOf(s)];
   const savePref = () => { try { localStorage.setItem(PREF_KEY, JSON.stringify({ where, game: pref.game || null, ffa: ffaPref })); } catch (e) {} };
 
   function replay(moves, over, ffa, first) {
@@ -180,11 +208,12 @@ export function mount(o) {
     try {
       const h = JSON.parse(localStorage.getItem(LOCAL_KEY) || "null");
       if (!h) return null;
+      localCall = Array.isArray(h.call) && h.call.length === 4 ? h.call : null;
       return replay(h.moves || [], null, h.ffa);
     } catch (e) { return null; }
   }
   function saveLocal() {
-    try { localStorage.setItem(LOCAL_KEY, JSON.stringify({ ffa: !!localSt.ffa, moves: localSt.history.map((h) => (h.resign ? { resign: h.seat } : { from: h.from, to: h.to })) })); } catch (e) {}
+    try { localStorage.setItem(LOCAL_KEY, JSON.stringify({ ffa: !!localSt.ffa, call: localCall, moves: localSt.history.map((h) => (h.resign ? { resign: h.seat } : { from: h.from, to: h.to })) })); } catch (e) {}
   }
 
   // ── drawing ──
@@ -198,6 +227,8 @@ export function mount(o) {
   const taken = () => R.SEATS.filter((s) => seats[s] && seats[s].taken);
   const here = () => taken().filter((s) => seats[s].online && !seats[s].left);
 
+  // a player who resigned: their pieces go grey (dead) like a knocked-out player in free for all (tano)
+  const gone = (s) => !!(st.out && st.out[s]) || (st.over && st.over.result === "resign" && st.over.loser === s);
   function drawBoard() {
     const face = where === "local" ? view : (you || "S");
     let rot = ROT[face];
@@ -206,9 +237,8 @@ export function mount(o) {
     ang = rot;
     const last = st.history[st.history.length - 1], chk = new Set();
     if (!st.over) for (const s of R.SEATS) if (R.inCheck(st, s)) { const k = R.kingOf(st, s); if (k) chk.add(k + ""); }
-    let h = "";
     for (let r = 0; r < 14; r++) for (let c = 0; c < 14; c++) {
-      if (!R.onBoard(r, c)) { h += "<div></div>"; continue; }
+      if (!R.onBoard(r, c)) continue;
       const p = st.board[r][c], k = r + "," + c, cls = ["f4-sq", (r + c) % 2 ? "f4d" : "f4l"];   // f4 prefix: the main game styles .dot, .sel etc.
       if (canMove()) cls.push("f4v");
       if (last && last.from && (last.from + "" === k || last.to + "" === k)) cls.push("f4last");
@@ -216,9 +246,15 @@ export function mount(o) {
       if (chk.has(k)) cls.push("f4chk");
       if (winSqs.includes(k) && Date.now() < winUntil) cls.push("f4win");
       if (targets.some((m) => m.to + "" === k)) cls.push(p ? "f4take" : "f4hint");
-      h += `<div class="${cls.join(" ")}" data-r="${r}" data-c="${c}">${p ? pieceSvg(p.s, p.t, -rot, p.dead) : ""}</div>`;
+      const cell = cells[r * 14 + c], cn = cls.join(" ");
+      if (cell.cls !== cn) { cell.el.className = cn; cell.cls = cn; }
+      const dead = p && (p.dead || gone(p.s)), pk = p ? `${p.s}${p.t}${dead ? 1 : 0}${rot}${theme()}${st.ffa ? 1 : 0}` : "";
+      if (cell.pc !== pk) {
+        let svg = svgCache.get(pk);
+        if (svg === undefined) { svg = p ? pieceSvg(p.s, p.t, -rot, dead) : ""; if (svgCache.size > 400) svgCache.clear(); svgCache.set(pk, svg); }
+        cell.el.innerHTML = svg; cell.pc = pk;
+      }
     }
-    boardEl.innerHTML = h;
     boardEl.style.transform = `rotate(${rot}deg)`;
   }
 
@@ -235,10 +271,10 @@ export function mount(o) {
     return overPlain(ov);
   }
   function overPlain(ov) {
-    if (ov.result === "ffa") return [`${chip(ov.winner)} wins${you === ov.winner ? "!" : ""}`, "Last king standing."];
+    if (ov.result === "ffa") return [`${chip(ov.winner)} ${NAME(ov.winner)} wins${you === ov.winner ? "!" : ""}`, "Last king standing."];
     if (ov.result === "stalemate") return ["Draw", `${chip(ov.loser)} has no legal moves.`];
     const winTeam = ov.winners ? R.TEAM[ov.winners[0]] : 1 - R.TEAM[ov.loser];
-    const main = `${TEAM_NAME[winTeam]} wins${you && R.TEAM[you] === winTeam ? "!" : ""}`;
+    const main = `${TEAM_NAME(winTeam)} wins${you && R.TEAM[you] === winTeam ? "!" : ""}`;
     const sub = ov.result === "mate" ? `${chip(ov.loser)} is checkmated.` : ov.result === "resign" ? `${chip(ov.loser)} resigned.` : `${chip(ov.loser)} lost their king.`;
     return [main, sub];
   }
@@ -275,8 +311,8 @@ export function mount(o) {
       main = `Starting in ${Math.ceil((startAt - Date.now()) / 1000)}`;
       sub = `${chip(st.turn)} moves first${st.turn === you ? ": that's you" : ""}.`;
     } else {
-      main = where === "online" && st.turn === you ? "Your move" : st.ffa ? `${chip(st.turn)} to move` : `${TEAM_NAME[R.TEAM[st.turn]]} ${chip(st.turn)} to move`;
-      const meLine = you ? (st.ffa ? (st.out[you] ? "You're out. Stay and watch." : `You're ${chip(you)}. ${teams}`) : `You're ${chip(you)} on ${TEAM_NAME[R.TEAM[you]]}.`) : "Watching.";
+      main = where === "online" && st.turn === you ? "Your move" : st.ffa ? `${chip(st.turn)} ${NAME(st.turn)} to move` : `${TEAM_NAME(R.TEAM[st.turn])} ${chip(st.turn)} to move`;
+      const meLine = you ? (st.ffa ? (st.out[you] ? "You're out. Stay and watch." : `You're ${chip(you)}. ${teams}`) : `You're ${chip(you)} on ${TEAM_NAME(R.TEAM[you])}.`) : "Watching.";
       sub = checkLine || outLine + (where === "online" ? meLine : `Pass the device after each move. ${teams}`.trim());
     }
     mainEl.innerHTML = main;
@@ -293,7 +329,7 @@ export function mount(o) {
     panel.querySelectorAll(".f4-rules button").forEach((b) => { b.setAttribute("aria-pressed", String((b.dataset.r === "ffa") === ruleFfa)); b.disabled = ruleLock; });
     // invite link
     invEl.hidden = !(online() && host && you && !full());   // host only, once they've picked a color, while a seat is free
-    if (online()) lnkEl.textContent = inviteUrl();
+    if (online() && lnkEl.value !== inviteUrl()) lnkEl.value = inviteUrl();   // a real text field: drag to select any part, scroll to see it all
     // seats
     const showSeats = where === "local" || gid;
     seatsEl.hidden = !showSeats;
@@ -306,7 +342,7 @@ export function mount(o) {
       ? `<div class="f4-seat">${R.SEATS.map((k) => `<span class="cell${!st.over && k === st.turn ? " up" : ""}">${sw(k)}${dot(!st.over && k === st.turn)}</span>`).join("")}</div>`
       : [["S", "N"], ["W", "E"]].map((g, t) => {
           const up = !st.over && g.includes(st.turn);
-          return `<div class="f4-seat${up ? " up" : ""}"><span class="sws">${g.map(sw).join("")}</span><span class="nm">${TEAM_NAME[t]}</span>${dot(up)}</div>`;
+          return `<div class="f4-seat${up ? " up" : ""}"><span class="sws">${g.map(sw).join("")}</span><span class="nm">${TEAM_NAME(t)}</span>${dot(up)}</div>`;
         }).join("");
     // online: one row per seat (take a seat, you, away)
     else if (showSeats) seatsEl.innerHTML = R.SEATS.map((k) => {
@@ -317,18 +353,20 @@ export function mount(o) {
       else if (where === "online") {
         const t = seats[k] || {}, mid = started && !st.over;
         const mark = !started ? (t.ready ? "Ready" : full() ? "Not ready" : "") : st.over ? (t.rematch ? "Rematch" : "") : "";
-        if (!t.taken) right = you ? `<span class="st">Open</span>` : `<button class="btn" type="button" data-seat="${k}"><span class="t">${mid ? "Take over" : "Take seat"}</span></button>`;
+        // free color: take it, or (already seated, before the game starts) switch to it
+        if (!t.taken) right = !you ? `<button class="btn" type="button" data-seat="${k}"><span class="t">${mid ? "Take over" : "Take seat"}</span></button>`
+          : !started ? `<button class="btn" type="button" data-seat="${k}"><span class="t">Switch</span></button>` : `<span class="st">Open</span>`;
         else if (k === you) right = `<span class="st you">You${mark ? " · " + mark : ""}</span>`;
         else {
-          right = `<span class="st">${t.left ? "Left" : !t.online ? "Away" : mark}</span>`;
+          right = `<span class="st">${t.left ? "Left" : !t.online ? "Away" : mark || "Taken"}</span>`;   // never blank: newcomers need to see the color is taken (tano)
           if (mid && t.canOpen) right += `<button class="btn" type="button" data-open="${k}"><span class="t">Open seat</span></button>`;   // host only
         }
       }
       // swatch, team (teams only), status, then the pink turn dot on the far right
-      return `<div class="f4-seat${up ? " up" : ""}${gone ? " gone" : ""}">${sw(k)}<span class="nm">${st.ffa ? "" : TEAM_NAME[R.TEAM[k]]}</span>${right}${dot(up)}</div>`;
+      return `<div class="f4-seat${up ? " up" : ""}${gone ? " gone" : ""}">${sw(k)}<span class="nm">${st.ffa ? NAME(k) : TEAM_NAME(R.TEAM[k])}</span>${right}${dot(up)}</div>`;
     }).join("");
     // activity: who joined, left or is ready (online only), newest first
-    const WORD = { join: "joined", left: "left the table", gone: "dropped out, color is free", opened: "seat opened by the host", takeover: "took over", ready: "is ready", unready: "isn't ready"};
+    const WORD = { join: "joined", left: "left the table", gone: "dropped out, color is free", opened: "seat opened by the host", takeover: "took over", switch: "switched color", ready: "is ready", unready: "isn't ready"};
     feedEl.innerHTML = online() ? feed.slice().reverse().map((x) => `<span>${chip(x.s)} ${WORD[x.e] || ""}</span>`).join("") : "";
     // buttons
     const loc = where === "local";
@@ -359,7 +397,7 @@ export function mount(o) {
         const d = st.ffa ? score[t] : score[t] - score[1 - t];
         let row = "", prev = null, i = 0;
         for (const p of a) { const same = prev && prev.t === p.t && prev.s === p.s; i = same ? i + 1 : 0; row += `<span class="grp" style="fill:${S[p.s][0]}">${o.capIcon(p.t, "x", i)}</span>`; prev = p; }
-        return `<div class="side"><span class="who">${st.ffa ? chip(g[0]) : TEAM_NAME[t]}</span><span class="row">${row}</span><span class="adv">${d > 0 ? "+" + d : ""}</span></div>`;
+        return `<div class="side"><span class="who">${st.ffa ? chip(g[0]) : TEAM_NAME(t)}</span><span class="row">${row}</span><span class="adv">${d > 0 ? "+" + d : ""}</span></div>`;
       }).join("");
     }
     // moves, one row per round (S W N E)
@@ -412,7 +450,7 @@ export function mount(o) {
   const inviteUrl = () => `${location.origin}${location.pathname}#4p=${gid}`;
   function apply(m) {
     const firstLoad = ver === 0;   // opening a table that already finished: no win / loss animation, just the result
-    ver = m.v; pv = m.pv || ""; you = m.you; seats = m.seats; host = !!m.host; started = !!m.started; first = m.first || "S"; feed = m.log || [];
+    ver = m.v; pv = m.pv || ""; call = m.call || null; you = m.you; seats = m.seats; host = !!m.host; started = !!m.started; first = m.first || "S"; feed = m.log || [];
     startAt = m.startIn ? Date.now() + m.startIn : 0;
     const before = st.history.length, wasFirst = st.history.length ? null : st.turn;
     st = replay(m.moves, m.over, m.ffa, first);
@@ -422,7 +460,12 @@ export function mount(o) {
     if (startAt) countdown();
   }
   // 3, 2, 1: redraw the status every quarter second until the game starts
-  function countdown() { clearTimeout(tickT); if (!alive || !startAt) return; if (Date.now() >= startAt) { startAt = 0; draw(); return; } draw(); tickT = setTimeout(countdown, 250); }
+  function countdown() {
+    clearTimeout(tickT); if (!alive || !startAt) return;
+    if (Date.now() >= startAt) { startAt = 0; draw(); return; }
+    mainEl.textContent = `Starting in ${Math.ceil((startAt - Date.now()) / 1000)}`;   // just the number; the board doesn't change
+    tickT = setTimeout(countdown, 250);
+  }
   const counting = () => startAt && Date.now() < startAt;
   // the moment a game ends: winners see their kings glitch pink, losers see the board go grey (tano)
   function gameEnd(firstLoad) {
@@ -486,7 +529,7 @@ export function mount(o) {
       try { localStorage.setItem(k, token); } catch (e) {}
     }
     err("");
-    you = null; seats = {}; ver = 0; pv = ""; host = false; started = false; startAt = 0; feed = []; seenOver = null; st = R.initial(ffaPref); sel = null; targets = [];
+    you = null; call = null; seats = {}; ver = 0; pv = ""; host = false; started = false; startAt = 0; feed = []; seenOver = null; st = R.initial(ffaPref); sel = null; targets = [];
     draw(); poll();
   }
   function leave(gone) {
@@ -502,7 +545,7 @@ export function mount(o) {
     if (w === "local") {
       clearTimeout(pollT); gid = null;
       // one Teams / Free for all choice for both tabs: an unstarted local game follows it, a game in progress sets it
-      if (!localSt.history.length && !!localSt.ffa !== ffaPref) { localSt = R.initial(ffaPref); saveLocal(); }
+      if (!localSt.history.length && !!localSt.ffa !== ffaPref) { localSt = R.initial(ffaPref); localCall = R.drawCalls(); saveLocal(); }
       else ffaPref = !!localSt.ffa;
       st = localSt; view = st.turn; savePref(); draw();
     }
@@ -517,7 +560,7 @@ export function mount(o) {
     if (rb) {
       if (rb.disabled) return;   // locked mid-game
       ffaPref = rb.dataset.r === "ffa"; savePref();
-      if (where === "local" && !!st.ffa !== ffaPref) { st = localSt = R.initial(ffaPref); sel = null; targets = []; view = "S"; saveLocal(); }   // switching rules starts a fresh game
+      if (where === "local" && !!st.ffa !== ffaPref) { st = localSt = R.initial(ffaPref); localCall = R.drawCalls(); sel = null; targets = []; view = "S"; saveLocal(); }   // switching rules starts a fresh game
       else if (where === "online" && !gid) st = R.initial(ffaPref);   // online, before a game exists: the preview board follows the pick
       draw(); return;
     }
@@ -528,7 +571,7 @@ export function mount(o) {
     const b = e.target.closest("[data-act]");
     if (!b || b.disabled) return;
     const a = b.dataset.act;
-    if (a === "new") { st = localSt = R.initial(ffaPref); sel = null; targets = []; view = "S"; saveLocal(); draw(); }
+    if (a === "new") { st = localSt = R.initial(ffaPref); localCall = R.drawCalls(); sel = null; targets = []; view = "S"; saveLocal(); draw(); }
     if (a === "undo") { const h = st.history[st.history.length - 1]; if (!h) return; st = localSt = h.prev; sel = null; targets = []; view = st.turn; saveLocal(); draw(); }
     if (a === "resign") {
       if (where === "local") {
