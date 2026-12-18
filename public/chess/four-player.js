@@ -191,14 +191,24 @@ export function mount(o) {
     // two columns: the board column is exactly the board's width, so the panel sits right next to it (flush left, like the other modes)
     const layout = o.boardCol.parentElement, cs = getComputedStyle(layout);
     const grid = !phone && cs.display === "grid";
-    const colW = grid ? layout.clientWidth - (parseFloat(cs.columnGap) || 0) - 300 : o.boardCol.clientWidth, avail = colW + 2 * pad;
+    // the layout ends where the site's top nav ends (ABOUT); the panel is centered in the space right of the board (tano)
+    const nav = document.querySelector(".tn-nav");
+    layout.style.marginRight = "";
+    if (grid && nav) {
+      const over = Math.round(layout.getBoundingClientRect().right - nav.getBoundingClientRect().right);
+      if (over > 0 && over < 200) layout.style.marginRight = over + "px";
+    }
+    const PANEL_MIN = 300, GAP = 24;   // panel never narrower than 300, at least 24px clear of the board and of ABOUT
+    const colW = grid ? layout.clientWidth - PANEL_MIN - 2 * GAP : o.boardCol.clientWidth, avail = colW + 2 * pad;
     // height: the whole board in view on load, counting the page space above it (header, nav)
     const top = box.getBoundingClientRect().top + window.scrollY;
     const room = top < window.innerHeight * 0.4 ? window.innerHeight - top - (phone ? 8 : 16) : window.innerHeight - (phone ? 12 : 32);
     const base = Math.min(avail, room, 1000);
     const size = Math.max(160, Math.floor(base * ZOOMS[zi]));
     box.style.width = size + "px"; box.style.maxWidth = "none";
-    layout.style.gridTemplateColumns = grid ? `${size}px minmax(300px, 340px)` : "";
+    layout.style.gridTemplateColumns = grid ? `${size}px minmax(${PANEL_MIN + 2 * GAP}px, 1fr)` : "";
+    layout.style.columnGap = grid ? "0" : "";
+    o.panel.style.justifySelf = grid ? "center" : ""; o.panel.style.width = grid ? `min(340px, calc(100% - ${2 * GAP}px))` : "";
     box.style.marginLeft = box.style.marginRight = "";
     if (phone) box.style.marginLeft = Math.round((avail - size) / 2 - pad) + "px";   // phones: centered, edge to edge at full size
     // - / + stay where the full-size board's bottom-left corner is, whatever the zoom
@@ -748,7 +758,7 @@ export function mount(o) {
     destroy() {
       alive = false; clearTimeout(pollT); clearTimeout(flipT); clearTimeout(errT); clearTimeout(tickT);
       document.removeEventListener("visibilitychange", onVis);
-      themeObs.disconnect(); fitObs.disconnect(); window.removeEventListener("resize", fit); zoomEl.remove(); o.boardCol.parentElement.style.gridTemplateColumns = ""; o.boardCol.style.minHeight = o.boardCol.style.position = ""; restoreTitle();
+      themeObs.disconnect(); fitObs.disconnect(); window.removeEventListener("resize", fit); zoomEl.remove(); o.boardCol.parentElement.style.gridTemplateColumns = o.boardCol.parentElement.style.marginRight = o.panel.style.justifySelf = o.panel.style.width = o.boardCol.parentElement.style.columnGap = ""; o.boardCol.style.minHeight = o.boardCol.style.position = ""; restoreTitle();
       box.remove(); panel.remove(); mv.remove(); style.remove();
     },
   };
