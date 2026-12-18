@@ -2,7 +2,7 @@
 // Turn-based, so the page polls for changes every second or two instead of holding a live connection.
 //   POST /api/4p?a=create  body { ffa, token }  -> { id }   (the creator's token becomes the table's host)
 //   GET  /api/4p?id=..&token=..&v=N&pv=..      -> full state, or { same: true } if nothing changed
-//   POST /api/4p?a=claim|leave|ready|open|move|resign|rematch|kick|vote  body { id, token, seat | on | from, to }
+//   POST /api/4p?a=claim|leave|ready|open|rules|swap|move|resign|rematch|kick|vote  body { id, token, seat | on | from, to }
 // Every move is checked with public/chess/four-rules.js, the same rules file the page uses.
 //
 // A table goes: lobby (pick a color) -> ready check (all four tap Ready) -> 3s countdown -> play -> over
@@ -199,6 +199,23 @@ export default async function handler(req, res) {
         log(g, mine, body.on === false ? "unready" : "ready");
         if (R.SEATS.every((s) => g.seats[s] && g.ready[s])) { g.started = true; g.startAt = now + COUNTDOWN_MS; g.first = randSeat(); g.moves = []; g.over = null; g.log = []; kickNew(g); }   // ready lines are done with
         return;
+      }
+      if (a === "rules") {   // host only, in the lobby: switch Teams / Free for all; everyone's Ready resets (tano)
+        if (g.host !== token) return { error: "Only the host can change the rules.", status: 403 };
+        if (g.started) return { error: "The game already started.", status: 409 };
+        const ffa = !!body.ffa;
+        if (ffa === !!g.ffa) return;
+        g.ffa = ffa; g.ready = {}; log(g, mine, ffa ? "ffa" : "teams"); return;
+      }
+      if (a === "swap") {    // host only, lobby: trade two players' colors (in Teams = move them across teams); Ready resets (tano)
+        if (g.host !== token) return { error: "Only the host can swap players.", status: 403 };
+        if (g.started) return { error: "The game already started.", status: 409 };
+        const x = body.a, y = body.b;
+        if (!R.SEATS.includes(x) || !R.SEATS.includes(y) || x === y || !g.seats[x]) return { error: "No such seat.", status: 400 };
+        [g.seats[x], g.seats[y]] = [g.seats[y], g.seats[x]];
+        [g.seen[x], g.seen[y]] = [g.seen[y], g.seen[x]];
+        for (const s of [x, y]) if (!g.seats[s]) { delete g.seats[s]; delete g.seen[s]; }
+        g.ready = {}; log(g, y, "swapped"); return;
       }
       if (a === "open") {    // host only: free another player's seat
         const s = body.seat;
