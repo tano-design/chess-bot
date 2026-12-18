@@ -103,6 +103,27 @@ const css = (o) => `
   .f4-sub .f4-ropt { padding: .5rem .8rem; border: 0; }
   .f4-sub .f4-ropt + .f4-ropt { border-top: 0; }
   .f4-ropt:disabled { opacity: .4; cursor: default; }
+  /* Teams / Free for all: a circle on the right that fills with a check when picked (tano: selected state must be obvious) */
+  .f4-ropt { grid-template-columns: 1fr auto; column-gap: .8rem; }
+  .f4-ropt .nm, .f4-ropt .ds { grid-column: 1; }
+  .f4-ropt .ck { grid-column: 2; grid-row: 1 / span 2; align-self: center; width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--btn-line); display: grid; place-items: center; position: relative; z-index: 1; }
+  .f4-ropt .ck svg { width: 10px; height: 10px; display: block; opacity: 0; }
+  .f4-ropt[aria-pressed="true"] .ck { background: var(--strong); box-shadow: none; }
+  .f4-ropt[aria-pressed="true"] .ck svg { opacity: 1; color: var(--bg); }
+  /* Create game waits for a rule pick; the line under it says why, and the Online row is outlined while it's missing */
+  .f4-why { display: flex; align-items: center; gap: .45rem; font-size: ${o.small}; color: var(--mute); margin-top: -.5rem; }
+  .f4-why svg { width: 13px; height: 13px; flex: none; }
+  .f4-why[hidden] { display: none; }
+  .f4-panel .btn[aria-disabled="true"] { opacity: .45; cursor: default; }
+  .f4-panel .btn[aria-disabled="true"]::after { animation: none !important; }
+  .f4-need { box-shadow: inset 0 0 0 1px var(--pink); }
+  .light .f4-need { box-shadow: inset 0 0 0 1px var(--pink-dark); }
+  /* host: a small crown after their name (online) */
+  .f4-crown { display: inline-block; width: 14px; height: 11px; margin-left: .4rem; vertical-align: .05em; color: var(--pink); }
+  .light .f4-crown { color: var(--pink-dark); }
+  /* captures: the taken piece tears apart, same effect as the 2 player board (.kill / kill-tear come from the main styles) */
+  .f4-sq.f4flash::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1; animation: kill-flash ${o.killMs}ms steps(1, end) both; }
+  .f4-sq .kill > .pc svg { position: absolute; inset: 0; width: 100%; height: 100%; }
   .f4-ropt:disabled::after { animation: none !important; }
   .f4-note { color: var(--mute); }
   .f4-seats { display: grid; border: 1px solid var(--btn-line); }
@@ -181,7 +202,10 @@ const css = (o) => `
   .f4-seat { position: relative; }
   .f4-km { all: unset; cursor: pointer; color: var(--mute); padding: 0 .2rem; font-size: 1rem; line-height: 1; letter-spacing: .05em; }
   .f4-km:hover { color: var(--strong); }
-  .f4-kmenu { position: absolute; right: .5rem; top: calc(100% - 4px); z-index: 7; background: var(--bg); border: 1px solid var(--btn-line); }
+  .f4-kmenu { position: absolute; right: .5rem; top: calc(100% - 4px); z-index: 7; background: var(--bg); border: 1px solid var(--btn-line);
+    transform-origin: top right; animation: f4-menu .14s cubic-bezier(.2,.8,.2,1) both; }   /* grows out of the ... it came from (tano) */
+  @keyframes f4-menu { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .f4-kmenu { animation: none; } }
   .f4-kmenu button { all: unset; box-sizing: border-box; display: block; padding: .6rem .8rem; cursor: pointer; white-space: nowrap; color: var(--fg); position: relative; }
   .f4-kmenu button:hover { background: var(--field); }
   /* whose move (tano, 2026-12-18): a hazard stripe band in the mover's color, local + online. Both plates share one height and
@@ -311,9 +335,9 @@ export function mount(o) {
     <div class="f4-setup">
       <div class="mode-list f4-slist">
         <button type="button" class="mode-opt f4-wopt" data-w="online" aria-expanded="false"><span class="nm">Online<span class="f4-rv"><span class="v"></span><svg class="f4-chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.25L5 6.75L8.5 3.25" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="square"/></svg></span></span><span class="ds">Invite 3 friends with a link.</span></button>
-        <div class="f4-sub" data-for="online"><button type="button" class="mode-opt f4-ropt" data-r="teams"><span class="nm">Teams</span><span class="ds">2 vs 2. Partners sit across from each other.</span></button><button type="button" class="mode-opt f4-ropt" data-r="ffa"><span class="nm">Free for all</span><span class="ds">Every player for themselves. Last king standing.</span></button></div>
+        <div class="f4-sub" data-for="online"><button type="button" class="mode-opt f4-ropt" data-r="teams"><span class="nm">Teams</span><span class="ds">2 vs 2. Partners sit across from each other.</span><span class="ck" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M1.8 5.2L4 7.3L8.3 2.8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="square"/></svg></span></button><button type="button" class="mode-opt f4-ropt" data-r="ffa"><span class="nm">Free for all</span><span class="ds">Every player for themselves. Last king standing.</span><span class="ck" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M1.8 5.2L4 7.3L8.3 2.8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="square"/></svg></span></button></div>
         <button type="button" class="mode-opt f4-wopt" data-w="local" aria-expanded="false"><span class="nm">Local<span class="f4-rv"><span class="v"></span><svg class="f4-chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.25L5 6.75L8.5 3.25" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="square"/></svg></span></span><span class="ds">Pass and play on this screen.</span></button>
-        <div class="f4-sub" data-for="local"><button type="button" class="mode-opt f4-ropt" data-r="teams"><span class="nm">Teams</span><span class="ds">2 vs 2. Partners sit across from each other.</span></button><button type="button" class="mode-opt f4-ropt" data-r="ffa"><span class="nm">Free for all</span><span class="ds">Every player for themselves. Last king standing.</span></button></div>
+        <div class="f4-sub" data-for="local"><button type="button" class="mode-opt f4-ropt" data-r="teams"><span class="nm">Teams</span><span class="ds">2 vs 2. Partners sit across from each other.</span><span class="ck" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M1.8 5.2L4 7.3L8.3 2.8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="square"/></svg></span></button><button type="button" class="mode-opt f4-ropt" data-r="ffa"><span class="nm">Free for all</span><span class="ds">Every player for themselves. Last king standing.</span><span class="ck" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M1.8 5.2L4 7.3L8.3 2.8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="square"/></svg></span></button></div>
       </div>
     </div>
     <div class="f4-band" hidden><div class="hz"><span class="nm"></span><span class="lb"></span></div><div class="segs">${R.SEATS.map((k) => `<i data-s="${k}"></i>`).join("")}</div></div>
@@ -332,6 +356,7 @@ export function mount(o) {
       <button class="btn" type="button" data-act="resign"><span class="t">Resign</span></button>
       <button class="btn" type="button" data-act="leave"><span class="t">Leave table</span></button>
     </div>
+    <p class="f4-why" id="f4-why" hidden><svg viewBox="0 0 13 13" aria-hidden="true"><circle cx="6.5" cy="6.5" r="5.8" stroke="currentColor" stroke-width="1.2" fill="none"/><rect x="5.9" y="5.6" width="1.2" height="4" fill="currentColor"/><rect x="5.9" y="3.2" width="1.2" height="1.3" fill="currentColor"/></svg><span>Pick Teams or Free for all to continue.</span></p>
     <div class="caps f4-caps" aria-label="Captured pieces"></div>`;
   const mv = document.createElement("div");
   mv.className = "move-list f4-mv";
@@ -349,6 +374,8 @@ export function mount(o) {
   let localCall = null;   // same device game callsigns (saved with the game)
   let where = "online";   // 4 Player always opens on Online (tano); a saved local game waits under Local
   let ffaPref = !!pref.ffa;   // rules for the next game: teams or free for all
+  let rulePicked = false;     // online: nothing is picked until you pick (tano: no Create game without choosing Teams or Free for all)
+  let needFlash = false, lastHL = -1, hostSeat = null;
   let st = loadLocal() || R.initial(ffaPref);    // shown game (local game, or the online game rebuilt from its moves)
   let localSt = st;
   if (!localCall) localCall = R.drawCalls();   // first visit, or a game saved before callsigns
@@ -443,6 +470,17 @@ export function mount(o) {
       }
     }
     boardEl.style.transform = `rotate(${rot}deg)`;
+    // a capture just happened: the taken piece tears apart on its square (same effect as the 2 player board)
+    const hl = st.history.length, lh = st.history[hl - 1];
+    if (hl === lastHL + 1 && lh && lh.cap && lh.to && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const cell = cells[lh.to[0] * 14 + lh.to[1]];
+      const fx = document.createElement("div"); fx.className = "kill";
+      const svg = pieceSvg(lh.cap.s, lh.cap.t, -rot, gone(lh.cap.s));
+      fx.innerHTML = `<div class="pc">${svg}</div>`.repeat(4);
+      cell.el.appendChild(fx); cell.el.classList.remove("f4flash"); void cell.el.offsetWidth; cell.el.classList.add("f4flash");
+      setTimeout(() => { fx.remove(); cell.el.classList.remove("f4flash"); }, o.killMs + 40);
+    }
+    lastHL = hl;
   }
 
   // a player in a sentence = their color swatch (no color names on screen; the name is only read out by screen readers)
@@ -503,7 +541,8 @@ export function mount(o) {
     const checkLine = inC.length ? `${many(inC)} ${inC.length > 1 ? "are" : "is"} in check.` : "";
     if (where === "online" && !gid) {
       main = "Play online";
-      sub = `In testing. Create a ${ffaPref ? "free for all" : "teams"} game, send the link to three friends, and everyone picks a color.`;
+      sub = rulePicked ? `In testing. Create a ${ffaPref ? "free for all" : "teams"} game, send the link to three friends, and everyone picks a color.`
+        : "In testing. Pick Teams or Free for all, create a game, and send the link to three friends.";
     } else if (st.over) {
       [main, sub] = overText(st.over);
       if (online() && you) {
@@ -574,14 +613,16 @@ export function mount(o) {
       b.setAttribute("aria-pressed", String(k === where));
       b.setAttribute("aria-expanded", String(openW === k && !(k === "online" && online() && !hostRules)));
       b.querySelector(".f4-chev").style.visibility = k === "online" && online() && !hostRules ? "hidden" : "";
-      b.querySelector(".f4-rv .v").textContent = rowFfa[k] ? "FFA" : "Teams";
+      b.querySelector(".f4-rv .v").textContent = k === "online" && !online() && !rulePicked ? "Pick one" : rowFfa[k] ? "FFA" : "Teams";
+      b.classList.toggle("f4-need", k === "online" && needFlash && !rulePicked && !online());
     });
     // rules toggle: the local game's rules, or (online) what the next created game uses; hidden inside an online game.
     // Locked (greyed) once the first move is made, until the game ends or New game (same as White / Black in 2 player)
     const ruleFfa = where === "local" || online() ? !!st.ffa : ffaPref;
     const ruleLock = where === "local" && st.history.length > 0 && !st.over;
     panel.querySelectorAll(".f4-sub").forEach((d) => { d.hidden = d.dataset.for !== where || openW !== where || (!!online() && !hostRules); });
-    panel.querySelectorAll(".f4-ropt").forEach((b) => { b.setAttribute("aria-pressed", String((b.dataset.r === "ffa") === ruleFfa)); b.disabled = ruleLock; });
+    const noPick = where === "online" && !online() && !rulePicked;
+    panel.querySelectorAll(".f4-ropt").forEach((b) => { b.setAttribute("aria-pressed", String(!(noPick && b.closest('[data-for="online"]')) && (b.dataset.r === "ffa") === ruleFfa)); b.disabled = ruleLock; });
     panel.querySelectorAll(".f4-sub:not([hidden])").forEach((d) => {
       const os = d.querySelectorAll(".f4-ropt"), f = os[0], l = os[os.length - 1];
       d.style.setProperty("--bt", (f.offsetTop + f.offsetHeight / 2) + "px");
@@ -632,7 +673,8 @@ export function mount(o) {
         else right += `<button class="f4-km" type="button" data-kmenu="${k}" aria-label="More" aria-expanded="${kMenu === k}">⋯</button>${kMenu === k ? `<div class="f4-kmenu"><button type="button" data-swap="${k}">Swap seat</button></div>` : ""}`;
       }
       // swatch, team (teams only), status, then the pink turn dot on the far right
-      return `<div class="f4-seat${up ? " up" : ""}${gone ? " gone" : ""}">${sw(k)}<span class="nm">${st.ffa ? NAME(k) : TEAM_NAME(R.TEAM[k])}</span>${right}${dot(up)}</div>`;
+      const crown = where === "online" && k === hostSeat ? `<svg class="f4-crown" viewBox="0 0 14 11" role="img" aria-label="Host"><path d="M0 2.5L3.6 5.4L7 0L10.4 5.4L14 2.5L12.6 11H1.4Z" fill="currentColor"/></svg>` : "";
+      return `<div class="f4-seat${up ? " up" : ""}${gone ? " gone" : ""}">${sw(k)}<span class="nm">${st.ffa ? NAME(k) : TEAM_NAME(R.TEAM[k])}${crown}</span>${right}${dot(up)}</div>`;
     }).join("");
     // activity: who joined, left or is ready (online only), newest first
     const WORD = { join: "joined", left: "left the table", gone: "dropped out, color is free", opened: "seat opened by the host", takeover: "took over", switch: "switched color", ready: "is ready", unready: "isn't ready", ffa: "switched to free for all", swapped: "traded colors (host)", teams: "switched to teams", kicked: "was kicked" };
@@ -643,6 +685,9 @@ export function mount(o) {
     btn("ready").querySelector(".t").textContent = you && seats[you] && seats[you].ready ? "Not ready" : "Ready";
     btn("rematch").querySelector(".t").textContent = you && seats[you] && seats[you].rematch ? "Cancel rematch" : "Rematch";
     btn("create").hidden = !(where === "online" && !gid);
+    btn("create").setAttribute("aria-disabled", String(!rulePicked));
+    btn("create").setAttribute("aria-describedby", "f4-why");
+    q(".f4-why").hidden = !(where === "online" && !gid && !rulePicked);
     btn("rejoin").hidden = !(where === "online" && !gid && pref.game);
     btn("new").hidden = !loc;
     btn("undo").hidden = !loc;
@@ -747,7 +792,7 @@ export function mount(o) {
     const firstLoad = ver === 0;   // opening a table that already finished: no win / loss animation, just the result
     ver = m.v; pv = m.pv || ""; call = m.call || null; you = m.you; seats = m.seats; host = !!m.host; started = !!m.started; first = m.first || "S"; feed = m.log || [];
     startAt = m.startIn ? Date.now() + m.startIn : 0;
-    banned = !!m.banned; creator = !!m.creator;
+    banned = !!m.banned; creator = !!m.creator; hostSeat = m.hostSeat || null;
     if (!host || started || (swapPick && !(m.seats[swapPick] && m.seats[swapPick].taken))) swapPick = null;
     kick = m.kick || null; kickEnd = kick ? Date.now() + kick.left : 0; spared = m.spared || [];
     if (m.kickRes) { kickRes = m.kickRes; kickResEnd = Date.now() + m.kickRes.left; }
@@ -882,7 +927,7 @@ export function mount(o) {
     gid = null; you = null; seats = {}; ver = 0; pv = ""; host = false; started = false; startAt = 0; feed = []; seenOver = null; st = R.initial(ffaPref); sel = null; targets = [];
     clearTimeout(tickT); box.classList.remove("f4lost");
     kick = kickRes = null; kMenu = null; drawKick();
-    savePref(); draw();
+    savePref(); draw(); checkLast();
   }
   function setWhere(w) {
     if (w === where && (w === "local" || gid || !pref.game || pref.left)) { draw(); return; }
@@ -905,7 +950,7 @@ export function mount(o) {
     if (rb) {
       if (rb.disabled) return;   // locked mid-game
       if (online()) { if (host && !started && (rb.dataset.r === "ffa") !== !!st.ffa) send("rules", { ffa: rb.dataset.r === "ffa" }); return; }   // host, lobby: everyone's board and seats switch
-      ffaPref = rb.dataset.r === "ffa"; savePref();
+      ffaPref = rb.dataset.r === "ffa"; if (rb.closest('[data-for="online"]')) { rulePicked = true; needFlash = false; } savePref();
       if (where === "local" && !!st.ffa !== ffaPref) { st = localSt = R.initial(ffaPref); localCall = R.drawCalls(); sel = null; targets = []; view = "S"; saveLocal(); }   // switching rules starts a fresh game
       else if (where === "online" && !gid) st = R.initial(ffaPref);   // online, before a game exists: the preview board follows the pick
       draw(); return;
@@ -943,6 +988,7 @@ export function mount(o) {
     if (a === "leave") { if (you) await send("leave", {}); leave(false); }
     if (a === "rejoin" && pref.game) join(pref.game);
     if (a === "create") {
+      if (!rulePicked) { needFlash = true; openW = "online"; draw(); return; }   // show what's missing instead of making a game
       b.disabled = true;
       try {
         const tok = newToken();   // the creator's token = the table's host
@@ -970,9 +1016,17 @@ export function mount(o) {
   const themeObs = new MutationObserver(() => { draw(); drawKick(); });
   themeObs.observe(wrap, { attributes: true, attributeFilter: ["class"] });
 
+  // Rejoin last game: only while that table still exists (it closes after a stretch with nobody there)
+  async function checkLast() {
+    if (!pref.game || gid) return;
+    try {
+      const r = await fetch(`${API}?id=${pref.game}&token=x&v=0`, { cache: "no-store" });
+      if (r.status === 404 && !gid) { pref.game = null; savePref(); draw(); }
+    } catch (e) {}
+  }
   if (o.invite) join(o.invite);
   else if (where === "online" && pref.game && !pref.left) join(pref.game);
-  else { if (where === "online") st = R.initial(ffaPref); draw(); }   // online preview board; the saved local game stays under Local
+  else { if (where === "online") st = R.initial(ffaPref); draw(); checkLast(); }   // online preview board; the saved local game stays under Local
 
   return {
     join,
