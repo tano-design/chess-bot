@@ -223,13 +223,8 @@ const css = (o) => `
   .f4-band .lb { flex: none; font: 500 ${o.small}/1 ${o.mono}; letter-spacing: .06em; text-transform: uppercase; }
   .f4-band .hz.mine::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 2px #111; animation: f4-turn 1.3s ease-in-out infinite; pointer-events: none; }
   .f4-band .segs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
-  /* turn queue (tano 12-18, options 1 + 3): segments reorder each turn so the mover is first, then play order.
-     Now = solid, next = an empty outline in their color (pink if it's you, online), later = faint */
-  .f4-band .segs i { --sc: #888; display: block; height: 8px; background: var(--sc); opacity: .3; transition: opacity .2s; }
+  .f4-band .segs i { display: block; height: 6px; opacity: .3; transition: opacity .2s; }
   .f4-band .segs i.up { opacity: 1; }
-  .f4-band .segs i.nx { opacity: 1; background: transparent; box-shadow: inset 0 0 0 1.5px var(--sc); }
-  .f4-band .segs i.nx.me { box-shadow: inset 0 0 0 1.5px var(--pink); outline: 0; }
-  .light .f4-band .segs i.nx.me { box-shadow: inset 0 0 0 1.5px var(--pink-dark); }
   .f4-band .segs i.out { background: var(--mute) !important; opacity: .35; }
   .f4-band .segs i.me { outline: 1px solid var(--pink); outline-offset: 1px; }
   .f4-panel.f4-banded .f4-seat .td { display: none; }   /* the band says whose move it is: no dot in the seat rows */
@@ -600,15 +595,10 @@ export function mount(o) {
       hzEl.firstElementChild.textContent = mine ? "Your move" : who;
       hzEl.lastElementChild.textContent = mine ? who : "To move";
       hzEl.setAttribute("aria-label", mine ? "Your move" : `${S[st.turn][1]}, ${who}, to move`);
-      // queue: mover first, then everyone still in, in play order; players who are out go last
-      const i0 = R.SEATS.indexOf(st.turn), ring = R.SEATS.map((_, i) => R.SEATS[(i0 + i) % 4]);
-      const isOut = (k) => !!(st.out && st.out[k]);
-      const queue = ring.filter((k) => !isOut(k)).concat(ring.filter(isOut)), nx = queue[1] && !isOut(queue[1]) ? queue[1] : null;
       bandEl.querySelectorAll(".segs i").forEach((e) => {
         const k = e.dataset.s;
-        e.style.setProperty("--sc", S[k][0]);
-        e.style.order = queue.indexOf(k);
-        e.className = (k === st.turn ? "up" : "") + (k === nx ? " nx" : "") + (isOut(k) ? " out" : "") + (online() && k === you ? " me" : "");
+        e.style.background = S[k][0];
+        e.className = (k === st.turn ? "up" : "") + (st.out && st.out[k] ? " out" : "") + (online() && k === you ? " me" : "");
       });
     }
     // online only: the heading ring points at the mover's side (local turns the board, so it would always point down)
