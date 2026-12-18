@@ -111,14 +111,12 @@ const css = (o) => `
   .f4-ropt[aria-pressed="true"] .ck { background: var(--strong); box-shadow: none; }
   .f4-ropt[aria-pressed="true"] .ck svg { opacity: 1; color: var(--bg); }
   /* Create game waits for a rule pick; the line under it says why, and the Online row is outlined while it's missing */
-  .f4-why { display: flex; align-items: center; gap: .45rem; font-size: ${o.small}; color: var(--pink); margin-top: -.5rem; }
+  .f4-why { display: block; font-size: ${o.small}; color: var(--pink); margin-top: -.5rem; }
   .light .f4-why { color: var(--pink-dark); }
-  .f4-why svg { width: 13px; height: 13px; flex: none; }
+  .f4-why svg { display: inline-block; width: 13px; height: 13px; margin-right: .45rem; vertical-align: baseline; }   /* circle's bottom sits on the text baseline (tano) */
   .f4-why[hidden] { display: none; }
   .f4-panel .btn[aria-disabled="true"] { opacity: .45; cursor: default; }
   .f4-panel .btn[aria-disabled="true"]::after { animation: none !important; }
-  .f4-need { box-shadow: inset 0 0 0 1px var(--pink); }
-  .light .f4-need { box-shadow: inset 0 0 0 1px var(--pink-dark); }
   /* host: a small crown after their name (online) */
   .f4-crown { display: inline-block; width: 14px; height: 11px; margin-left: .4rem; vertical-align: .05em; color: var(--pink); }
   .light .f4-crown { color: var(--pink-dark); }
