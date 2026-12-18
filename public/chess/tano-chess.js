@@ -118,7 +118,7 @@ const CAP_GAP = 4;       // px between different piece types
 const EVAL_CAPTION_SIZE = "0.62rem";   // the tiny "show / hide eval bar" caption under the board
 const EVAL_DEFAULT_ON = false;   // eval bar starts hidden; a visitor's choice is remembered in their browser
 const MODES = [["bot", "Tano", "Play the bot built from Chris's games."], ["duo", "2 Player", "Two people, one board. It flips each turn."],
-  ["four", "4 Player", "Two teams of two, on one device or online.", "Testing"]];   // MODE dropdown panels: [key, name, one line]; add future modes here
+  ["four", "4 Player", "Two teams of two, on one device or online.", "New"]];   // MODE dropdown panels: [key, name, one line]; add future modes here
 const DUO_FLIP_MS = 600;               // 2 Player: board turns to the side to move this long after each move
 const MV_TOG = 12;
 const MV_SQ = 12;                      // px, the square Moves arrow button (arrow drawn on the same 12px grid)                     // px, the arrow inside the Mode bar
