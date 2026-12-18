@@ -320,7 +320,7 @@ export function mount(o) {
         if (!t.taken) right = you ? `<span class="st">Open</span>` : `<button class="btn" type="button" data-seat="${k}"><span class="t">${mid ? "Take over" : "Take seat"}</span></button>`;
         else if (k === you) right = `<span class="st you">You${mark ? " · " + mark : ""}</span>`;
         else {
-          right = `<span class="st">${t.left ? "Left" : !t.online ? "Away" : mark}</span>`;
+          right = `<span class="st">${t.left ? "Left" : !t.online ? "Away" : mark || "Taken"}</span>`;   // never blank: newcomers need to see the color is taken (tano)
           if (mid && t.canOpen) right += `<button class="btn" type="button" data-open="${k}"><span class="t">Open seat</span></button>`;   // host only
         }
       }
