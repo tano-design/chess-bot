@@ -111,14 +111,12 @@ const css = (o) => `
   .f4-ropt[aria-pressed="true"] .ck { background: var(--strong); box-shadow: none; }
   .f4-ropt[aria-pressed="true"] .ck svg { opacity: 1; color: var(--bg); }
   /* Create game waits for a rule pick; the line under it says why, and the Online row is outlined while it's missing */
-  .f4-why { display: flex; align-items: center; gap: .45rem; font-size: ${o.small}; color: var(--pink); margin-top: -.5rem; }
+  .f4-why { display: block; font-size: ${o.small}; color: var(--pink); margin-top: -.5rem; }
   .light .f4-why { color: var(--pink-dark); }
-  .f4-why svg { width: 13px; height: 13px; flex: none; }
+  .f4-why svg { display: inline-block; width: 12px; height: 12px; margin-right: .45rem; vertical-align: -1px; }   /* circle centered on the text's cap height (tano) */
   .f4-why[hidden] { display: none; }
   .f4-panel .btn[aria-disabled="true"] { opacity: .45; cursor: default; }
   .f4-panel .btn[aria-disabled="true"]::after { animation: none !important; }
-  .f4-need { box-shadow: inset 0 0 0 1px var(--pink); }
-  .light .f4-need { box-shadow: inset 0 0 0 1px var(--pink-dark); }
   /* host: a small crown after their name (online) */
   .f4-crown { display: inline-block; width: 14px; height: 11px; margin-left: .4rem; vertical-align: .05em; color: var(--pink); }
   .light .f4-crown { color: var(--pink-dark); }
@@ -362,7 +360,7 @@ export function mount(o) {
       <button class="btn" type="button" data-act="resign"><span class="t">Resign</span></button>
       <button class="btn" type="button" data-act="leave"><span class="t">Leave table</span></button>
     </div>
-    <p class="f4-why" id="f4-why" hidden><svg viewBox="0 0 13 13" aria-hidden="true"><circle cx="6.5" cy="6.5" r="5.8" stroke="currentColor" stroke-width="1.2" fill="none"/><rect x="5.9" y="5.6" width="1.2" height="4" fill="currentColor"/><rect x="5.9" y="3.2" width="1.2" height="1.3" fill="currentColor"/></svg><span>Pick Teams or Free for all to continue.</span></p>
+    <p class="f4-why" id="f4-why" hidden><svg viewBox="0 0 13 13" aria-hidden="true"><circle cx="6.5" cy="6.5" r="5.8" stroke="currentColor" stroke-width="1.2" fill="none"/><rect x="5.9" y="5.8" width="1.2" height="4.2" fill="currentColor"/><rect x="5.9" y="3.4" width="1.2" height="1.3" fill="currentColor"/></svg><span>Pick Teams or Free for all to continue.</span></p>
     <div class="caps f4-caps" aria-label="Captured pieces"></div>`;
   const mv = document.createElement("div");
   mv.className = "move-list f4-mv";
@@ -449,7 +447,7 @@ export function mount(o) {
   // a player who resigned: their pieces go grey (dead) like a knocked-out player in free for all (tano)
   const gone = (s) => !!(st.out && st.out[s]) || (st.over && st.over.result === "resign" && st.over.loser === s);
   // online, before the game: a color stays grey until a player takes it, so you can see who's at the table (tano)
-  const empty = (s) => where === "online" && (!gid || (!started && !(seats[s] && seats[s].taken)));
+  const empty = (s) => (where === "local" && !localPicked) || (where === "online" && (!gid || (!started && !(seats[s] && seats[s].taken))));   // grey until there's a player (online) or rules (local)
   function drawBoard() {
     const face = where === "local" ? view : (you || "S");
     let rot = ROT[face];
@@ -961,6 +959,11 @@ export function mount(o) {
     const rb = e.target.closest(".f4-ropt");
     if (rb) {
       if (rb.disabled) return;   // locked mid-game
+      // tapping the picked option again un-picks it (before a game starts): Pick one again, pieces grey (tano)
+      if (!online() && rb.getAttribute("aria-pressed") === "true") {
+        if (rb.closest('[data-for="online"]')) rulePicked = false; else localPicked = false;
+        sel = null; targets = []; draw(); return;
+      }
       if (online()) { if (host && !started && (rb.dataset.r === "ffa") !== !!st.ffa) send("rules", { ffa: rb.dataset.r === "ffa" }); return; }   // host, lobby: everyone's board and seats switch
       ffaPref = rb.dataset.r === "ffa"; if (rb.closest('[data-for="online"]')) rulePicked = true; else localPicked = true; needFlash = false; savePref();
       if (where === "local" && !!st.ffa !== ffaPref) { st = localSt = R.initial(ffaPref); localCall = R.drawCalls(); sel = null; targets = []; view = "S"; saveLocal(); }   // switching rules starts a fresh game
