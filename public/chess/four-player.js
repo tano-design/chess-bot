@@ -88,7 +88,7 @@ const css = (o) => `
   .f4-panel .row-btns { display: flex; flex-wrap: wrap; gap: 6px; }
   .f4-panel .row-btns .btn { flex: none; }
   .f4-panel .row-btns .btn[hidden] { display: none; }
-  .f4-panel .caps .who { width: 4.6em; }
+  .f4-panel .caps .who { width: 8.6em; white-space: nowrap; }   /* fits the longest designation, "Wintermute-00" */
   .f4-panel .caps.ffa .who { width: 1.2em; }
   .f4-rules[hidden] { display: none; }
   .f4-mv .moves { grid-template-columns: 2em repeat(4, minmax(0, 6.2em)); max-width: 30rem; }
