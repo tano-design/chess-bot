@@ -35,14 +35,23 @@ const css = (o) => `
   .wrap .f4-panel [hidden], .wrap .f4-mv[hidden] { display: none !important; }
   .f4-panel { order: 6; display: flex; flex-direction: column; gap: 1.1rem; min-width: 0; }
   .f4-mv { order: 9; }
-  .f4-box { position: relative; width: 100%; max-width: ${o.boardMax}; aspect-ratio: 1; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  /* 4 Player board is 14 squares wide, so it gets more room than the 8x8 board: as big as the column and the window allow (tano) */
+  @container (min-width: ${o.twoColAt}px) { .wrap.four .layout { grid-template-columns: minmax(0, ${o.board4Max}) minmax(300px, 340px); } }
+  .f4-box { position: relative; width: 100%; max-width: ${o.board4Max}; aspect-ratio: 1; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   @media (max-width: ${o.phoneMax}px) {   /* phones: the board runs edge to edge, past the page padding */
     .f4-box { width: calc(100% + 2 * ${o.sidePad}); max-width: none; margin-inline: calc(-1 * ${o.sidePad}); }
   }
   .f4-board { position: absolute; inset: 0; display: grid; grid-template: repeat(14, 1fr) / repeat(14, 1fr); transition: transform .6s cubic-bezier(.6,0,.2,1); }
+  /* speed: the drifting hatch is ONE layer under the whole cross-shaped board, moved with a GPU transform, instead of
+     100 dark squares each repainting an animated background every frame. Light squares cover it; dark squares are see-through */
+  .f4-bg { position: absolute; inset: 0; overflow: hidden; pointer-events: none; background: var(--sq-dark);
+    clip-path: polygon(21.43% 0, 78.57% 0, 78.57% 21.43%, 100% 21.43%, 100% 78.57%, 78.57% 78.57%, 78.57% 100%, 21.43% 100%, 21.43% 78.57%, 0 78.57%, 0 21.43%, 21.43% 21.43%); }
+  .f4-bg i { position: absolute; top: 0; bottom: 0; left: -${o.hatchTile}px; right: 0; will-change: transform;
+    background: repeating-linear-gradient(135deg, var(--sq-hatch) 0 1px, transparent 1px 6px) 0 0 / ${o.hatchTile}px ${o.hatchTile}px;
+    animation: f4-drift ${o.hatchS}s linear infinite; }
+  @keyframes f4-drift { to { transform: translateX(${o.hatchTile}px); } }
   .f4-sq { position: relative; background: var(--sq-light); box-shadow: inset 0 0 0 .5px var(--line); }
-  .f4-sq.f4d { background: repeating-linear-gradient(135deg, var(--sq-hatch) 0 1px, transparent 1px 6px) 0 0 / ${o.hatchTile}px ${o.hatchTile}px, var(--sq-dark);
-             animation: hatch-drift ${o.hatchS}s linear infinite; }
+  .f4-sq.f4d { background: transparent; }
   .f4-sq.f4v { cursor: pointer; }
   .f4-sq svg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; transition: transform .6s cubic-bezier(.6,0,.2,1); }
   .f4-sq.f4last::before, .f4-sq.f4chk::before { content: ""; position: absolute; inset: 0; pointer-events: none; }
@@ -56,7 +65,7 @@ const css = (o) => `
       linear-gradient(var(--c), var(--c)) bottom right / var(--len) var(--k) no-repeat, linear-gradient(var(--c), var(--c)) bottom right / var(--k) var(--len) no-repeat; }
   .f4-sq.f4hint::after { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none;
     background: linear-gradient(var(--pink), var(--pink)) center / 20% 2px no-repeat, linear-gradient(var(--pink), var(--pink)) center / 2px 20% no-repeat; }
-  @media (prefers-reduced-motion: reduce) { .f4-sq.d, .f4-sq.f4chk::before { animation: none; } .f4-board, .f4-sq svg { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .f4-bg i, .f4-sq.f4chk::before { animation: none; } .f4-board, .f4-sq svg { transition: none; } }
   .f4-where .tag, .f4-note .tag { font: inherit; }
   .f4-note { color: var(--mute); }
   .f4-seats { display: grid; border: 1px solid var(--btn-line); }
@@ -79,8 +88,9 @@ const css = (o) => `
   .f4-chip { display: inline-block; width: .72em; height: .72em; margin-right: .1em; vertical-align: -.02em; box-shadow: 0 0 0 1px var(--mute); }
   .f4-seat .btn { padding: .45rem .7rem; font-size: ${o.small}; }
   .f4-invite { display: flex; gap: 6px; align-items: stretch; min-width: 0; }
-  .f4-invite .lnk { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid var(--btn-line); padding: .6rem .7rem;
-    font: 400 ${o.small}/1.2 ${o.num}; color: var(--fg); user-select: all; -webkit-user-select: all; }
+  .f4-invite .lnk { all: unset; box-sizing: border-box; flex: 1 1 auto; min-width: 0; border: 1px solid var(--btn-line); padding: .6rem .7rem; cursor: text;
+    user-select: text !important; -webkit-user-select: text !important;
+    font: 400 ${o.small}/1.2 ${o.num}; color: var(--fg); }
   .f4-invite .btn { white-space: nowrap; flex: none; }
   .f4-err { color: var(--pink); min-height: 0; }
   .light .f4-err { color: var(--pink-dark); }
@@ -115,8 +125,19 @@ export function mount(o) {
   const box = document.createElement("div");
   box.className = "f4-box";
   box.innerHTML = `<div class="f4-board" role="group" aria-label="4 player chess board"></div>`;
+  // board cells are made once; each draw only touches the squares that changed (speed)
+  const bgEl = document.createElement("div"); bgEl.className = "f4-bg"; bgEl.innerHTML = "<i></i>";
   o.boardCol.prepend(box);
   const boardEl = box.firstElementChild;
+  boardEl.appendChild(bgEl);
+  const cells = [];   // [r*14+c] -> { el, cls, pc }
+  for (let r = 0; r < 14; r++) for (let c = 0; c < 14; c++) {
+    const el = document.createElement("div");
+    if (R.onBoard(r, c)) { el.dataset.r = r; el.dataset.c = c; el.dataset.sq = R.sqName([r, c]); }   // data-sq: the site cursor shows it (D1, N14...)
+    boardEl.appendChild(el);
+    cells.push({ el, cls: "", pc: "" });
+  }
+  const svgCache = new Map();
 
   const panel = document.createElement("div");
   panel.className = "f4-panel";
@@ -125,7 +146,7 @@ export function mount(o) {
     <div class="seg f4-rules" role="group" aria-label="Rules"><button type="button" data-r="teams" aria-pressed="true"><span class="t">Teams</span></button><button type="button" data-r="ffa" aria-pressed="false"><span class="t">Free for all</span></button></div>
     <div class="status" aria-live="polite"><div class="main"></div><div class="sub"></div></div>
     <div class="f4-err"></div>
-    <div class="f4-invite" hidden><div class="lnk"></div><button class="btn" type="button" data-act="copy"><span class="t">Copy invite</span></button></div>
+    <div class="f4-invite" hidden><input class="lnk" type="text" readonly spellcheck="false" aria-label="Invite link"><button class="btn" type="button" data-act="copy"><span class="t">Copy invite</span></button></div>
     <div class="f4-seats"></div>
     <div class="f4-feed" aria-live="polite"></div>
     <div class="row-btns">
@@ -216,9 +237,8 @@ export function mount(o) {
     ang = rot;
     const last = st.history[st.history.length - 1], chk = new Set();
     if (!st.over) for (const s of R.SEATS) if (R.inCheck(st, s)) { const k = R.kingOf(st, s); if (k) chk.add(k + ""); }
-    let h = "";
     for (let r = 0; r < 14; r++) for (let c = 0; c < 14; c++) {
-      if (!R.onBoard(r, c)) { h += "<div></div>"; continue; }
+      if (!R.onBoard(r, c)) continue;
       const p = st.board[r][c], k = r + "," + c, cls = ["f4-sq", (r + c) % 2 ? "f4d" : "f4l"];   // f4 prefix: the main game styles .dot, .sel etc.
       if (canMove()) cls.push("f4v");
       if (last && last.from && (last.from + "" === k || last.to + "" === k)) cls.push("f4last");
@@ -226,9 +246,15 @@ export function mount(o) {
       if (chk.has(k)) cls.push("f4chk");
       if (winSqs.includes(k) && Date.now() < winUntil) cls.push("f4win");
       if (targets.some((m) => m.to + "" === k)) cls.push(p ? "f4take" : "f4hint");
-      h += `<div class="${cls.join(" ")}" data-r="${r}" data-c="${c}">${p ? pieceSvg(p.s, p.t, -rot, p.dead || gone(p.s)) : ""}</div>`;
+      const cell = cells[r * 14 + c], cn = cls.join(" ");
+      if (cell.cls !== cn) { cell.el.className = cn; cell.cls = cn; }
+      const dead = p && (p.dead || gone(p.s)), pk = p ? `${p.s}${p.t}${dead ? 1 : 0}${rot}${theme()}${st.ffa ? 1 : 0}` : "";
+      if (cell.pc !== pk) {
+        let svg = svgCache.get(pk);
+        if (svg === undefined) { svg = p ? pieceSvg(p.s, p.t, -rot, dead) : ""; if (svgCache.size > 400) svgCache.clear(); svgCache.set(pk, svg); }
+        cell.el.innerHTML = svg; cell.pc = pk;
+      }
     }
-    boardEl.innerHTML = h;
     boardEl.style.transform = `rotate(${rot}deg)`;
   }
 
@@ -303,7 +329,7 @@ export function mount(o) {
     panel.querySelectorAll(".f4-rules button").forEach((b) => { b.setAttribute("aria-pressed", String((b.dataset.r === "ffa") === ruleFfa)); b.disabled = ruleLock; });
     // invite link
     invEl.hidden = !(online() && host && you && !full());   // host only, once they've picked a color, while a seat is free
-    if (online()) lnkEl.textContent = inviteUrl();
+    if (online() && lnkEl.value !== inviteUrl()) lnkEl.value = inviteUrl();   // a real text field: drag to select any part, scroll to see it all
     // seats
     const showSeats = where === "local" || gid;
     seatsEl.hidden = !showSeats;
@@ -434,7 +460,12 @@ export function mount(o) {
     if (startAt) countdown();
   }
   // 3, 2, 1: redraw the status every quarter second until the game starts
-  function countdown() { clearTimeout(tickT); if (!alive || !startAt) return; if (Date.now() >= startAt) { startAt = 0; draw(); return; } draw(); tickT = setTimeout(countdown, 250); }
+  function countdown() {
+    clearTimeout(tickT); if (!alive || !startAt) return;
+    if (Date.now() >= startAt) { startAt = 0; draw(); return; }
+    mainEl.textContent = `Starting in ${Math.ceil((startAt - Date.now()) / 1000)}`;   // just the number; the board doesn't change
+    tickT = setTimeout(countdown, 250);
+  }
   const counting = () => startAt && Date.now() < startAt;
   // the moment a game ends: winners see their kings glitch pink, losers see the board go grey (tano)
   function gameEnd(firstLoad) {

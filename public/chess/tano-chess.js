@@ -24,6 +24,7 @@ const BODY_SIZE = "1.1rem";           // body text, matches the site
 const SMALL_SIZE = "0.85rem";
 const HEADER_SIZE = "1.6rem";         // header line under TANOMATE, same size as the TanoLLM greeting
 const BOARD_MAX = "min(680px, calc(100vh - 3rem))"; // biggest the board gets on desktop (also never taller than the window)
+const BOARD4_MAX = "min(1000px, calc(100vh - 2rem))"; // 4 Player: 14 squares wide, so it can grow bigger (tano: was hard to see)
 const PANEL_MAX = "380px";            // widest the text panel gets beside the board
 const TWO_COLUMN_AT = 760;            // container width (px) where the panel moves beside the board
 const RADIUS = "0";                   // corners on buttons and board
@@ -1364,7 +1365,7 @@ function boot(base) {
       if (mode !== "four" || four) return;
       four = m.mount({ root, wrap, boardCol: $(".board-col"), panel: $(".panel"), pieces: TANO_PIECES, capIcon, base: BASE, invite: fourInvite,
         boardMax: BOARD_MAX, sidePad: MOBILE_SIDE_PAD, phoneMax: PIXEL_PIECES_BELOW, flipMs: DUO_FLIP_MS, hatchTile: HATCH_TILE, hatchS: HATCH_DRIFT_S,
-        checkS: CHECK_PULSE_S, small: SMALL_SIZE, mono: MONO_FONT, num: NUM_FONT, winMs: WIN_GLITCH_MS, winTimes: WIN_GLITCH_TIMES, dot });
+        checkS: CHECK_PULSE_S, small: SMALL_SIZE, mono: MONO_FONT, num: NUM_FONT, winMs: WIN_GLITCH_MS, winTimes: WIN_GLITCH_TIMES, dot, twoColAt: TWO_COLUMN_AT, board4Max: BOARD4_MAX });
       fourInvite = null;
     }).catch((e) => { fourLoading = false; console.warn("[tanobot] 4 player didn't load", e); });
   }
