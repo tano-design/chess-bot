@@ -223,16 +223,14 @@ const css = (o) => `
   .f4-band .lb { flex: none; font: 500 ${o.small}/1 ${o.mono}; letter-spacing: .06em; text-transform: uppercase; }
   .f4-band .hz.mine::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 2px #111; animation: f4-turn 1.3s ease-in-out infinite; pointer-events: none; }
   .f4-band .segs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
-  /* every segment in full color (tano: the grey blend was ambiguous); the mover's gets a beam under its bottom edge,
-     same look as the board edge beam: a 3px line in their color with a pink scan running across it */
-  .f4-band .segs { padding-bottom: 6px; }
-  .f4-band .segs i { --sc: #888; position: relative; display: block; height: 6px; background: var(--sc); }
-  .f4-band .segs i.up::after { content: ""; position: absolute; left: 0; right: 0; top: calc(100% + 3px); height: 3px;
-    background: linear-gradient(90deg, transparent, var(--pink), transparent) 0 0 / 35% 100% no-repeat, var(--sc); animation: f4-scan 1.6s linear infinite; }
+  /* under the band: no segment boxes (tano), just the mover's stroke in their color with a pink scan running across it
+     (board edge beam look). It sits in the mover's quarter, so the turn order still reads left to right, and slides to the next */
+  .f4-band .segs { position: relative; height: 3px; display: block; }
+  .f4-band .segs i { display: none; }
+  .f4-band .segs b { position: absolute; top: 0; height: 3px; width: calc(25% - 3px); left: calc(var(--at, 0) * 25%); transition: left .35s cubic-bezier(.7,0,.2,1), background-color .2s;
+    background: linear-gradient(90deg, transparent, var(--pink), transparent) 0 0 / 35% 100% no-repeat, var(--sc, #888); animation: f4-scan 1.6s linear infinite; }
   @keyframes f4-scan { from { background-position: -40% 0, 0 0; } to { background-position: 140% 0, 0 0; } }
-  @media (prefers-reduced-motion: reduce) { .f4-band .segs i.up::after { animation: none; background: var(--sc); } }
-  .f4-band .segs i.out { background: color-mix(in srgb, var(--mute) 40%, var(--bg)) !important; }   /* out: recedes into the page, solid (no opacity) */
-  .f4-band .segs i.me { outline: 1px solid var(--pink); outline-offset: 1px; }
+  @media (prefers-reduced-motion: reduce) { .f4-band .segs b { animation: none; transition: none; background: var(--sc, #888); } }
   .f4-panel.f4-banded .f4-seat .td { display: none; }   /* the band says whose move it is: no dot in the seat rows */
   /* online only: heading ring in the board's empty top-right corner (top-left has - / +). One thin circle, nothing inside,
      a triangle in the mover's color on the ring, facing their side of the board. It glides round with a light trail, then locks in */
@@ -350,7 +348,7 @@ export function mount(o) {
         <div class="f4-sub" data-for="local"><button type="button" class="mode-opt f4-ropt" data-r="teams"><span class="nm">Teams</span><span class="ds">2 vs 2. Partners sit across from each other.</span><span class="ck" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M1.8 5.2L4 7.3L8.3 2.8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="square"/></svg></span></button><button type="button" class="mode-opt f4-ropt" data-r="ffa"><span class="nm">Free for all</span><span class="ds">Every player for themselves. Last king standing.</span><span class="ck" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M1.8 5.2L4 7.3L8.3 2.8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="square"/></svg></span></button></div>
       </div>
     </div>
-    <div class="f4-band" hidden><div class="hz"><span class="nm"></span><span class="lb"></span></div><div class="segs">${R.SEATS.map((k) => `<i data-s="${k}"></i>`).join("")}</div></div>
+    <div class="f4-band" hidden><div class="hz"><span class="nm"></span><span class="lb"></span></div><div class="segs">${R.SEATS.map((k) => `<i data-s="${k}"></i>`).join("")}<b></b></div></div>
     <div class="status" aria-live="polite"><div class="main"></div><div class="sub"></div></div>
     <div class="f4-err"></div>
     <div class="f4-invite" hidden><input class="lnk" type="text" readonly spellcheck="false" aria-label="Invite link"><button class="btn" type="button" data-act="copy"><span class="t">Copy invite</span></button></div>
@@ -606,6 +604,8 @@ export function mount(o) {
         e.style.setProperty("--sc", S[k][0]);
         e.className = (k === st.turn ? "up" : "") + (st.out && st.out[k] ? " out" : "") + (online() && k === you ? " me" : "");
       });
+      const beam = bandEl.querySelector(".segs b");
+      beam.style.setProperty("--at", R.SEATS.indexOf(st.turn)); beam.style.setProperty("--sc", S[st.turn][0]);
     }
     // online only: the heading ring points at the mover's side (local turns the board, so it would always point down)
     const showCmp = banded && where === "online";
