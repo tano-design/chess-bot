@@ -63,7 +63,7 @@ const css = (o) => `
   .light .status .main.f4-you { color: var(--pink-dark); }
   /* board size: - / + under the board, right side. Default = biggest that fits the screen */
   /* - / + sit inside the board's empty bottom-left corner: left and bottom edges flush with the board's edges (tano); + on top */
-  .f4-zoom { position: absolute; left: 0; bottom: 0; display: flex; flex-direction: column-reverse; gap: 6px; z-index: 5; }
+  .f4-zoom { position: absolute; left: 0; top: 0; display: flex; flex-direction: column-reverse; gap: 6px; z-index: 5; }
   .f4-zoom button { position: relative; width: 16px; height: 16px; background: #767776; color: #fff; display: grid; place-items: center; }
   .f4-zoom button::before { content: ""; position: absolute; inset: -6px; }   /* bigger tap target, invisible */
   .f4-zoom button:disabled { opacity: .35; }
@@ -88,9 +88,8 @@ const css = (o) => `
   /* start flow: Local / Online panels (same look as the Mode panels); the picked one drops its Teams / Free for all options */
   .f4-setup { display: grid; gap: 6px; }
   .f4-setup [hidden] { display: none !important; }
-  .f4-slist { display: grid; max-width: none; padding: 4px; }   /* the picked option's highlight stays inset from the box edges (tano) */
-  .f4-sub { display: grid; border-top: 1px solid var(--btn-line); padding: .45rem 0 .45rem 1.4rem; position: relative; }
-  .f4-sub + .mode-opt, .mode-opt + .f4-sub { margin-top: 4px; }
+  .f4-slist { display: grid; max-width: none; }
+  .f4-sub { display: grid; border-top: 1px solid var(--btn-line); padding: .45rem 6px .45rem 1.4rem; position: relative; }   /* right padding only: the Teams / Free for all highlight stops short of the right edge (tano) */
   .f4-sub::before { content: ""; position: absolute; left: .8rem; top: .9rem; bottom: .9rem; width: 1px; background: var(--btn-line); }
   .f4-sub + .mode-opt { border-top: 1px solid var(--btn-line); }
   .f4-sub .f4-ropt { padding: .5rem .8rem; border: 0; }
@@ -122,7 +121,7 @@ const css = (o) => `
   .f4-seat .cell { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: 0 .8rem 0 0; min-height: 2.6rem; }
   .f4-seat .cell + .cell { border-left: 1px solid var(--line); padding-left: .8rem; }
   /* a player named in a sentence: their swatch, inline */
-  .f4-chip { display: inline-block; width: .72em; height: .72em; margin-right: .1em; vertical-align: -.02em; box-shadow: 0 0 0 1px var(--mute); }
+  .f4-chip { display: inline-block; width: .72em; height: .72em; margin: 0 .3em; vertical-align: -.02em; box-shadow: 0 0 0 1px var(--mute); }
   .f4-seat .btn { padding: .45rem .7rem; font-size: ${o.small}; }
   .f4-invite { display: flex; gap: 6px; align-items: stretch; min-width: 0; }
   .f4-invite .lnk { all: unset; box-sizing: border-box; flex: 1 1 auto; min-width: 0; border: 1px solid var(--btn-line); padding: .6rem .7rem; cursor: text;
@@ -167,7 +166,7 @@ export function mount(o) {
   const zoomEl = document.createElement("div");
   zoomEl.className = "f4-zoom";
   zoomEl.innerHTML = `<button type="button" data-z="-1" aria-label="Smaller board"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="2" fill="currentColor"/></svg></button><button type="button" data-z="1" aria-label="Bigger board"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="2" fill="currentColor"/><rect x="5" y="2" width="2" height="8" fill="currentColor"/></svg></button>`;
-  box.appendChild(zoomEl);
+  o.boardCol.appendChild(zoomEl);   // in the board column, not the board: it stays put while the board zooms (tano)
   const boardEl = box.firstElementChild;
   boardEl.appendChild(bgEl);
   const cells = [];   // [r*14+c] -> { el, cls, pc }
@@ -202,6 +201,11 @@ export function mount(o) {
     layout.style.gridTemplateColumns = grid ? `${size}px minmax(300px, 340px)` : "";
     box.style.marginLeft = box.style.marginRight = "";
     if (phone) box.style.marginLeft = Math.round((avail - size) / 2 - pad) + "px";   // phones: centered, edge to edge at full size
+    // - / + stay where the full-size board's bottom-left corner is, whatever the zoom
+    const full = Math.max(160, Math.floor(base));
+    o.boardCol.style.position = "relative"; o.boardCol.style.minHeight = full + "px";
+    zoomEl.style.left = (phone ? -pad : 0) + "px";
+    zoomEl.style.top = (full - zoomEl.offsetHeight) + "px";
     zoomEl.querySelector('[data-z="-1"]').disabled = zi === 0;
     zoomEl.querySelector('[data-z="1"]').disabled = zi === ZOOMS.length - 1;
   }
@@ -744,7 +748,7 @@ export function mount(o) {
     destroy() {
       alive = false; clearTimeout(pollT); clearTimeout(flipT); clearTimeout(errT); clearTimeout(tickT);
       document.removeEventListener("visibilitychange", onVis);
-      themeObs.disconnect(); fitObs.disconnect(); window.removeEventListener("resize", fit); zoomEl.remove(); o.boardCol.parentElement.style.gridTemplateColumns = ""; restoreTitle();
+      themeObs.disconnect(); fitObs.disconnect(); window.removeEventListener("resize", fit); zoomEl.remove(); o.boardCol.parentElement.style.gridTemplateColumns = ""; o.boardCol.style.minHeight = o.boardCol.style.position = ""; restoreTitle();
       box.remove(); panel.remove(); mv.remove(); style.remove();
     },
   };
