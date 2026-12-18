@@ -1,18 +1,26 @@
-// TANOMATE 4 Player online (Teams). Vercel function + the same Redis database as the wins counter.
+// TANOMATE 4 Player online. Vercel function + the same Redis database as the wins counter.
 // Turn-based, so the page polls for changes every second or two instead of holding a live connection.
-//   POST /api/4p?a=create  body { ffa }       -> { id }   (ffa: free for all instead of teams)
-//   GET  /api/4p?id=..&token=..&v=N           -> full state, or { same: true } if nothing changed since version N
-//   POST /api/4p?a=claim|move|resign|rematch  body { id, token, seat | from, to }
+//   POST /api/4p?a=create  body { ffa, token }  -> { id }   (the creator's token becomes the table's host)
+//   GET  /api/4p?id=..&token=..&v=N&pv=..      -> full state, or { same: true } if nothing changed
+//   POST /api/4p?a=claim|leave|ready|open|move|resign|rematch  body { id, token, seat | on | from, to }
 // Every move is checked with public/chess/four-rules.js, the same rules file the page uses.
-// (A Cloudflare Worker version of this server is kept in worker-4p/ in case we move to realtime later.)
+//
+// A table goes: lobby (pick a color) -> ready check (all four tap Ready) -> 3s countdown -> play -> over
+// -> rematch vote (all four tap Rematch) -> new game, new random first player. (flow agreed with tano 2026-12-17)
+// (A Cloudflare Worker version of an older server is kept in worker-4p/ in case we move to realtime later.)
 import { createClient } from "redis";
 import "../public/chess/four-rules.js";
 const R = globalThis.FourRules;
 
-const TTL_S = 7 * 24 * 3600;      // a game with no activity for 7 days is deleted
-const ONLINE_MS = 12000;          // a seat counts as connected if that player polled in the last 12s
+const TTL_S = 12 * 3600;          // a table with no activity for 12 hours closes (tano)
+const ONLINE_MS = 12000;          // a seat counts as here if that player's page checked in within 12s
+const LOBBY_DROP_MS = 30000;      // before the game starts: a seat whose page is gone for 30s opens up again (no "Away" in the lobby)
+const OPEN_AFTER_MS = 120000;     // during a game: the host can open a seat that has been away for 2 minutes (or right away if they left)
+const COUNTDOWN_MS = 3000;        // 3, 2, 1 once everyone is ready
+const LOG_MAX = 6;                // join / leave / ready lines kept for the activity feed
 const key = (id) => `tanomate:4p:${id}`;
 const newId = () => { const a = "abcdefghjkmnpqrstuvwxyz23456789"; let s = ""; for (let i = 0; i < 8; i++) s += a[Math.floor(Math.random() * a.length)]; return s; };
+const randSeat = () => R.SEATS[Math.floor(Math.random() * 4)];
 
 let client;
 async function redis() {
@@ -25,22 +33,51 @@ async function redis() {
   return client;
 }
 
+// older tables (made before the ready check) get the new fields
+function norm(g) {
+  g.seen = g.seen || {}; g.ready = g.ready || {}; g.rematch = g.rematch || {}; g.left = g.left || {}; g.log = g.log || [];
+  if (g.started === undefined) g.started = g.moves.length > 0 || R.SEATS.every((s) => g.seats[s]);
+  if (!g.first) g.first = "S";
+  return g;
+}
 function replay(g) {
-  let st = R.initial(!!g.ffa);
+  let st = R.initial(!!g.ffa, g.first);
   for (const mv of g.moves) {
     if (mv.resign) { if (st.over) break; st = R.resign(st, mv.resign); continue; }
     const m = R.legal(st, mv.from[0], mv.from[1]).find((x) => x.to[0] === mv.to[0] && x.to[1] === mv.to[1]); if (!m) break; st = R.move(st, m); }
   if (g.over && !st.over) st.over = g.over;
   return st;
 }
+const seatOf = (g, token) => R.SEATS.find((s) => g.seats[s] && g.seats[s].token === token) || null;
+const isOnline = (g, s, now) => now - (g.seen[s] || 0) < ONLINE_MS;
+const log = (g, s, e) => { g.log.push({ s, e, at: Date.now() }); if (g.log.length > LOG_MAX) g.log = g.log.slice(-LOG_MAX); };
+function free(g, s, why) {   // empty a seat; in the lobby that also clears everyone's Ready
+  const tok = g.seats[s] && g.seats[s].token;
+  delete g.seats[s]; delete g.seen[s]; delete g.left[s]; delete g.rematch[s];
+  if (!g.started) g.ready = {};
+  if (tok && g.host === tok) { const next = R.SEATS.find((x) => g.seats[x]); g.host = next ? g.seats[next].token : null; }   // host role passes on
+  log(g, s, why);
+}
+// lobby seats whose page is gone, to free on this request
+const stale = (g, now) => (g.started ? [] : R.SEATS.filter((s) => g.seats[s] && now - (g.seen[s] || 0) > LOBBY_DROP_MS));
+
 function view(g, token) {
-  const you = R.SEATS.find((s) => g.seats[s] && g.seats[s].token === token) || null;
-  const now = Date.now(), seats = {};
-  for (const s of R.SEATS) seats[s] = g.seats[s] ? { taken: true, online: s === you || now - (g.seen[s] || 0) < ONLINE_MS } : { taken: false };
+  const you = seatOf(g, token), now = Date.now(), seats = {};
   const st = replay(g);
-  return { id: g.id, v: g.v, ffa: !!g.ffa, you, seats, moves: g.moves, turn: st.turn, out: st.out,
+  const host = !!token && g.host === token;
+  for (const s of R.SEATS) {
+    if (!g.seats[s]) { seats[s] = { taken: false }; continue; }
+    const on = s === you || isOnline(g, s, now), awayMs = on ? 0 : now - (g.seen[s] || 0);
+    seats[s] = { taken: true, online: on, left: !!g.left[s], ready: !!g.ready[s], rematch: !!g.rematch[s],
+      canOpen: host && s !== you && (!g.started || st.over || g.left[s] || awayMs >= OPEN_AFTER_MS) };
+  }
+  return { id: g.id, v: g.v, ffa: !!g.ffa, you, host, hasHost: !!g.host, seats, moves: g.moves, first: g.first, started: !!g.started,
+    startIn: g.started && g.startAt ? Math.max(0, g.startAt - now) : 0, log: g.log.slice(-3), now,
+    turn: st.turn, out: st.out,
     over: st.over ? { result: st.over.result, loser: st.over.loser || null, winner: st.over.winner || null, winners: st.over.winners || null } : null };
 }
+// who is here / who can be opened: sent along with every answer, so a change in it alone also reaches the page
+function presenceKey(vw) { return R.SEATS.map((s) => { const x = vw.seats[s]; return !x.taken ? "-" : (x.online ? "1" : "0") + (x.canOpen ? "o" : ""); }).join(""); }
 
 // read-modify-write with optimistic locking, so two players acting at once can't overwrite each other
 async function update(r, id, fn) {
@@ -48,8 +85,8 @@ async function update(r, id, fn) {
     const out = await r.executeIsolated(async (c) => {
       await c.watch(key(id));
       const raw = await c.get(key(id));
-      if (!raw) { await c.unwatch(); return { error: "This game has expired or doesn't exist.", status: 404 }; }
-      const g = JSON.parse(raw);
+      if (!raw) { await c.unwatch(); return { error: "This table has closed. Start a new one.", status: 404 }; }
+      const g = norm(JSON.parse(raw));
       const res = fn(g);
       if (res && res.error) { await c.unwatch(); return res; }
       g.v++;
@@ -72,28 +109,36 @@ export default async function handler(req, res) {
   if (typeof body === "string") { try { body = JSON.parse(body); } catch (e) { body = {}; } }
   try {
     const r = await redis();
+    const token = String(q.token || body.token || "").slice(0, 64);
     if (req.method === "POST" && q.a === "create") {
       let id; for (let i = 0; i < 5; i++) { id = newId(); if (!(await r.exists(key(id)))) break; }
-      await r.set(key(id), JSON.stringify({ id, v: 1, ffa: !!body.ffa, moves: [], seats: {}, seen: {}, over: null, created: Date.now() }), { EX: TTL_S });
+      const g = norm({ id, v: 1, ffa: !!body.ffa, moves: [], seats: {}, over: null, created: Date.now(), host: token.length >= 16 ? token : null, started: false, first: "S" });
+      await r.set(key(id), JSON.stringify(g), { EX: TTL_S });
       return res.status(200).json({ id });
     }
     const id = String(q.id || body.id || "");
-    const token = String(q.token || body.token || "").slice(0, 64);
-    if (!/^[a-z0-9]{8}$/.test(id)) return res.status(400).json({ error: "Bad game id." });
+    if (!/^[a-z0-9]{8}$/.test(id)) return res.status(400).json({ error: "Bad table link." });
 
     if (req.method === "GET") {
       const raw = await r.get(key(id));
-      if (!raw) return res.status(404).json({ error: "This game has expired or doesn't exist." });
-      let g = JSON.parse(raw);
-      const you = R.SEATS.find((s) => g.seats[s] && g.seats[s].token === token);
-      if (you && Date.now() - (g.seen[you] || 0) > 4000) {   // note that this player is here (at most every 4s, to keep writes low)
-        const out = await update(r, id, (x) => { x.seen[you] = Date.now(); x.v--; });   // presence doesn't count as a change...
+      if (!raw) return res.status(404).json({ error: "This table has closed. Start a new one." });
+      let g = norm(JSON.parse(raw));
+      const now = Date.now(), you = seatOf(g, token);
+      const note = you && now - (g.seen[you] || 0) > 4000;   // note that this player is here (at most every 4s, to keep writes low)
+      const drop = stale(g, now).filter((s) => s !== you);
+      if (note || drop.length) {
+        const out = await update(r, id, (x) => {
+          const t = Date.now(), me = seatOf(x, token);
+          for (const s of stale(x, t)) if (s !== me) free(x, s, "gone");
+          if (me) { x.seen[me] = t; delete x.left[me]; }
+          if (!drop.length) x.v--;   // presence alone doesn't count as a change...
+        });
         if (out.g) g = out.g;
       }
       const v = Number(q.v || 0);
       const vw = view(g, token);
-      vw.pv = presenceKey(vw);                                                   // ...but who is online is sent along
-      if (v === g.v && q.pv === vw.pv) return res.status(200).json({ same: true });
+      vw.pv = presenceKey(vw);                                                   // ...but who is here is sent along
+      if (v === g.v && q.pv === vw.pv && !vw.startIn) return res.status(200).json({ same: true });
       return res.status(200).json(vw);
     }
 
@@ -101,20 +146,45 @@ export default async function handler(req, res) {
     if (token.length < 16) return res.status(400).json({ error: "Bad token." });
     const a = q.a;
     const out = await update(r, id, (g) => {
-      const mine = R.SEATS.find((s) => g.seats[s] && g.seats[s].token === token);
-      if (a === "claim") {
+      const now = Date.now();
+      for (const s of stale(g, now)) if (!(g.seats[s] && g.seats[s].token === token)) free(g, s, "gone");
+      const mine = seatOf(g, token);
+      const st = replay(g);
+      if (a === "claim") {   // pick a color (lobby), take over an opened seat (game), or fill a seat after a game
         const s = body.seat;
         if (!R.SEATS.includes(s)) return { error: "No such seat.", status: 400 };
         if (mine) return { error: "You already have a seat.", status: 409 };
-        if (g.seats[s]) return { error: "That seat was just taken.", status: 409 };
-        g.seats[s] = { token }; g.seen[s] = Date.now(); return;
+        if (g.seats[s]) return { error: "That color was just taken.", status: 409 };
+        g.seats[s] = { token }; g.seen[s] = now;
+        if (!g.host) g.host = token;
+        log(g, s, g.started && !st.over ? "takeover" : "join"); return;
       }
-      if (!mine) return { error: "Take a seat first.", status: 403 };
-      g.seen[mine] = Date.now();
-      const st = replay(g);
+      if (!mine) return { error: "Pick a color first.", status: 403 };
+      g.seen[mine] = now; delete g.left[mine];
+      if (a === "leave") {
+        if (!g.started || st.over) { free(g, mine, "left"); return; }
+        // mid-game: keep the pieces and the seat, mark it as left so the host can hand it to someone else right away
+        g.left[mine] = true; g.seen[mine] = 0; log(g, mine, "left"); return;
+      }
+      if (a === "ready") {
+        if (g.started) return { error: "The game already started.", status: 409 };
+        if (body.on === false) delete g.ready[mine]; else g.ready[mine] = true;
+        log(g, mine, body.on === false ? "unready" : "ready");
+        if (R.SEATS.every((s) => g.seats[s] && g.ready[s])) { g.started = true; g.startAt = now + COUNTDOWN_MS; g.first = randSeat(); g.moves = []; g.over = null; g.log = []; }   // ready lines are done with
+        return;
+      }
+      if (a === "open") {    // host only: free another player's seat
+        const s = body.seat;
+        if (g.host !== token) return { error: "Only the host can open a seat.", status: 403 };
+        if (!R.SEATS.includes(s) || !g.seats[s] || s === mine) return { error: "No such seat.", status: 400 };
+        const awayMs = isOnline(g, s, now) ? 0 : now - (g.seen[s] || 0);
+        if (g.started && !st.over && !g.left[s] && awayMs < OPEN_AFTER_MS) return { error: "They're still here.", status: 409 };
+        free(g, s, "opened"); return;
+      }
       if (a === "move") {
+        if (!g.started) return { error: "Waiting for everyone to tap Ready.", status: 409 };
+        if (g.startAt && now < g.startAt - 300) return { error: "Starting in a moment.", status: 409 };
         if (st.over) return { error: "The game is over.", status: 409 };
-        if (R.SEATS.some((s) => !g.seats[s])) return { error: "Waiting for all four players.", status: 409 };
         if (st.turn !== mine) return { error: "Not your turn.", status: 409 };
         const from = body.from, to = body.to;
         if (!Array.isArray(from) || !Array.isArray(to)) return { error: "Bad move.", status: 400 };
@@ -123,11 +193,18 @@ export default async function handler(req, res) {
         g.moves.push({ from: m.from, to: m.to }); return;
       }
       if (a === "resign") {
-        if (st.over) return { error: "The game is over.", status: 409 };
+        if (!g.started || st.over) return { error: "The game isn't running.", status: 409 };
         if (st.out[mine]) return { error: "You're already out.", status: 409 };
         g.moves.push({ resign: mine }); return;
       }
-      if (a === "rematch") { if (!st.over) return { error: "Finish this game first.", status: 409 }; g.moves = []; g.over = null; return; }
+      if (a === "rematch") {   // everyone at the table votes; when all four seats are filled and in, a new game starts
+        if (!st.over) return { error: "Finish this game first.", status: 409 };
+        if (body.on === false) delete g.rematch[mine]; else g.rematch[mine] = true;
+        if (R.SEATS.every((s) => g.seats[s] && g.rematch[s])) {
+          g.moves = []; g.over = null; g.rematch = {}; g.ready = {}; g.first = randSeat(); g.startAt = now + COUNTDOWN_MS; g.started = true; g.log = [];
+        }
+        return;
+      }
       return { error: "Unknown action.", status: 400 };
     });
     if (out.error) return res.status(out.status || 400).json({ error: out.error });
@@ -137,4 +214,3 @@ export default async function handler(req, res) {
     return res.status(503).json({ error: "Game server unavailable." });
   }
 }
-function presenceKey(vw) { return R.SEATS.map((s) => (vw.seats[s].taken ? (vw.seats[s].online ? "1" : "0") : "-")).join(""); }
