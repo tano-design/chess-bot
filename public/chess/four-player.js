@@ -1,7 +1,8 @@
 // TANOMATE 4 Player (in testing). Downloaded only when someone picks 4 Player in the Mode list,
 // so nobody else pays for it. Two teams of two (South + North vs West + East) on a 14x14 board.
 //   Same device: pass-and-play, the board turns to whoever is up.
-//   Online: one invite link (tanodsgn.com/chess#4p=<id>); each friend opens it and takes a free color.
+//   Online: the host creates a table, picks a color and sends one invite link (tanodsgn.com/chess#4p=<id>).
+//           Friends pick a free color, everyone taps Ready, a random player moves first, all four vote for a rematch.
 //           Moves are checked by the server (api/4p.js, same rules file as here) and the page polls for changes.
 import "./four-rules.js";
 const R = globalThis.FourRules;
@@ -92,6 +93,16 @@ const css = (o) => `
   .f4-rules[hidden] { display: none; }
   .f4-mv .moves { grid-template-columns: 2em repeat(4, minmax(0, 6.2em)); max-width: 30rem; }
   .f4-mv .moves span { overflow: hidden; white-space: nowrap; }
+  .f4-seat .btn + .st, .f4-seat .st + .btn { margin-left: .2rem; }
+  /* who joined / left / is ready, newest on top */
+  .f4-feed { display: grid; gap: .2rem; font-size: ${o.small}; color: var(--mute); margin-top: -.4rem; }
+  .f4-feed:empty { display: none; }
+  .f4-feed span:nth-child(2) { opacity: .7; } .f4-feed span:nth-child(3) { opacity: .45; }
+  /* game over: the winners' kings glitch pink (same flicker as beating Tano), the losers' board goes grey */
+  .f4-sq.f4win::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; animation: win-glitch ${o.winMs}ms steps(1, end) ${o.winTimes}; }
+  .f4-box.f4lost .f4-board { filter: grayscale(1); opacity: .55; transition: filter 1.2s, opacity 1.2s; }
+  .f4-panel .status .main.f4-big { font-size: 1.6em; }
+  @media (prefers-reduced-motion: reduce) { .f4-sq.f4win::after { animation: none; background: color-mix(in srgb, var(--pink) 45%, transparent); } }
 `;
 
 export function mount(o) {
@@ -116,14 +127,16 @@ export function mount(o) {
     <div class="f4-err"></div>
     <div class="f4-invite" hidden><div class="lnk"></div><button class="btn" type="button" data-act="copy"><span class="t">Copy invite</span></button></div>
     <div class="f4-seats"></div>
+    <div class="f4-feed" aria-live="polite"></div>
     <div class="row-btns">
       <button class="btn primary" type="button" data-act="create"><span class="t">Create game</span></button>
       <button class="btn" type="button" data-act="rejoin"><span class="t">Rejoin last game</span></button>
       <button class="btn primary" type="button" data-act="new"><span class="t">New game</span></button>
       <button class="btn" type="button" data-act="undo"><span class="t">Undo</span></button>
-      <button class="btn" type="button" data-act="rematch"><span class="t">Rematch</span></button>
+      <button class="btn primary" type="button" data-act="ready"><span class="t">Ready</span></button>
+      <button class="btn primary" type="button" data-act="rematch"><span class="t">Rematch</span></button>
       <button class="btn" type="button" data-act="resign"><span class="t">Resign</span></button>
-      <button class="btn" type="button" data-act="leave"><span class="t">Leave</span></button>
+      <button class="btn" type="button" data-act="leave"><span class="t">Leave table</span></button>
     </div>
     <div class="caps f4-caps" aria-label="Captured pieces"></div>`;
   const mv = document.createElement("div");
@@ -131,7 +144,7 @@ export function mount(o) {
   mv.innerHTML = `<div class="mv-head"><div class="label">Moves</div><button class="mv-tog" type="button" aria-expanded="false" aria-label="Show moves"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.75L3.5 3.75L6 6.25L8.5 3.75L9.5 4.75L6 8.25Z" fill="currentColor"/></svg></button></div><div class="moves"></div>`;
   o.panel.append(panel, mv);
   const q = (s) => panel.querySelector(s);
-  const mainEl = q(".status .main"), subEl = q(".status .sub"), errEl = q(".f4-err"), seatsEl = q(".f4-seats"), capsEl = q(".f4-caps");
+  const mainEl = q(".status .main"), subEl = q(".status .sub"), errEl = q(".f4-err"), seatsEl = q(".f4-seats"), capsEl = q(".f4-caps"), feedEl = q(".f4-feed");
   const invEl = q(".f4-invite"), lnkEl = q(".f4-invite .lnk"), movesEl = mv.querySelector(".moves"), mvTog = mv.querySelector(".mv-tog");
   const btn = (a) => q(`[data-act="${a}"]`);
 
@@ -145,14 +158,15 @@ export function mount(o) {
   let sel = null, targets = [], ang = 0, view = st.turn, flipT = null;
   // online
   let gid = null, token = null, you = null, seats = {}, ver = 0, pv = "", pollT = null, busy = false, alive = true;
+  let host = false, started = false, first = "S", startAt = 0, tickT = null, feed = [], seenOver = null, winSqs = [], winUntil = 0;
   const API = o.base + "/api/4p";
 
   const theme = () => (wrap.classList.contains("light") ? "light" : "dark");
   const C = () => (st.ffa ? SEAT_COLORS : TEAM_COLORS)[theme()];
   const savePref = () => { try { localStorage.setItem(PREF_KEY, JSON.stringify({ where, game: pref.game || null, ffa: ffaPref })); } catch (e) {} };
 
-  function replay(moves, over, ffa) {
-    let s = R.initial(!!ffa);
+  function replay(moves, over, ffa, first) {
+    let s = R.initial(!!ffa, first);
     for (const m of moves) {
       if (m.resign) { if (s.over) break; s = R.resign(s, m.resign); continue; }
       const mm = R.legal(s, m.from[0], m.from[1]).find((x) => x.to[0] === m.to[0] && x.to[1] === m.to[1]);
@@ -180,7 +194,9 @@ export function mount(o) {
   }
   const full = () => R.SEATS.every((s) => seats[s] && seats[s].taken);
   const online = () => where === "online" && gid;
-  const canMove = () => !st.over && (where === "local" || (online() && you && st.turn === you && full()));
+  const canMove = () => !st.over && (where === "local" || (online() && you && st.turn === you && started && !counting()));
+  const taken = () => R.SEATS.filter((s) => seats[s] && seats[s].taken);
+  const here = () => taken().filter((s) => seats[s].online && !seats[s].left);
 
   function drawBoard() {
     const face = where === "local" ? view : (you || "S");
@@ -198,6 +214,7 @@ export function mount(o) {
       if (last && last.from && (last.from + "" === k || last.to + "" === k)) cls.push("f4last");
       if (sel && sel + "" === k) cls.push("f4sel");
       if (chk.has(k)) cls.push("f4chk");
+      if (winSqs.includes(k) && Date.now() < winUntil) cls.push("f4win");
       if (targets.some((m) => m.to + "" === k)) cls.push(p ? "f4take" : "f4hint");
       h += `<div class="${cls.join(" ")}" data-r="${r}" data-c="${c}">${p ? pieceSvg(p.s, p.t, -rot, p.dead) : ""}</div>`;
     }
@@ -210,6 +227,14 @@ export function mount(o) {
   const many = (a) => a.map(chip).join(" ");
 
   function overText(ov) {
+    const side = mySide();
+    if (side !== null) {
+      const [m0, s0] = overPlain(ov);
+      return [side ? "Victory" : "Defeat", `${m0.replace(/!$/, "")}. ${s0}`];
+    }
+    return overPlain(ov);
+  }
+  function overPlain(ov) {
     if (ov.result === "ffa") return [`${chip(ov.winner)} wins${you === ov.winner ? "!" : ""}`, "Last king standing."];
     if (ov.result === "stalemate") return ["Draw", `${chip(ov.loser)} has no legal moves.`];
     const winTeam = ov.winners ? R.TEAM[ov.winners[0]] : 1 - R.TEAM[ov.loser];
@@ -232,16 +257,30 @@ export function mount(o) {
       sub = `In testing. Create a ${ffaPref ? "free for all" : "teams"} game, send the link to three friends, and everyone picks a color.`;
     } else if (st.over) {
       [main, sub] = overText(st.over);
-    } else if (where === "online" && !full()) {
-      const n = R.SEATS.filter((s) => seats[s] && seats[s].taken).length;
-      main = `Waiting for players ${n}/4`;
-      sub = you ? (isHost() ? "Send the invite. The game starts when all four colors are taken." : "The game starts when all four colors are taken.") : "Pick a free color to join.";
+      if (online() && you) {
+        const rv = taken().filter((s) => seats[s].rematch).length;
+        sub += ` Rematch ${rv}/4.` + (seats[you] && seats[you].rematch ? " Waiting on the others." : "");
+      }
+    } else if (online() && !started) {
+      // lobby: the number counts players who are actually here right now
+      const n = here().length;
+      if (!you) { main = `Table ${n}/4`; sub = host ? "Pick your color, then send the invite." : "Pick a color to join."; }
+      else if (!full()) { main = `Table ${n}/4`; sub = host ? "Send the invite. Everyone taps Ready once all four are in." : "Waiting for players. Everyone taps Ready once all four are in."; }
+      else {
+        const rc = taken().filter((s) => seats[s].ready).length;
+        main = `Ready ${rc}/4`;
+        sub = seats[you].ready ? "You're ready. Waiting on the others." : "Tap Ready to start.";
+      }
+    } else if (online() && counting()) {
+      main = `Starting in ${Math.ceil((startAt - Date.now()) / 1000)}`;
+      sub = `${chip(st.turn)} moves first${st.turn === you ? ": that's you" : ""}.`;
     } else {
       main = where === "online" && st.turn === you ? "Your move" : st.ffa ? `${chip(st.turn)} to move` : `${TEAM_NAME[R.TEAM[st.turn]]} ${chip(st.turn)} to move`;
       const meLine = you ? (st.ffa ? (st.out[you] ? "You're out. Stay and watch." : `You're ${chip(you)}. ${teams}`) : `You're ${chip(you)} on ${TEAM_NAME[R.TEAM[you]]}.`) : "Watching.";
       sub = checkLine || outLine + (where === "online" ? meLine : `Pass the device after each move. ${teams}`.trim());
     }
     mainEl.innerHTML = main;
+    mainEl.classList.toggle("f4-big", mySide() !== null);
     subEl.innerHTML = sub;
 
     // where toggle
@@ -253,7 +292,7 @@ export function mount(o) {
     q(".f4-rules").hidden = !!online();
     panel.querySelectorAll(".f4-rules button").forEach((b) => { b.setAttribute("aria-pressed", String((b.dataset.r === "ffa") === ruleFfa)); b.disabled = ruleLock; });
     // invite link
-    invEl.hidden = !(online() && isHost());
+    invEl.hidden = !(online() && host && you && !full());   // host only, once they've picked a color, while a seat is free
     if (online()) lnkEl.textContent = inviteUrl();
     // seats
     const showSeats = where === "local" || gid;
@@ -271,28 +310,38 @@ export function mount(o) {
         }).join("");
     // online: one row per seat (take a seat, you, away)
     else if (showSeats) seatsEl.innerHTML = R.SEATS.map((k) => {
-      const up = !st.over && k === st.turn && (where === "local" || full());
+      const up = !st.over && k === st.turn && (where === "local" || (started && !counting()));
       const gone = st.out && st.out[k];
       let right = "";
       if (gone) right = `<span class="st">${OUT_WORD[gone] || "Out"}</span>`;
       else if (where === "online") {
-        const t = seats[k] || {};
-        if (!t.taken) right = you ? `<span class="st">Open</span>` : `<button class="btn" type="button" data-seat="${k}"><span class="t">Take seat</span></button>`;
-        else if (k === you) right = `<span class="st you">You</span>`;
-        else if (!t.online) right = `<span class="st">Away</span>`;
+        const t = seats[k] || {}, mid = started && !st.over;
+        const mark = !started ? (t.ready ? "Ready" : full() ? "Not ready" : "") : st.over ? (t.rematch ? "Rematch" : "") : "";
+        if (!t.taken) right = you ? `<span class="st">Open</span>` : `<button class="btn" type="button" data-seat="${k}"><span class="t">${mid ? "Take over" : "Take seat"}</span></button>`;
+        else if (k === you) right = `<span class="st you">You${mark ? " · " + mark : ""}</span>`;
+        else {
+          right = `<span class="st">${t.left ? "Left" : !t.online ? "Away" : mark}</span>`;
+          if (mid && t.canOpen) right += `<button class="btn" type="button" data-open="${k}"><span class="t">Open seat</span></button>`;   // host only
+        }
       }
       // swatch, team (teams only), status, then the pink turn dot on the far right
       return `<div class="f4-seat${up ? " up" : ""}${gone ? " gone" : ""}">${sw(k)}<span class="nm">${st.ffa ? "" : TEAM_NAME[R.TEAM[k]]}</span>${right}${dot(up)}</div>`;
     }).join("");
+    // activity: who joined, left or is ready (online only), newest first
+    const WORD = { join: "joined", left: "left the table", gone: "dropped out, color is free", opened: "seat opened by the host", takeover: "took over", ready: "is ready", unready: "isn't ready"};
+    feedEl.innerHTML = online() ? feed.slice().reverse().map((x) => `<span>${chip(x.s)} ${WORD[x.e] || ""}</span>`).join("") : "";
     // buttons
     const loc = where === "local";
+    btn("ready").hidden = !(online() && you && !started && full());
+    btn("ready").querySelector(".t").textContent = you && seats[you] && seats[you].ready ? "Not ready" : "Ready";
+    btn("rematch").querySelector(".t").textContent = you && seats[you] && seats[you].rematch ? "Cancel rematch" : "Rematch";
     btn("create").hidden = !(where === "online" && !gid);
     btn("rejoin").hidden = !(where === "online" && !gid && pref.game);
     btn("new").hidden = !loc;
     btn("undo").hidden = !loc;
     btn("undo").disabled = !st.history.length;
     btn("rematch").hidden = !(online() && you && st.over);
-    btn("resign").hidden = !(loc || (online() && you && full() && !(st.out && st.out[you])));
+    btn("resign").hidden = !(loc || (online() && you && started && !st.over && !counting() && !(st.out && st.out[you])));
     btn("resign").disabled = !!st.over || (loc && !st.history.length);
     btn("leave").hidden = !online();
     // captured, per team
@@ -360,16 +409,47 @@ export function mount(o) {
   });
 
   // ── online ──
-  // the invite link only shows for whoever created the game on this browser (tano: guests don't need it)
-  const HOST_KEY = (id) => "tanomate-4p-host-" + id;
-  const isHost = () => { try { return !!gid && localStorage.getItem(HOST_KEY(gid)) === "1"; } catch (e) { return false; } };
   const inviteUrl = () => `${location.origin}${location.pathname}#4p=${gid}`;
   function apply(m) {
-    ver = m.v; pv = m.pv || ""; you = m.you; seats = m.seats;
-    const before = st.history.length;
-    st = replay(m.moves, m.over, m.ffa);
-    if (st.history.length !== before) { sel = null; targets = []; }
+    const firstLoad = ver === 0;   // opening a table that already finished: no win / loss animation, just the result
+    ver = m.v; pv = m.pv || ""; you = m.you; seats = m.seats; host = !!m.host; started = !!m.started; first = m.first || "S"; feed = m.log || [];
+    startAt = m.startIn ? Date.now() + m.startIn : 0;
+    const before = st.history.length, wasFirst = st.history.length ? null : st.turn;
+    st = replay(m.moves, m.over, m.ffa, first);
+    if (st.history.length !== before || wasFirst !== st.turn) { sel = null; targets = []; }
+    gameEnd(firstLoad);
     draw();
+    if (startAt) countdown();
+  }
+  // 3, 2, 1: redraw the status every quarter second until the game starts
+  function countdown() { clearTimeout(tickT); if (!alive || !startAt) return; if (Date.now() >= startAt) { startAt = 0; draw(); return; } draw(); tickT = setTimeout(countdown, 250); }
+  const counting = () => startAt && Date.now() < startAt;
+  // the moment a game ends: winners see their kings glitch pink, losers see the board go grey (tano)
+  function gameEnd(firstLoad) {
+    const key = st.over ? gid + ":" + st.history.length + ":" + first : null;
+    if (!st.over) { seenOver = null; box.classList.remove("f4lost"); winSqs = []; return; }
+    if (key === seenOver) return;
+    const fresh = !firstLoad;
+    seenOver = key;
+    const won = mySide();
+    box.classList.toggle("f4lost", won === false);
+    winSqs = []; winUntil = 0;
+    if (fresh) {
+      const ws = st.over.result === "ffa" ? [st.over.winner] : st.over.winners || (st.over.loser ? R.SEATS.filter((s) => R.TEAM[s] !== R.TEAM[st.over.loser]) : []);
+      winSqs = ws.map((s) => R.kingOf(st, s)).filter(Boolean).map((k) => k + "");
+      winUntil = Date.now() + o.winMs * o.winTimes + 100;
+      if (won && o.dot) { o.dot.classList.remove("win-glitch"); void o.dot.offsetWidth; o.dot.classList.add("win-glitch"); setTimeout(() => o.dot.classList.remove("win-glitch"), o.winMs * o.winTimes + 100); }
+      setTimeout(() => { if (Date.now() >= winUntil) { winSqs = []; draw(); } }, o.winMs * o.winTimes + 150);
+    }
+  }
+  // true = you're on the winning side, false = losing side, null = draw / watching / same device
+  function mySide() {
+    if (!st.over || !online() || !you) return null;
+    const ov = st.over;
+    if (ov.result === "stalemate") return null;
+    if (ov.result === "ffa") return you === ov.winner;
+    const winTeam = ov.winners ? R.TEAM[ov.winners[0]] : 1 - R.TEAM[ov.loser];
+    return R.TEAM[you] === winTeam;
   }
   async function poll() {
     clearTimeout(pollT);
@@ -396,21 +476,24 @@ export function mount(o) {
     } catch (e) { err("Couldn't reach the game server."); }
     busy = false;
   }
+  const newToken = () => (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now() + String(Math.random()).slice(2)).replace(/-/g, "");
   function join(id) {
     gid = id; where = "online"; pref.game = id; savePref();
     const k = "tanomate-4p-token-" + id;
     try { token = localStorage.getItem(k); } catch (e) {}
     if (!token) {
-      token = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now() + String(Math.random()).slice(2)).replace(/-/g, "");
+      token = newToken();
       try { localStorage.setItem(k, token); } catch (e) {}
     }
-    you = null; seats = {}; ver = 0; pv = ""; st = R.initial(ffaPref); sel = null; targets = [];
+    err("");
+    you = null; seats = {}; ver = 0; pv = ""; host = false; started = false; startAt = 0; feed = []; seenOver = null; st = R.initial(ffaPref); sel = null; targets = [];
     draw(); poll();
   }
   function leave(gone) {
     clearTimeout(pollT);
     if (gone) pref.game = null;
-    gid = null; you = null; seats = {}; ver = 0; pv = ""; st = R.initial(ffaPref); sel = null; targets = [];
+    gid = null; you = null; seats = {}; ver = 0; pv = ""; host = false; started = false; startAt = 0; feed = []; seenOver = null; st = R.initial(ffaPref); sel = null; targets = [];
+    clearTimeout(tickT); box.classList.remove("f4lost");
     savePref(); draw();
   }
   function setWhere(w) {
@@ -440,6 +523,8 @@ export function mount(o) {
     }
     const seat = e.target.closest("[data-seat]");
     if (seat) { send("claim", { seat: seat.dataset.seat }); return; }
+    const op = e.target.closest("[data-open]");
+    if (op) { send("open", { seat: op.dataset.open }); return; }
     const b = e.target.closest("[data-act]");
     if (!b || b.disabled) return;
     const a = b.dataset.act;
@@ -453,15 +538,17 @@ export function mount(o) {
       }
       else send("resign", {});
     }
-    if (a === "rematch") send("rematch", {});
-    if (a === "leave") leave(false);
+    if (a === "rematch") send("rematch", { on: !(you && seats[you] && seats[you].rematch) });
+    if (a === "ready") send("ready", { on: !(you && seats[you] && seats[you].ready) });
+    if (a === "leave") { if (you) await send("leave", {}); leave(false); }
     if (a === "rejoin" && pref.game) join(pref.game);
     if (a === "create") {
       b.disabled = true;
       try {
-        const r = await fetch(`${API}?a=create`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ffa: ffaPref }) });
+        const tok = newToken();   // the creator's token = the table's host
+        const r = await fetch(`${API}?a=create`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ffa: ffaPref, token: tok }) });
         const j = await r.json();
-        if (j.id) { try { localStorage.setItem(HOST_KEY(j.id), "1"); } catch (e3) {} join(j.id); } else err(j.error || "Couldn't create a game.");
+        if (j.id) { try { localStorage.setItem("tanomate-4p-token-" + j.id, tok); } catch (e3) {} join(j.id); } else err(j.error || "Couldn't create a game.");
       } catch (e2) { err("Couldn't reach the game server."); }
       b.disabled = false;
     }
@@ -485,7 +572,7 @@ export function mount(o) {
   return {
     join,
     destroy() {
-      alive = false; clearTimeout(pollT); clearTimeout(flipT); clearTimeout(errT);
+      alive = false; clearTimeout(pollT); clearTimeout(flipT); clearTimeout(errT); clearTimeout(tickT);
       document.removeEventListener("visibilitychange", onVis);
       themeObs.disconnect();
       box.remove(); panel.remove(); mv.remove(); style.remove();

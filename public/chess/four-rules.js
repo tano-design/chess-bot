@@ -12,7 +12,7 @@
   const KN = [[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]];
   const DIAG = [[1,1],[1,-1],[-1,1],[-1,-1]], ORTH = [[1,0],[-1,0],[0,1],[0,-1]], ALL = DIAG.concat(ORTH);
 
-  function initial(ffa) {
+  function initial(ffa, first) {   // first: seat that moves first (online games pick one at random); default S
     const b = Array.from({ length: N }, () => Array(N).fill(null));
     const back = "rnbqkbnr", backN = "rnbkqbnr";
     for (let i = 0; i < 8; i++) {
@@ -22,7 +22,7 @@
       b[3 + i][13] = { s: "E", t: back[i] };  b[3 + i][12] = { s: "E", t: "p" };
     }
     for (const row of b) for (const p of row) if (p) p.moved = false;
-    return { board: b, turn: "S", out: {}, over: null, history: [], ffa: !!ffa };
+    return { board: b, turn: SEATS.includes(first) ? first : "S", out: {}, over: null, history: [], ffa: !!ffa };
   }
   const clone = (st) => ({ board: st.board.map((r) => r.map((p) => (p ? { ...p } : null))), turn: st.turn, out: { ...st.out }, over: st.over, history: st.history.slice(), ffa: st.ffa });
   // `st` is passed so free for all can treat everyone as an enemy
