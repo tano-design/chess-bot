@@ -447,7 +447,7 @@ export function mount(o) {
   // a player who resigned: their pieces go grey (dead) like a knocked-out player in free for all (tano)
   const gone = (s) => !!(st.out && st.out[s]) || (st.over && st.over.result === "resign" && st.over.loser === s);
   // online, before the game: a color stays grey until a player takes it, so you can see who's at the table (tano)
-  const empty = (s) => where === "online" && (!gid || (!started && !(seats[s] && seats[s].taken)));
+  const empty = (s) => (where === "local" && !localPicked) || (where === "online" && (!gid || (!started && !(seats[s] && seats[s].taken))));   // grey until there's a player (online) or rules (local)
   function drawBoard() {
     const face = where === "local" ? view : (you || "S");
     let rot = ROT[face];
@@ -959,6 +959,11 @@ export function mount(o) {
     const rb = e.target.closest(".f4-ropt");
     if (rb) {
       if (rb.disabled) return;   // locked mid-game
+      // tapping the picked option again un-picks it (before a game starts): Pick one again, pieces grey (tano)
+      if (!online() && rb.getAttribute("aria-pressed") === "true") {
+        if (rb.closest('[data-for="online"]')) rulePicked = false; else localPicked = false;
+        sel = null; targets = []; draw(); return;
+      }
       if (online()) { if (host && !started && (rb.dataset.r === "ffa") !== !!st.ffa) send("rules", { ffa: rb.dataset.r === "ffa" }); return; }   // host, lobby: everyone's board and seats switch
       ffaPref = rb.dataset.r === "ffa"; if (rb.closest('[data-for="online"]')) rulePicked = true; else localPicked = true; needFlash = false; savePref();
       if (where === "local" && !!st.ffa !== ffaPref) { st = localSt = R.initial(ffaPref); localCall = R.drawCalls(); sel = null; targets = []; view = "S"; saveLocal(); }   // switching rules starts a fresh game
