@@ -223,9 +223,10 @@ const css = (o) => `
   .f4-band .lb { flex: none; font: 500 ${o.small}/1 ${o.mono}; letter-spacing: .06em; text-transform: uppercase; }
   .f4-band .hz.mine::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 2px #111; animation: f4-turn 1.3s ease-in-out infinite; pointer-events: none; }
   .f4-band .segs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
-  .f4-band .segs i { display: block; height: 6px; opacity: .3; transition: opacity .2s; }
-  .f4-band .segs i.up { opacity: 1; }
-  .f4-band .segs i.out { background: var(--mute) !important; opacity: .35; }
+  /* waiting players: their color mixed with a fixed mid grey, no opacity, so the page background can't shift it (tano 12-18, option A) */
+  .f4-band .segs i { --sc: #888; display: block; height: 6px; background: color-mix(in srgb, var(--sc) 45%, #6b6b6b); transition: background-color .2s; }
+  .f4-band .segs i.up { background: var(--sc); }
+  .f4-band .segs i.out { background: color-mix(in srgb, var(--mute) 40%, var(--bg)) !important; }   /* out: recedes into the page, solid (no opacity) */
   .f4-band .segs i.me { outline: 1px solid var(--pink); outline-offset: 1px; }
   .f4-panel.f4-banded .f4-seat .td { display: none; }   /* the band says whose move it is: no dot in the seat rows */
   /* online only: heading ring in the board's empty top-right corner (top-left has - / +). One thin circle, nothing inside,
@@ -597,7 +598,7 @@ export function mount(o) {
       hzEl.setAttribute("aria-label", mine ? "Your move" : `${S[st.turn][1]}, ${who}, to move`);
       bandEl.querySelectorAll(".segs i").forEach((e) => {
         const k = e.dataset.s;
-        e.style.background = S[k][0];
+        e.style.setProperty("--sc", S[k][0]);
         e.className = (k === st.turn ? "up" : "") + (st.out && st.out[k] ? " out" : "") + (online() && k === you ? " me" : "");
       });
     }
