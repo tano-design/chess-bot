@@ -36,7 +36,7 @@ const css = (o) => `
   .f4-panel { order: 6; display: flex; flex-direction: column; gap: 1.1rem; min-width: 0; }
   .f4-mv { order: 9; }
   /* 4 Player board is 14 squares wide, so it gets more room than the 8x8 board: as big as the column and the window allow (tano) */
-  @container (min-width: ${o.twoColAt}px) { .wrap.four .layout { grid-template-columns: minmax(0, ${o.board4Max}) minmax(300px, 340px); } }
+  @container (min-width: ${o.twoColAt}px) { .wrap.four .layout { grid-template-columns: minmax(0, ${o.board4Max}) minmax(300px, 340px); column-gap: 2.5rem; } }
   .f4-box { position: relative; width: 100%; max-width: ${o.board4Max}; aspect-ratio: 1; flex: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   @media (max-width: ${o.phoneMax}px) {   /* phones: the board runs edge to edge, past the page padding */
     .f4-box { width: calc(100% + 2 * ${o.sidePad}); max-width: none; margin-inline: calc(-1 * ${o.sidePad}); }
@@ -62,7 +62,9 @@ const css = (o) => `
   .status .main.f4-you { color: var(--pink); }
   .light .status .main.f4-you { color: var(--pink-dark); }
   /* board size: - / + under the board, right side. Default = biggest that fits the screen */
-  .f4-zoom { display: flex; justify-content: flex-end; gap: 6px; margin-top: .5rem; }
+  /* - / + sit just right of the board, bottom edge level with the board's bottom edge (tano); + on top */
+  .f4-zoom { position: absolute; left: calc(100% + 12px); bottom: 0; display: flex; flex-direction: column-reverse; gap: 6px; z-index: 5; }
+  @media (max-width: ${o.phoneMax}px) { .f4-zoom { left: auto; right: ${o.sidePad}; bottom: auto; top: calc(100% + 8px); flex-direction: row; } }
   .f4-zoom button { position: relative; width: 16px; height: 16px; background: #767776; color: #fff; display: grid; place-items: center; }
   .f4-zoom button::before { content: ""; position: absolute; inset: -6px; }   /* bigger tap target, invisible */
   .f4-zoom button:disabled { opacity: .35; }
@@ -83,7 +85,25 @@ const css = (o) => `
   .f4-sq.f4hint::after { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none;
     background: linear-gradient(var(--pink), var(--pink)) center / 20% 2px no-repeat, linear-gradient(var(--pink), var(--pink)) center / 2px 20% no-repeat; }
   @media (prefers-reduced-motion: reduce) { .f4-bg i, .f4-sq.f4chk::before { animation: none; } .f4-board, .f4-sq svg { transition: none; } }
-  .f4-where .tag, .f4-note .tag { font: inherit; }
+  .f4-note .tag { font: inherit; }
+  /* start flow: Local / Online panels (same look as the Mode panels); the picked one drops its Teams / Free for all options */
+  .f4-setup { display: grid; gap: 6px; }
+  .f4-setup [hidden] { display: none !important; }
+  .f4-slist { display: grid; max-width: none; }
+  .f4-sub { display: grid; border-top: 1px solid var(--btn-line); padding: .45rem 0 .45rem 1.4rem; position: relative; }
+  .f4-sub::before { content: ""; position: absolute; left: .8rem; top: .9rem; bottom: .9rem; width: 1px; background: var(--btn-line); }
+  .f4-sub + .mode-opt { border-top: 1px solid var(--btn-line); }
+  .f4-sub .f4-ropt { padding: .5rem .8rem; border: 0; }
+  .f4-sub .f4-ropt + .f4-ropt { border-top: 0; }
+  .f4-ropt:disabled { opacity: .4; cursor: default; }
+  .f4-ropt:disabled::after { animation: none !important; }
+  .f4-sbar { all: unset; box-sizing: border-box; display: flex; justify-content: space-between; align-items: center; width: 100%; border: 1px solid var(--btn-line);
+    padding: .65rem .8rem; cursor: pointer; position: relative; overflow: hidden; color: var(--fg); }
+  .f4-sbar svg { width: 10px; height: 10px; }
+  .f4-sbar[aria-expanded="true"] svg { transform: scaleY(-1); }
+  .f4-sbar::after { content: ""; position: absolute; inset: 0; pointer-events: none; }
+  .f4-sbar:hover::after { animation: glitch .45s steps(1, end) forwards; }
+  .light .f4-sbar:hover::after { animation: glitch-light .45s steps(1, end) forwards; }
   .f4-note { color: var(--mute); }
   .f4-seats { display: grid; border: 1px solid var(--btn-line); }
   .f4-seat { display: flex; align-items: center; gap: .7rem; padding: .55rem .8rem; min-height: 2.6rem; }
@@ -117,7 +137,6 @@ const css = (o) => `
   .f4-panel .row-btns .btn[hidden] { display: none; }
   .f4-panel .caps .who { width: 8.6em; white-space: nowrap; }   /* fits the longest designation, "Wintermute-00" */
   .f4-panel .caps.ffa .who { width: 1.2em; }
-  .f4-rules[hidden] { display: none; }
   .f4-mv .moves { grid-template-columns: 2em repeat(4, minmax(0, 6.2em)); max-width: 30rem; }
   .f4-mv .moves span { overflow: hidden; white-space: nowrap; }
   .f4-seat .btn + .st, .f4-seat .st + .btn { margin-left: .2rem; }
@@ -148,7 +167,7 @@ export function mount(o) {
   const zoomEl = document.createElement("div");
   zoomEl.className = "f4-zoom";
   zoomEl.innerHTML = `<button type="button" data-z="-1" aria-label="Smaller board"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="2" fill="currentColor"/></svg></button><button type="button" data-z="1" aria-label="Bigger board"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="2" fill="currentColor"/><rect x="5" y="2" width="2" height="8" fill="currentColor"/></svg></button>`;
-  box.after(zoomEl);
+  box.appendChild(zoomEl);
   const boardEl = box.firstElementChild;
   boardEl.appendChild(bgEl);
   const cells = [];   // [r*14+c] -> { el, cls, pc }
@@ -162,6 +181,7 @@ export function mount(o) {
 
   // ── board size: as big as the column allows, but never taller than the window, so the whole board is always in view.
   // - / + scale it down from there (saved per browser)
+  let setupOpen = false;   // the folded Local / Online bar, opened by hand
   const ZOOMS = [0.5, 0.6, 0.7, 0.8, 0.9, 1];
   let zi = ZOOMS.length - 1;
   try { const z = +localStorage.getItem("tanomate-4p-zoom"); if (ZOOMS.includes(z)) zi = ZOOMS.indexOf(z); } catch (e) {}
@@ -169,8 +189,18 @@ export function mount(o) {
     if (!box.isConnected) return;
     const phone = matchMedia(`(max-width: ${o.phoneMax}px)`).matches;
     const pad = phone ? parseFloat(getComputedStyle(wrap).paddingLeft) || 0 : 0;
+    // right edge: the panel stops where the site's top nav ends (the ABOUT link), not at the page's edge
+    const layout = o.boardCol.parentElement, nav = document.querySelector(".tn-nav");
+    layout.style.marginRight = "";
+    if (!phone && nav && getComputedStyle(layout).display === "grid") {
+      const over = Math.round(layout.getBoundingClientRect().right - nav.getBoundingClientRect().right);
+      if (over > 0 && over < 200) layout.style.marginRight = over + "px";
+    }
     const colW = o.boardCol.clientWidth, avail = colW + 2 * pad;
-    const base = Math.min(avail, window.innerHeight - (phone ? 12 : 32), 1000);
+    // height: the whole board in view on load, counting the page space above it (header, nav)
+    const top = box.getBoundingClientRect().top + window.scrollY;
+    const room = top < window.innerHeight * 0.4 ? window.innerHeight - top - (phone ? 8 : 16) : window.innerHeight - (phone ? 12 : 32);
+    const base = Math.min(avail, room, 1000);
     const size = Math.max(160, Math.floor(base * ZOOMS[zi]));
     box.style.width = size + "px"; box.style.maxWidth = "none";
     box.style.marginLeft = box.style.marginRight = "";
@@ -188,12 +218,21 @@ export function mount(o) {
   fitObs.observe(o.boardCol);
   window.addEventListener("resize", fit);
   requestAnimationFrame(fit);
+  setTimeout(fit, 700);   // the site's header can settle after we mount (fonts, images): measure again
+  if (document.readyState !== "complete") window.addEventListener("load", fit, { once: true });
 
   const panel = document.createElement("div");
   panel.className = "f4-panel";
   panel.innerHTML = `
-    <div class="seg f4-where" role="group" aria-label="Where"><button type="button" data-w="local" aria-pressed="true"><span class="t">Local</span></button><button type="button" data-w="online" aria-pressed="false"><span class="t">Online</span></button></div>
-    <div class="seg f4-rules" role="group" aria-label="Rules"><button type="button" data-r="teams" aria-pressed="true"><span class="t">Teams</span></button><button type="button" data-r="ffa" aria-pressed="false"><span class="t">Free for all</span></button></div>
+    <div class="f4-setup">
+      <button type="button" class="f4-sbar" aria-expanded="false" hidden><span class="label lbl"></span><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.25L5 6.75L8.5 3.25" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="square"/></svg></button>
+      <div class="mode-list f4-slist">
+        <button type="button" class="mode-opt f4-wopt" data-w="local"><span class="nm">Local</span><span class="ds">Pass and play on this screen.</span></button>
+        <div class="f4-sub" data-for="local"><button type="button" class="mode-opt f4-ropt" data-r="teams"><span class="nm">Teams</span><span class="ds">2 vs 2. Partners sit across from each other.</span></button><button type="button" class="mode-opt f4-ropt" data-r="ffa"><span class="nm">Free for all</span><span class="ds">Every player for themselves. Last king standing.</span></button></div>
+        <button type="button" class="mode-opt f4-wopt" data-w="online"><span class="nm">Online</span><span class="ds">Invite 3 friends with a link.</span></button>
+        <div class="f4-sub" data-for="online"><button type="button" class="mode-opt f4-ropt" data-r="teams"><span class="nm">Teams</span><span class="ds">2 vs 2. Partners sit across from each other.</span></button><button type="button" class="mode-opt f4-ropt" data-r="ffa"><span class="nm">Free for all</span><span class="ds">Every player for themselves. Last king standing.</span></button></div>
+      </div>
+    </div>
     <div class="status" aria-live="polite"><div class="main"></div><div class="sub"></div></div>
     <div class="f4-err"></div>
     <div class="f4-invite" hidden><input class="lnk" type="text" readonly spellcheck="false" aria-label="Invite link"><button class="btn" type="button" data-act="copy"><span class="t">Copy invite</span></button></div>
@@ -375,14 +414,21 @@ export function mount(o) {
     wasMine = mine; showTitle();
     subEl.innerHTML = sub;
 
-    // where toggle
-    panel.querySelectorAll(".f4-where button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.w === where)));
+    // start flow (tano): pick Local or Online first, then its Teams / Free for all options drop down under it.
+    // Once a game is underway the whole thing folds into one bar ("Local · Teams") that opens it again
+    const underway = where === "local" ? st.history.length > 0 && !st.over : !!online();
+    const sbar = q(".f4-sbar");
+    sbar.hidden = !underway;
+    q(".f4-slist").hidden = underway && !setupOpen;
+    sbar.setAttribute("aria-expanded", String(!q(".f4-slist").hidden));
+    sbar.querySelector(".lbl").innerHTML = `${where === "local" ? "Local" : "Online"}<span class="mode-name">${(where === "local" ? st.ffa : online() ? st.ffa : ffaPref) ? "Free for all" : "Teams"}</span>`;
+    panel.querySelectorAll(".f4-wopt").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.w === where)));
     // rules toggle: the local game's rules, or (online) what the next created game uses; hidden inside an online game.
     // Locked (greyed) once the first move is made, until the game ends or New game (same as White / Black in 2 player)
     const ruleFfa = where === "local" ? !!st.ffa : ffaPref;
     const ruleLock = where === "local" && st.history.length > 0 && !st.over;
-    q(".f4-rules").hidden = !!online();
-    panel.querySelectorAll(".f4-rules button").forEach((b) => { b.setAttribute("aria-pressed", String((b.dataset.r === "ffa") === ruleFfa)); b.disabled = ruleLock; });
+    panel.querySelectorAll(".f4-sub").forEach((d) => { d.hidden = d.dataset.for !== where || !!online(); });
+    panel.querySelectorAll(".f4-ropt").forEach((b) => { b.setAttribute("aria-pressed", String((b.dataset.r === "ffa") === ruleFfa)); b.disabled = ruleLock; });
     // invite link
     invEl.hidden = !(online() && host && you && !full());   // host only, once they've picked a color, while a seat is free
     if (online() && lnkEl.value !== inviteUrl()) lnkEl.value = inviteUrl();   // a real text field: drag to select any part, scroll to see it all
@@ -637,9 +683,10 @@ export function mount(o) {
 
   // ── buttons ──
   panel.addEventListener("click", async (e) => {
-    const w = e.target.closest(".f4-where button");
-    if (w) { setWhere(w.dataset.w); return; }
-    const rb = e.target.closest(".f4-rules button");
+    if (e.target.closest(".f4-sbar")) { setupOpen = !setupOpen; draw(); return; }
+    const w = e.target.closest(".f4-wopt");
+    if (w) { setupOpen = false; setWhere(w.dataset.w); return; }
+    const rb = e.target.closest(".f4-ropt");
     if (rb) {
       if (rb.disabled) return;   // locked mid-game
       ffaPref = rb.dataset.r === "ffa"; savePref();
@@ -700,7 +747,7 @@ export function mount(o) {
     destroy() {
       alive = false; clearTimeout(pollT); clearTimeout(flipT); clearTimeout(errT); clearTimeout(tickT);
       document.removeEventListener("visibilitychange", onVis);
-      themeObs.disconnect(); fitObs.disconnect(); window.removeEventListener("resize", fit); zoomEl.remove(); restoreTitle();
+      themeObs.disconnect(); fitObs.disconnect(); window.removeEventListener("resize", fit); zoomEl.remove(); o.boardCol.parentElement.style.marginRight = ""; restoreTitle();
       box.remove(); panel.remove(); mv.remove(); style.remove();
     },
   };
