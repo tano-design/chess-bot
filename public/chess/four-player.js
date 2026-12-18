@@ -111,7 +111,8 @@ const css = (o) => `
   .f4-ropt[aria-pressed="true"] .ck { background: var(--strong); box-shadow: none; }
   .f4-ropt[aria-pressed="true"] .ck svg { opacity: 1; color: var(--bg); }
   /* Create game waits for a rule pick; the line under it says why, and the Online row is outlined while it's missing */
-  .f4-why { display: flex; align-items: center; gap: .45rem; font-size: ${o.small}; color: var(--mute); margin-top: -.5rem; }
+  .f4-why { display: flex; align-items: center; gap: .45rem; font-size: ${o.small}; color: var(--pink); margin-top: -.5rem; }
+  .light .f4-why { color: var(--pink-dark); }
   .f4-why svg { width: 13px; height: 13px; flex: none; }
   .f4-why[hidden] { display: none; }
   .f4-panel .btn[aria-disabled="true"] { opacity: .45; cursor: default; }
@@ -125,6 +126,10 @@ const css = (o) => `
   .f4-sq.f4flash::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1; animation: kill-flash ${o.killMs}ms steps(1, end) both; }
   .f4-sq .kill > .pc svg { position: absolute; inset: 0; width: 100%; height: 100%; }
   .f4-ropt:disabled::after { animation: none !important; }
+  /* Teams / FFA: a soft fade on hover instead of the glitch (tano) */
+  .f4-ropt::after, .f4-ropt:hover::after, .light .f4-ropt:hover::after { animation: none !important; }
+  .f4-ropt { transition: background-color .22s ease; }
+  .f4-ropt:not(:disabled):hover { background-color: color-mix(in srgb, var(--strong) 7%, transparent); }
   .f4-note { color: var(--mute); }
   .f4-seats { display: grid; border: 1px solid var(--btn-line); }
   .f4-seat { display: flex; align-items: center; gap: .7rem; padding: .55rem .8rem; min-height: 2.6rem; }
@@ -379,6 +384,7 @@ export function mount(o) {
   let needFlash = false, lastHL = -1, hostSeat = null;
   let st = loadLocal() || R.initial(ffaPref);    // shown game (local game, or the online game rebuilt from its moves)
   let localSt = st;
+  let localPicked = !!(localSt && localSt.history && localSt.history.length);   // local starts on "Pick one" too, unless a game is underway (tano)
   if (!localCall) localCall = R.drawCalls();   // first visit, or a game saved before callsigns
   let sel = null, targets = [], ang = 0, view = st.turn, flipT = null;
   // online
@@ -544,6 +550,9 @@ export function mount(o) {
       main = "Play online";
       sub = rulePicked ? `In testing. Create a ${ffaPref ? "free for all" : "teams"} game, send the link to three friends, and everyone picks a color.`
         : "In testing. Pick Teams or Free for all, create a game, and send the link to three friends.";
+    } else if (where === "local" && !localPicked) {
+      main = "Pass and play";
+      sub = "Pick Teams or Free for all to start.";
     } else if (st.over) {
       [main, sub] = overText(st.over);
       if (online() && you) {
@@ -579,7 +588,7 @@ export function mount(o) {
     wasMine = mine; showTitle();
     subEl.innerHTML = sub;
     // whose move: the hazard band (local + online) replaces the "X to move" line and the pink dot
-    const banded = !st.over && (where === "local" || !!(online() && started && !counting()));
+    const banded = !st.over && ((where === "local" && localPicked) || !!(online() && started && !counting()));
     bandEl.hidden = !banded; mainEl.hidden = banded; panel.classList.toggle("f4-banded", banded);
     if (banded) {
       hzEl.style.setProperty("--hc", mine ? "var(--pink)" : S[st.turn][0]);
@@ -614,16 +623,17 @@ export function mount(o) {
       b.setAttribute("aria-pressed", String(k === where));
       b.setAttribute("aria-expanded", String(openW === k && !(k === "online" && online() && !hostRules)));
       b.querySelector(".f4-chev").style.visibility = k === "online" && online() && !hostRules ? "hidden" : "";
-      b.querySelector(".f4-rv .v").textContent = k === "online" && !online() && !rulePicked ? "Pick one" : rowFfa[k] ? "FFA" : "Teams";
-      b.classList.toggle("f4-need", k === "online" && needFlash && !rulePicked && !online());
+      const unpicked = k === "online" ? !online() && !rulePicked : !localPicked;
+      b.querySelector(".f4-rv .v").textContent = unpicked ? "Pick one" : rowFfa[k] ? "FFA" : "Teams";
+      b.classList.toggle("f4-need", needFlash === k && unpicked);
     });
     // rules toggle: the local game's rules, or (online) what the next created game uses; hidden inside an online game.
     // Locked (greyed) once the first move is made, until the game ends or New game (same as White / Black in 2 player)
     const ruleFfa = where === "local" || online() ? !!st.ffa : ffaPref;
     const ruleLock = where === "local" && st.history.length > 0 && !st.over;
     panel.querySelectorAll(".f4-sub").forEach((d) => { d.hidden = d.dataset.for !== where || openW !== where || (!!online() && !hostRules); });
-    const noPick = where === "online" && !online() && !rulePicked;
-    panel.querySelectorAll(".f4-ropt").forEach((b) => { b.setAttribute("aria-pressed", String(!(noPick && b.closest('[data-for="online"]')) && (b.dataset.r === "ffa") === ruleFfa)); b.disabled = ruleLock; });
+    const noPick = { online: !online() && !rulePicked, local: !localPicked };
+    panel.querySelectorAll(".f4-ropt").forEach((b) => { b.setAttribute("aria-pressed", String(!noPick[b.closest("[data-for]").dataset.for] && (b.dataset.r === "ffa") === ruleFfa)); b.disabled = ruleLock; });
     panel.querySelectorAll(".f4-sub:not([hidden])").forEach((d) => {
       const os = d.querySelectorAll(".f4-ropt"), f = os[0], l = os[os.length - 1];
       d.style.setProperty("--bt", (f.offsetTop + f.offsetHeight / 2) + "px");
@@ -688,7 +698,7 @@ export function mount(o) {
     btn("create").hidden = !(where === "online" && !gid);
     btn("create").setAttribute("aria-disabled", String(!rulePicked));
     btn("create").setAttribute("aria-describedby", "f4-why");
-    q(".f4-why").hidden = !(where === "online" && !gid && !rulePicked);
+    q(".f4-why").hidden = !(where === "online" && !gid && !rulePicked && needFlash === "online");   // only after a Create tap with nothing picked (tano)
     btn("rejoin").hidden = !(where === "online" && !gid && pref.game);
     btn("new").hidden = !loc;
     btn("undo").hidden = !loc;
@@ -775,6 +785,7 @@ export function mount(o) {
       }
       return;
     }
+    if (where === "local" && !localPicked) { needFlash = "local"; openW = "local"; draw(); return; }   // pick the rules first
     const p = st.board[r][c];
     const mine = where === "local" ? st.turn : you;
     if (p && p.s === mine && !(sel && sel[0] === r && sel[1] === c)) { sel = [r, c]; targets = R.legal(st, r, c); }
@@ -951,7 +962,7 @@ export function mount(o) {
     if (rb) {
       if (rb.disabled) return;   // locked mid-game
       if (online()) { if (host && !started && (rb.dataset.r === "ffa") !== !!st.ffa) send("rules", { ffa: rb.dataset.r === "ffa" }); return; }   // host, lobby: everyone's board and seats switch
-      ffaPref = rb.dataset.r === "ffa"; if (rb.closest('[data-for="online"]')) { rulePicked = true; needFlash = false; } savePref();
+      ffaPref = rb.dataset.r === "ffa"; if (rb.closest('[data-for="online"]')) rulePicked = true; else localPicked = true; needFlash = false; savePref();
       if (where === "local" && !!st.ffa !== ffaPref) { st = localSt = R.initial(ffaPref); localCall = R.drawCalls(); sel = null; targets = []; view = "S"; saveLocal(); }   // switching rules starts a fresh game
       else if (where === "online" && !gid) st = R.initial(ffaPref);   // online, before a game exists: the preview board follows the pick
       draw(); return;
@@ -989,7 +1000,7 @@ export function mount(o) {
     if (a === "leave") { if (you) await send("leave", {}); leave(false); }
     if (a === "rejoin" && pref.game) join(pref.game);
     if (a === "create") {
-      if (!rulePicked) { needFlash = true; openW = "online"; draw(); return; }   // show what's missing instead of making a game
+      if (!rulePicked) { needFlash = "online"; openW = "online"; draw(); return; }   // show what's missing instead of making a game
       b.disabled = true;
       try {
         const tok = newToken();   // the creator's token = the table's host
