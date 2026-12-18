@@ -12,7 +12,7 @@ import { createClient } from "redis";
 import "../public/chess/four-rules.js";
 const R = globalThis.FourRules;
 
-const TTL_S = 12 * 3600;          // a table with no activity for 12 hours closes (tano)
+const TTL_S = 4 * 3600;           // a table with no activity for 4 hours closes (tano, 12-18; was 12h). Moves + open pages keep it alive
 const ONLINE_MS = 12000;          // a seat counts as here if that player's page checked in within 12s
 const LOBBY_DROP_MS = 30000;      // before the game starts: a seat whose page is gone for 30s opens up again (no "Away" in the lobby)
 const OPEN_AFTER_MS = 120000;     // during a game: the host can open a seat that has been away for 2 minutes (or right away if they left)
