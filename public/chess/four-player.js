@@ -113,7 +113,7 @@ const css = (o) => `
   /* Create game waits for a rule pick; the line under it says why, and the Online row is outlined while it's missing */
   .f4-why { display: block; font-size: ${o.small}; color: var(--pink); margin-top: -.5rem; }
   .light .f4-why { color: var(--pink-dark); }
-  .f4-why svg { display: inline-block; width: 13px; height: 13px; margin-right: .45rem; vertical-align: baseline; }   /* circle's bottom sits on the text baseline (tano) */
+  .f4-why svg { display: inline-block; width: 13px; height: 13px; margin-right: .45rem; vertical-align: -3px; }   /* the bottom of the i's stem (y 10 of 13) sits on the text baseline (tano) */
   .f4-why[hidden] { display: none; }
   .f4-panel .btn[aria-disabled="true"] { opacity: .45; cursor: default; }
   .f4-panel .btn[aria-disabled="true"]::after { animation: none !important; }
@@ -360,7 +360,7 @@ export function mount(o) {
       <button class="btn" type="button" data-act="resign"><span class="t">Resign</span></button>
       <button class="btn" type="button" data-act="leave"><span class="t">Leave table</span></button>
     </div>
-    <p class="f4-why" id="f4-why" hidden><svg viewBox="0 0 13 13" aria-hidden="true"><circle cx="6.5" cy="6.5" r="5.8" stroke="currentColor" stroke-width="1.2" fill="none"/><rect x="5.9" y="5.6" width="1.2" height="4" fill="currentColor"/><rect x="5.9" y="3.2" width="1.2" height="1.3" fill="currentColor"/></svg><span>Pick Teams or Free for all to continue.</span></p>
+    <p class="f4-why" id="f4-why" hidden><svg viewBox="0 0 13 13" aria-hidden="true"><circle cx="6.5" cy="6.5" r="5.8" stroke="currentColor" stroke-width="1.2" fill="none"/><rect x="5.9" y="5.8" width="1.2" height="4.2" fill="currentColor"/><rect x="5.9" y="3.4" width="1.2" height="1.3" fill="currentColor"/></svg><span>Pick Teams or Free for all to continue.</span></p>
     <div class="caps f4-caps" aria-label="Captured pieces"></div>`;
   const mv = document.createElement("div");
   mv.className = "move-list f4-mv";
