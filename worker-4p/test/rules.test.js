@@ -1,4 +1,4 @@
-const R=require('../src/rules.js');const assert=require('assert');let pass=0;
+const R=(()=>{const m={exports:{}};new Function('module',require('fs').readFileSync(require('path').join(__dirname,'../../public/chess/four-rules.js'),'utf8'))(m);return m.exports})();const assert=require('assert');let pass=0;
 const T=(n,f)=>{try{f();pass++;}catch(e){console.log('FAIL',n,e.message);process.exitCode=1}};
 const sq=(n)=>{const c="abcdefghijklmn".indexOf(n[0]),r=14-parseInt(n.slice(1));return [r,c]};
 const empty=()=>{const s=R.initial();s.board=s.board.map(r=>r.map(()=>null));return s};
@@ -14,8 +14,9 @@ T('teammate does not give check',()=>{const s=empty();put(s,'h1','S','k');put(s,
 T('cannot move into enemy attack / pinned piece',()=>{const s=empty();put(s,'h1','S','k');put(s,'h4','S','b');put(s,'h12','W','r');put(s,'a7','W','k');put(s,'n8','E','k');put(s,'e14','N','k');s.turn='S';assert.equal(R.legal(s,...sq('h4')).length,0)});
 T('castling both ways for S and E',()=>{let s=empty();put(s,'h1','S','k');put(s,'d1','S','r');put(s,'k1','S','r');put(s,'a7','W','k');put(s,'n8','E','k');put(s,'n4','E','r');put(s,'n11','E','r');put(s,'g14','N','k');s.turn='S';assert(has(s,'h1','j1'));assert(has(s,'h1','f1'));const t=mv(s,'h1','j1');assert.equal(t.board[sq('i1')[0]][sq('i1')[1]].t,'r');assert.equal(t.history[0].castle,'O-O');s.turn='E';assert(has(s,'n8','n10')&&has(s,'n8','n6'))});
 T('no castling through attack or out of check',()=>{let s=empty();put(s,'h1','S','k');put(s,'k1','S','r');put(s,'i12','W','r');put(s,'a7','W','k');put(s,'n8','E','k');put(s,'g14','N','k');s.turn='S';assert(!has(s,'h1','j1'));s=empty();put(s,'h1','S','k');put(s,'k1','S','r');put(s,'h12','W','r');put(s,'a7','W','k');put(s,'n8','E','k');put(s,'g14','N','k');s.turn='S';assert(!has(s,'h1','j1'))});
-T('promotion on the middle line',()=>{const s=empty();put(s,'h1','S','k');put(s,'e7','S','p',true);put(s,'a7','W','k');put(s,'n8','E','k');put(s,'g14','N','k');s.turn='S';const t=mv(s,'e7','e8');assert.equal(t.board[sq('e8')[0]][sq('e8')[1]].t,'q')});
+T('promotion: free for all on the middle line',()=>{const s=empty();s.ffa=true;put(s,'h1','S','k');put(s,'e7','S','p',true);put(s,'a7','W','k');put(s,'n8','E','k');put(s,'g14','N','k');s.turn='S';const t=mv(s,'e7','e8');assert.equal(t.board[sq('e8')[0]][sq('e8')[1]].t,'q')});
 T('checkmate ends game, other team wins',()=>{let s=empty();put(s,'a5','W','k');put(s,'n7','E','k');put(s,'h1','S','k');put(s,'b10','S','r');put(s,'d11','S','r');put(s,'h14','N','k');s.turn='S';assert(!s.over);s=mv(s,'d11','a11');assert(s.over&&s.over.result==='mate'&&s.over.loser==='W');assert.deepEqual(s.over.winners,['S','N'])});
 T('stalemate is a draw',()=>{let s=empty();put(s,'a5','W','k');put(s,'n7','E','k');put(s,'h1','S','k');put(s,'b10','S','r');put(s,'g4','S','r');put(s,'g8','S','r');put(s,'h14','N','k');s.turn='S';s=mv(s,'g8','g6');assert(s.over&&s.over.result==='stalemate')});
 T('history keeps san',()=>{let s=R.initial();s=mv(s,'e1','f3');assert.equal(R.san(s.history[0]),'Ne1-f3')});
+T('promotion: teams on the 11th rank',()=>{const s=empty();put(s,'h1','S','k');put(s,'e10','S','p',true);put(s,'a7','W','k');put(s,'n8','E','k');put(s,'g14','N','k');s.turn='S';const t=mv(s,'e10','e11');assert.equal(t.board[sq('e11')[0]][sq('e11')[1]].t,'q')});
 console.log('passed',pass);

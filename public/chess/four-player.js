@@ -26,7 +26,7 @@ const OUT_WORD = { mate: "Mated", stalemate: "Stuck", resign: "Resigned", kingta
 // names: random callsigns per table (R.CALLSIGNS, tano). Teams: call[0] = S + N, call[1] = W + E. Free for all: call[i] = seat SEATS[i]
 const ROT = { S: 0, W: -90, N: -180, E: -270 };          // board turn so that seat sits at the bottom
 const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
-const POLL_MS = 1500, POLL_HIDDEN_MS = 6000;             // online: how often to check for moves (tab visible / hidden)
+const POLL_MS = 1500, POLL_HIDDEN_MS = 6000, POLL_LIVE_MS = 10000;   // with a live socket, polling is only a safety net             // online: how often to check for moves (tab visible / hidden)
 const LOCAL_KEY = "tanomate-4p-local", PREF_KEY = "tanomate-4p";
 const PIECE_PAD = 60;
 
@@ -396,7 +396,31 @@ export function mount(o) {
   let banned = false, creator = false, kickedFrom = null, swapPick = null;   // host, lobby: first seat picked for a swap
   let kick = null, kickEnd = 0, kickRes = null, kickResEnd = 0, spared = [], kMenu = null, kickKey = "", kickT = null;
   let host = false, started = false, first = "S", startAt = 0, tickT = null, feed = [], seenOver = null, winSqs = [], winUntil = 0;
-  const API = o.base + "/api/4p";
+  let liveApi = o.api4p || "";
+  try { const t = localStorage.getItem("tanomate-4p-api"); if (t !== null) liveApi = t; } catch (e) {}
+  liveApi = liveApi.replace(/\/+$/, "");
+  const API = (liveApi || o.base) + "/api/4p";
+  // Cloudflare server: one WebSocket per table; every change arrives the moment it happens (Vercel has no sockets, so it polls)
+  let sock = null, sockT = 0, sockTries = 0, pingT = 0;
+  const sockOpen = () => sock && sock.readyState === 1;
+  function connect() {
+    closeSock();
+    if (!liveApi || !alive || !gid || typeof WebSocket === "undefined") return;
+    const id = gid, ws = new WebSocket(`${liveApi.replace(/^http/, "ws")}/api/4p/ws?id=${id}&token=${token}`);
+    sock = ws;
+    ws.onopen = () => { sockTries = 0; clearInterval(pingT); pingT = setInterval(() => { try { ws.send("ping"); } catch (e) {} }, 30000); };
+    ws.onmessage = (e) => {
+      if (sock !== ws || id !== gid || e.data === "pong") return;
+      let m; try { m = JSON.parse(e.data); } catch (x) { return; }
+      if (m && m.seats) apply(m);
+    };
+    ws.onclose = () => {
+      if (sock !== ws) return;
+      sock = null; clearInterval(pingT);
+      if (alive && gid === id) { sockT = setTimeout(connect, Math.min(15000, 500 * 2 ** sockTries++)); poll(); }   // back off, catch up by polling meanwhile
+    };
+  }
+  function closeSock() { clearTimeout(sockT); clearInterval(pingT); if (sock) { const ws = sock; sock = null; try { ws.close(); } catch (e) {} } }
 
   const theme = () => (wrap.classList.contains("light") ? "light" : "dark");
   const C = () => (st.ffa ? SEAT_COLORS : TEAM_COLORS)[theme()];
@@ -903,9 +927,9 @@ export function mount(o) {
       if (r.status === 404) { err(j.error); leave(true); return; }
       if (r.ok && !j.same) apply(j);
     } catch (e) {}
-    if (alive && id === gid) pollT = setTimeout(poll, document.hidden ? POLL_HIDDEN_MS : POLL_MS);
+    if (alive && id === gid) pollT = setTimeout(poll, sockOpen() ? POLL_LIVE_MS : document.hidden ? POLL_HIDDEN_MS : POLL_MS);
   }
-  const onVis = () => { showTitle(); if (!document.hidden && gid) poll(); };
+  const onVis = () => { showTitle(); if (!document.hidden && gid) { poll(); if (liveApi && !sock) connect(); } };   // phones drop sockets in the background
   document.addEventListener("visibilitychange", onVis);
   // resync: forget what we think we know and load the whole table again (a full answer, never "same")
   function resync() { ver = 0; pv = ""; poll(); }
@@ -935,10 +959,10 @@ export function mount(o) {
     kick = kickRes = null; kMenu = null;
     banned = false; creator = false;
     you = null; call = null; seats = {}; ver = 0; pv = ""; host = false; started = false; startAt = 0; feed = []; seenOver = null; st = R.initial(ffaPref); sel = null; targets = [];
-    draw(); poll();
+    draw(); poll(); connect();
   }
   function leave(gone) {
-    clearTimeout(pollT);
+    clearTimeout(pollT); closeSock();
     if (gone) pref.game = null;
     pref.left = true;   // you left: Online shows Create game + Rejoin last game, it doesn't drop you back in
     gid = null; you = null; seats = {}; ver = 0; pv = ""; host = false; started = false; startAt = 0; feed = []; seenOver = null; st = R.initial(ffaPref); sel = null; targets = [];
@@ -950,7 +974,7 @@ export function mount(o) {
     if (w === where && (w === "local" || gid || !pref.game || pref.left)) { draw(); return; }
     where = w; sel = null; targets = [];
     if (w === "local") {
-      clearTimeout(pollT); gid = null;
+      clearTimeout(pollT); closeSock(); gid = null;
       // one Teams / Free for all choice for both tabs: an unstarted local game follows it, a game in progress sets it
       if (!localSt.history.length && !!localSt.ffa !== ffaPref) { localSt = R.initial(ffaPref); localCall = R.drawCalls(); saveLocal(); }
       else ffaPref = !!localSt.ffa;
@@ -1053,7 +1077,7 @@ export function mount(o) {
   return {
     join,
     destroy() {
-      alive = false; clearTimeout(pollT); clearTimeout(flipT); clearTimeout(errT); clearTimeout(tickT); clearTimeout(kickT);
+      alive = false; clearTimeout(pollT); closeSock(); clearTimeout(flipT); clearTimeout(errT); clearTimeout(tickT); clearTimeout(kickT);
       document.removeEventListener("visibilitychange", onVis);
       themeObs.disconnect(); fitObs.disconnect(); window.removeEventListener("resize", fit); zoomEl.remove(); o.boardCol.parentElement.style.gridTemplateColumns = o.boardCol.parentElement.style.marginRight = o.panel.style.justifySelf = o.panel.style.width = o.boardCol.parentElement.style.columnGap = ""; restoreTitle();
       box.remove(); panel.remove(); mv.remove(); style.remove();

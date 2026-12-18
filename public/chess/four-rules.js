@@ -179,5 +179,6 @@
     const nums = new Set(); while (nums.size < 4) nums.add(1 + Math.floor(Math.random() * 99));
     return a.slice(0, 4).map((n, i) => n + "-" + String([...nums][i]).padStart(2, "0")); }
   const api = { N, SEATS, TEAM, onBoard, initial, legal, allLegal, move, resign, inCheck, kingOf, sqName, san, clone, CALLSIGNS, drawCalls };
-  if (typeof module !== "undefined") module.exports = api; else root.FourRules = api;
+  if (typeof module !== "undefined") module.exports = api;
+  root.FourRules = api;   // always on globalThis too: bundlers (wrangler) wrap this file as CommonJS, and lib/four-table.js reads the global
 })(typeof globalThis !== "undefined" ? globalThis : this);

@@ -1,112 +1,187 @@
-// TANOMATE 4 Player online. One Durable Object per game keeps the moves and pushes them to every player live.
-// The chess page (on Vercel) talks to this Worker: POST /games makes a room, GET /games/:id/ws joins it.
-import RULES from "./rules.js";   // same rules file as the chess page (CommonJS / browser global)
+// TANOMATE 4 Player online, Cloudflare version: one Durable Object per table.
+// Same HTTP API as the Vercel function (api/4p.js), so the page works with either:
+//   POST /api/4p?a=create  body { ffa, token }  -> { id }
+//   GET  /api/4p?id=..&token=..&v=N&pv=..      -> full state, or { same: true } if nothing changed
+//   POST /api/4p?a=claim|leave|ready|open|rules|swap|move|resign|rematch|kick|vote  body { id, token, ... }
+// Plus the reason to be here: GET /api/4p/ws?id=..&token=.. opens a WebSocket, and every change is pushed to every
+// player the moment it happens (no 1.5s polling). An open socket also counts as "this player is here".
+// The table logic is lib/four-table.js, shared with the Vercel function. Every move is checked with four-rules.js.
 import { DurableObject } from "cloudflare:workers";
-const R = RULES || globalThis.FourRules;
+import {
+  TTL_S, ONLINE_MS, LOBBY_DROP_MS, OPEN_AFTER_MS, KICK_SHOW_MS,
+  newId, norm, makeTable, seatOf, touch, act, view, presenceKey,
+} from "../../lib/four-table.js";
+const R = globalThis.FourRules;
 
-const IDLE_MS = 7 * 24 * 3600 * 1000;   // a room with no activity for 7 days is deleted
-const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type" };
-const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "Content-Type": "application/json", ...CORS } });
-const newId = () => { const a = "abcdefghjkmnpqrstuvwxyz23456789", b = crypto.getRandomValues(new Uint8Array(8)); return [...b].map((x) => a[x % a.length]).join(""); };
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type",
+  "Cache-Control": "no-store",
+};
+const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+const CLOSED = "This table has closed. Start a new one.";
 
 export default {
   async fetch(req, env) {
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
     const url = new URL(req.url);
-    if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
-    if (url.pathname === "/" ) return json({ ok: true, service: "tanomate-4p" });
-    if (req.method === "POST" && url.pathname === "/games") {
-      const id = newId();
-      const stub = env.GAME.get(env.GAME.idFromName(id));
-      await stub.init(id);
-      return json({ id });
+    const path = url.pathname.replace(/\/+$/, "");
+    if (path !== "/api/4p" && path !== "/api/4p/ws") return json({ error: "Not found." }, 404);
+    const q = Object.fromEntries(url.searchParams);
+    let body = {};
+    if (req.method === "POST") { try { body = await req.json(); } catch (e) { body = {}; } }
+    const token = String(q.token || body.token || "").slice(0, 64);
+    const table = (id) => env.GAME.get(env.GAME.idFromName(id));
+    try {
+      if (req.method === "POST" && q.a === "create") {
+        for (let i = 0; i < 5; i++) {
+          const id = newId();
+          if (await table(id).create(id, token, !!body.ffa)) return json({ id });
+        }
+        return json({ error: "Busy, try again." }, 409);
+      }
+      const id = String(q.id || body.id || "");
+      if (!/^[a-z0-9]{8}$/.test(id)) return json({ error: "Bad table link." }, 400);
+      if (path === "/api/4p/ws") {
+        if (req.headers.get("Upgrade") !== "websocket") return json({ error: "Expected a WebSocket." }, 426);
+        return table(id).fetch(req);
+      }
+      if (req.method === "GET") { const out = await table(id).get(token, Number(q.v || 0), q.pv || ""); return json(out.body, out.status); }
+      if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
+      if (token.length < 16) return json({ error: "Bad token." }, 400);
+      const out = await table(id).act(q.a, body, token);
+      return json(out.body, out.status);
+    } catch (e) {
+      return json({ error: "Game server unavailable." }, 503);
     }
-    const m = url.pathname.match(/^\/games\/([a-z0-9]{8})\/(ws|state)$/);
-    if (!m) return json({ error: "not found" }, 404);
-    const stub = env.GAME.get(env.GAME.idFromName(m[1]));
-    if (m[2] === "state") return json(await stub.snapshot(null));
-    if (req.headers.get("Upgrade") !== "websocket") return json({ error: "expected websocket" }, 426);
-    return stub.fetch(req);
   },
 };
 
 export class Game extends DurableObject {
-  async init(id) { await this.ctx.storage.put("g", { id, moves: [], seats: {}, over: null, created: Date.now() }); await this.touch(); }
-  async load() { return (await this.ctx.storage.get("g")) || null; }
-  async touch() { await this.ctx.storage.setAlarm(Date.now() + IDLE_MS); }
-  async alarm() { for (const ws of this.ctx.getWebSockets()) try { ws.close(4000, "expired"); } catch (e) {} await this.ctx.storage.deleteAll(); }
-
-  // rebuild the position from the saved moves (cheap, and the rules code is the single source of truth)
-  replay(g) {
-    let st = R.initial();
-    for (const mv of g.moves) { const m = R.legal(st, mv.from[0], mv.from[1]).find((x) => x.to[0] === mv.to[0] && x.to[1] === mv.to[1]); if (!m) break; st = R.move(st, m); }
-    if (g.over && !st.over) st.over = g.over;
-    return st;
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.g = undefined;   // the table, loaded from storage on first use (and again after the object wakes from hibernation)
   }
-  async snapshot(token) {
-    const g = await this.load(); if (!g) return { error: "gone" };
-    const you = Object.keys(g.seats).find((s) => g.seats[s].token === token) || null;
-    const seats = {}; for (const s of R.SEATS) seats[s] = g.seats[s] ? { taken: true, name: g.seats[s].name || "", online: this.isOnline(g.seats[s].token) } : { taken: false };
-    const st = this.replay(g);
-    return { type: "state", id: g.id, you, seats, moves: g.moves, turn: st.turn, over: st.over ? { result: st.over.result, loser: st.over.loser, winners: st.over.winners || null } : null };
+  async load() {
+    if (this.g === undefined) { const g = await this.ctx.storage.get("g"); this.g = g ? norm(g) : null; }
+    return this.g;
   }
-  isOnline(token) { return this.ctx.getWebSockets().some((w) => (w.deserializeAttachment() || {}).token === token); }
+  async save() { this.g.active = Date.now(); await this.ctx.storage.put("g", this.g); await this.plan(); }
 
+  // tokens with an open socket right now
+  liveTokens() {
+    const set = new Set();
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws === this.closing || ws.readyState > 1) continue;   // a socket that is closing doesn't count
+      const a = ws.deserializeAttachment(); if (a && a.token) set.add(a.token);
+    }
+    return set;
+  }
+  // an open socket = here: refresh those seats' "last seen" so the shared logic (12s online, 30s lobby drop) sees them
+  mark(now) {
+    const live = this.liveTokens();
+    for (const s of R.SEATS) if (this.g.seats[s] && live.has(this.g.seats[s].token) && !this.g.left[s]) this.g.seen[s] = now;
+  }
+  out(token) { const vw = view(this.g, token); vw.pv = presenceKey(vw); return vw; }
+  // push every connected player their own view (each one sees "you", host, etc. for their seat)
+  broadcast() {
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws === this.closing) continue;
+      const a = ws.deserializeAttachment() || {};
+      try { ws.send(JSON.stringify(this.out(a.token))); } catch (e) {}
+    }
+  }
+
+  async create(id, token, ffa) {
+    if (await this.load()) return false;   // that id is taken
+    this.g = makeTable(id, token, ffa);
+    await this.save();
+    return true;
+  }
+
+  async get(token, v, pv) {
+    if (!(await this.load())) return { status: 404, body: { error: CLOSED } };
+    const now = Date.now();
+    this.mark(now);
+    const before = presenceKey(view(this.g, token));
+    if (touch(this.g, token, now)) { this.g.v++; await this.save(); this.broadcast(); }
+    else { this.g.active = now; await this.ctx.storage.put("g", this.g); }   // presence alone: no new version
+    const vw = this.out(token);
+    if (before !== vw.pv) this.broadcast();
+    if (v === this.g.v && pv === vw.pv && !vw.startIn && !vw.kick && !vw.kickRes) return { status: 200, body: { same: true } };
+    return { status: 200, body: vw };
+  }
+
+  async act(a, body, token) {
+    if (!(await this.load())) return { status: 404, body: { error: CLOSED } };
+    const now = Date.now();
+    this.mark(now);
+    const res = act(this.g, a, body || {}, token, now);
+    if (res && res.error) return { status: res.status || 400, body: { error: res.error } };
+    this.g.v++;
+    await this.save();
+    this.broadcast();
+    return { status: 200, body: this.out(token) };
+  }
+
+  // WebSocket: hibernation API, so an idle table costs nothing while players think
   async fetch(req) {
-    const g = await this.load(); if (!g) return new Response("gone", { status: 404 });
-    const token = (new URL(req.url).searchParams.get("token") || "").slice(0, 64);
-    if (token.length < 16) return new Response("bad token", { status: 400 });
+    if (!(await this.load())) return json({ error: CLOSED }, 404);
+    const url = new URL(req.url);
+    const token = String(url.searchParams.get("token") || "").slice(0, 64);
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1]);
     pair[1].serializeAttachment({ token });
-    pair[1].send(JSON.stringify(await this.snapshot(token)));
-    await this.broadcastSeats();
+    const now = Date.now();
+    this.mark(now);
+    if (touch(this.g, token, now)) this.g.v++;
+    await this.save();
+    this.broadcast();   // the new socket gets the table right away; everyone else sees this player come online
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
-  async broadcastSeats() { for (const ws of this.ctx.getWebSockets()) { const { token } = ws.deserializeAttachment() || {}; try { ws.send(JSON.stringify(await this.snapshot(token))); } catch (e) {} } }
-  err(ws, msg) { try { ws.send(JSON.stringify({ type: "error", msg })); } catch (e) {} }
-
-  async webSocketMessage(ws, raw) {
-    let msg; try { msg = JSON.parse(raw); } catch (e) { return; }
-    const { token } = ws.deserializeAttachment() || {};
-    const g = await this.load(); if (!g) return this.err(ws, "This game has expired.");
-    const mine = Object.keys(g.seats).find((s) => g.seats[s].token === token);
-    if (msg.type === "claim") {
-      const s = msg.seat;
-      if (!R.SEATS.includes(s)) return this.err(ws, "No such seat.");
-      if (mine) return this.err(ws, "You already have a seat.");
-      if (g.seats[s]) return this.err(ws, "That seat was just taken.");
-      g.seats[s] = { token, name: String(msg.name || "").slice(0, 20) };
-      await this.ctx.storage.put("g", g); await this.touch(); return this.broadcastSeats();
-    }
-    if (msg.type === "move") {
-      if (!mine) return this.err(ws, "Take a seat first.");
-      const st = this.replay(g);
-      if (st.over) return this.err(ws, "The game is over.");
-      if (st.turn !== mine) return this.err(ws, "Not your turn.");
-      if (R.SEATS.some((s) => !g.seats[s])) return this.err(ws, "Waiting for all four players.");
-      const from = msg.from, to = msg.to;
-      if (!Array.isArray(from) || !Array.isArray(to)) return;
-      const m = R.legal(st, from[0], from[1]).find((x) => x.to[0] === to[0] && x.to[1] === to[1]);
-      if (!m) return this.err(ws, "Illegal move.");
-      g.moves.push({ from: m.from, to: m.to });
-      await this.ctx.storage.put("g", g); await this.touch();
-      const n = R.move(st, m);
-      const out = JSON.stringify({ type: "move", move: { from: m.from, to: m.to }, by: mine, n: g.moves.length });
-      for (const w of this.ctx.getWebSockets()) try { w.send(out); } catch (e) {}
-      if (n.over) await this.broadcastSeats();
-      return;
-    }
-    if (msg.type === "resign") {
-      if (!mine) return;
-      const st = this.replay(g); if (st.over) return;
-      g.over = { result: "resign", loser: mine, winners: R.TEAM[mine] === 0 ? ["W", "E"] : ["S", "N"] };
-      await this.ctx.storage.put("g", g); return this.broadcastSeats();
-    }
-    if (msg.type === "rematch") {
-      if (!mine) return;
-      const st = this.replay(g); if (!st.over) return this.err(ws, "Finish this game first.");
-      g.moves = []; g.over = null; await this.ctx.storage.put("g", g); await this.touch(); return this.broadcastSeats();
-    }
+  async webSocketMessage(ws, msg) {
+    if (msg === "ping") { try { ws.send("pong"); } catch (e) {} }
   }
-  async webSocketClose(ws) { await this.broadcastSeats(); }
+  async webSocketClose(ws) { await this.gone(ws); }
+  async webSocketError(ws) { await this.gone(ws); }
+  async gone(ws) {
+    this.closing = ws;
+    try { ws.close(1000, "bye"); } catch (e) {}
+    if (!(await this.load())) { this.closing = null; return; }
+    // their seat keeps the time they were last here; the alarm flips them to Away (12s), frees a lobby seat (30s) or lets
+    // the host open it (2 min), and pushes each of those to the others
+    this.mark(Date.now());
+    await this.ctx.storage.put("g", this.g);
+    await this.plan();
+    this.closing = null;
+  }
+
+  // timers: the next moment something changes on its own (a vote runs out, a seat goes Away, the table expires)
+  async plan() {
+    if (!this.g) return;
+    const g = this.g, now = Date.now(), live = this.liveTokens(), t = [];
+    if (g.kick) t.push(g.kick.end);
+    if (g.kickRes) t.push(g.kickRes.at + KICK_SHOW_MS);
+    if (g.startAt && g.startAt > now) t.push(g.startAt);
+    for (const s of R.SEATS) {
+      if (!g.seats[s] || live.has(g.seats[s].token)) continue;
+      const seen = g.seen[s] || 0;
+      t.push(seen + ONLINE_MS, g.started ? seen + OPEN_AFTER_MS : seen + LOBBY_DROP_MS);
+    }
+    t.push((g.active || now) + TTL_S * 1000);
+    const next = Math.min(...t.filter((x) => x > now + 50));
+    if (Number.isFinite(next)) await this.ctx.storage.setAlarm(next + 100);
+  }
+  async alarm() {
+    if (!(await this.load())) return;
+    const now = Date.now();
+    if (!this.liveTokens().size && now - (this.g.active || 0) >= TTL_S * 1000) {   // 4h with nobody here: the table closes
+      await this.ctx.storage.deleteAll(); this.g = null; return;
+    }
+    this.mark(now);
+    if (touch(this.g, null, now)) { this.g.v++; await this.ctx.storage.put("g", this.g); }
+    this.broadcast();
+    await this.plan();
+  }
 }

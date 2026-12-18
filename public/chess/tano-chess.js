@@ -136,6 +136,10 @@ function quip(group, piece, san, n) {
   return line.replace("{piece}", PIECE_NAME[piece] || "piece").replace("{san}", san || "Ke2").replace("{n}", n);
 }
 const KILL_FX = true;          // glitch-tear animation when a piece is taken. false = off (captures look exactly like before)
+// 4 Player online game server. "" = the Vercel function on BASE (polls every 1.5s). A Cloudflare Worker address
+// (https://tanomate-4p.<subdomain>.workers.dev) = moves pushed live over a WebSocket. To try the Worker on one browser
+// first, run localStorage.setItem("tanomate-4p-api", "<worker address>") in the console ("" or removeItem = back to Vercel).
+const API_4P = "https://tanomate-4p.cdegaetadesign.workers.dev";   // tano, 2026-12-18: online trial on Cloudflare
 const KILL_FX_MS = 280;        // how long the tear lasts
 const CHECK_PULSE_S = 1.6;            // one slow breath every 1.6s on the king in check (lower = faster)
 const WIN_GLITCH_MS = 140;     // one on/off flash of the winning piece + dot (even rhythm, no easing)
@@ -1366,7 +1370,7 @@ function boot(base) {
       if (mode !== "four" || four) return;
       four = m.mount({ root, wrap, boardCol: $(".board-col"), panel: $(".panel"), pieces: TANO_PIECES, capIcon, base: BASE, invite: fourInvite,
         boardMax: BOARD_MAX, sidePad: MOBILE_SIDE_PAD, phoneMax: PIXEL_PIECES_BELOW, flipMs: DUO_FLIP_MS, hatchTile: HATCH_TILE, hatchS: HATCH_DRIFT_S,
-        checkS: CHECK_PULSE_S, small: SMALL_SIZE, mono: MONO_FONT, num: NUM_FONT, winMs: WIN_GLITCH_MS, winTimes: WIN_GLITCH_TIMES, killMs: KILL_FX_MS, dot, twoColAt: TWO_COLUMN_AT, board4Max: BOARD4_MAX });
+        checkS: CHECK_PULSE_S, small: SMALL_SIZE, mono: MONO_FONT, num: NUM_FONT, winMs: WIN_GLITCH_MS, winTimes: WIN_GLITCH_TIMES, killMs: KILL_FX_MS, api4p: API_4P, dot, twoColAt: TWO_COLUMN_AT, board4Max: BOARD4_MAX });
       fourInvite = null;
     }).catch((e) => { fourLoading = false; console.warn("[tanobot] 4 player didn't load", e); });
   }
