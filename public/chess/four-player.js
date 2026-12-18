@@ -63,7 +63,9 @@ const css = (o) => `
   .light .status .main.f4-you { color: var(--pink-dark); }
   /* board size: - / + under the board, right side. Default = biggest that fits the screen */
   /* - / + sit inside the board's empty bottom-left corner: left and bottom edges flush with the board's edges (tano); + on top */
-  .f4-zoom { position: absolute; left: 0; top: 0; display: flex; flex-direction: column-reverse; gap: 6px; z-index: 5; }
+  /* - / + live in the board's empty top-left corner and move with it; on a mouse they show only while you're over the board (tano, option D) */
+  .f4-zoom { position: absolute; left: 0; top: 0; display: flex; gap: 6px; z-index: 5; transition: opacity .2s; }
+  @media (hover: hover) { .f4-zoom { opacity: 0; } .f4-box:hover .f4-zoom, .f4-zoom:focus-within { opacity: 1; } }
   .f4-zoom button { position: relative; width: 16px; height: 16px; background: #767776; color: #fff; display: grid; place-items: center; }
   .f4-zoom button::before { content: ""; position: absolute; inset: -6px; }   /* bigger tap target, invisible */
   .f4-zoom button:disabled { opacity: .35; }
@@ -89,20 +91,19 @@ const css = (o) => `
   .f4-setup { display: grid; gap: 6px; }
   .f4-setup [hidden] { display: none !important; }
   .f4-slist { display: grid; max-width: none; }
-  .f4-sub { display: grid; border-top: 1px solid var(--btn-line); padding: .45rem 6px .45rem 1.4rem; position: relative; }   /* right padding only: the Teams / Free for all highlight stops short of the right edge (tano) */
-  .f4-sub::before { content: ""; position: absolute; left: .8rem; top: .9rem; bottom: .9rem; width: 1px; background: var(--btn-line); }
+  /* Teams / Free for all drop down under their row. 10px clear above and below; right padding so the highlight stops short of the edge (tano) */
+  .f4-sub { display: grid; border-top: 1px solid var(--btn-line); padding: 10px 6px 10px 26px; position: relative; }
+  /* bracket: its ticks point at the vertical center of the first and last option (set in draw) */
+  .f4-sub::before { content: ""; position: absolute; left: 12px; top: var(--bt, 10px); bottom: var(--bb, 10px); width: 6px; border: 1px solid var(--btn-line); border-right: 0; }
+  .f4-wopt .nm { justify-content: space-between; }
+  .f4-rv { display: inline-flex; align-items: center; gap: .5rem; font: 500 ${o.small}/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
+  .f4-chev { width: 10px; height: 10px; }
+  .f4-wopt[aria-expanded="true"] .f4-chev { transform: scaleY(-1); }
   .f4-sub + .mode-opt { border-top: 1px solid var(--btn-line); }
   .f4-sub .f4-ropt { padding: .5rem .8rem; border: 0; }
   .f4-sub .f4-ropt + .f4-ropt { border-top: 0; }
   .f4-ropt:disabled { opacity: .4; cursor: default; }
   .f4-ropt:disabled::after { animation: none !important; }
-  .f4-sbar { all: unset; box-sizing: border-box; display: flex; justify-content: space-between; align-items: center; width: 100%; border: 1px solid var(--btn-line);
-    padding: .65rem .8rem; cursor: pointer; position: relative; overflow: hidden; color: var(--fg); }
-  .f4-sbar svg { width: 10px; height: 10px; }
-  .f4-sbar[aria-expanded="true"] svg { transform: scaleY(-1); }
-  .f4-sbar::after { content: ""; position: absolute; inset: 0; pointer-events: none; }
-  .f4-sbar:hover::after { animation: glitch .45s steps(1, end) forwards; }
-  .light .f4-sbar:hover::after { animation: glitch-light .45s steps(1, end) forwards; }
   .f4-note { color: var(--mute); }
   .f4-seats { display: grid; border: 1px solid var(--btn-line); }
   .f4-seat { display: flex; align-items: center; gap: .7rem; padding: .55rem .8rem; min-height: 2.6rem; }
@@ -165,8 +166,8 @@ export function mount(o) {
   o.boardCol.prepend(box);
   const zoomEl = document.createElement("div");
   zoomEl.className = "f4-zoom";
-  zoomEl.innerHTML = `<button type="button" data-z="-1" aria-label="Smaller board"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="2" fill="currentColor"/></svg></button><button type="button" data-z="1" aria-label="Bigger board"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="2" fill="currentColor"/><rect x="5" y="2" width="2" height="8" fill="currentColor"/></svg></button>`;
-  o.boardCol.appendChild(zoomEl);   // in the board column, not the board: it stays put while the board zooms (tano)
+  zoomEl.innerHTML = `<button type="button" data-z="1" aria-label="Bigger board"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="2" fill="currentColor"/><rect x="5" y="2" width="2" height="8" fill="currentColor"/></svg></button><button type="button" data-z="-1" aria-label="Smaller board"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="2" fill="currentColor"/></svg></button>`;
+  box.appendChild(zoomEl);
   const boardEl = box.firstElementChild;
   boardEl.appendChild(bgEl);
   const cells = [];   // [r*14+c] -> { el, cls, pc }
@@ -180,7 +181,7 @@ export function mount(o) {
 
   // ── board size: as big as the column allows, but never taller than the window, so the whole board is always in view.
   // - / + scale it down from there (saved per browser)
-  let setupOpen = false;   // the folded Local / Online bar, opened by hand
+  let openW = null;   // which row (online / local) has its Teams / Free for all open; all closed at first (tano)
   const ZOOMS = [0.5, 0.6, 0.7, 0.8, 0.9, 1];
   let zi = ZOOMS.length - 1;
   try { const z = +localStorage.getItem("tanomate-4p-zoom"); if (ZOOMS.includes(z)) zi = ZOOMS.indexOf(z); } catch (e) {}
@@ -191,21 +192,26 @@ export function mount(o) {
     // two columns: the board column is exactly the board's width, so the panel sits right next to it (flush left, like the other modes)
     const layout = o.boardCol.parentElement, cs = getComputedStyle(layout);
     const grid = !phone && cs.display === "grid";
-    const colW = grid ? layout.clientWidth - (parseFloat(cs.columnGap) || 0) - 300 : o.boardCol.clientWidth, avail = colW + 2 * pad;
+    // the layout ends where the site's top nav ends (ABOUT); the panel is centered in the space right of the board (tano)
+    const nav = document.querySelector(".tn-nav");
+    layout.style.marginRight = "";
+    if (grid && nav) {
+      const over = Math.round(layout.getBoundingClientRect().right - nav.getBoundingClientRect().right);
+      if (over > 0 && over < 200) layout.style.marginRight = over + "px";
+    }
+    const PANEL_MIN = 300, GAP = 24;   // panel never narrower than 300, at least 24px clear of the board and of ABOUT
+    const colW = grid ? layout.clientWidth - PANEL_MIN - 2 * GAP : o.boardCol.clientWidth, avail = colW + 2 * pad;
     // height: the whole board in view on load, counting the page space above it (header, nav)
     const top = box.getBoundingClientRect().top + window.scrollY;
     const room = top < window.innerHeight * 0.4 ? window.innerHeight - top - (phone ? 8 : 16) : window.innerHeight - (phone ? 12 : 32);
     const base = Math.min(avail, room, 1000);
     const size = Math.max(160, Math.floor(base * ZOOMS[zi]));
     box.style.width = size + "px"; box.style.maxWidth = "none";
-    layout.style.gridTemplateColumns = grid ? `${size}px minmax(300px, 340px)` : "";
+    layout.style.gridTemplateColumns = grid ? `${size}px minmax(${PANEL_MIN + 2 * GAP}px, 1fr)` : "";
+    layout.style.columnGap = grid ? "0" : "";
+    o.panel.style.justifySelf = grid ? "center" : ""; o.panel.style.width = grid ? `min(340px, calc(100% - ${2 * GAP}px))` : "";
     box.style.marginLeft = box.style.marginRight = "";
     if (phone) box.style.marginLeft = Math.round((avail - size) / 2 - pad) + "px";   // phones: centered, edge to edge at full size
-    // - / + stay where the full-size board's bottom-left corner is, whatever the zoom
-    const full = Math.max(160, Math.floor(base));
-    o.boardCol.style.position = "relative"; o.boardCol.style.minHeight = full + "px";
-    zoomEl.style.left = (phone ? -pad : 0) + "px";
-    zoomEl.style.top = (full - zoomEl.offsetHeight) + "px";
     zoomEl.querySelector('[data-z="-1"]').disabled = zi === 0;
     zoomEl.querySelector('[data-z="1"]').disabled = zi === ZOOMS.length - 1;
   }
@@ -226,11 +232,10 @@ export function mount(o) {
   panel.className = "f4-panel";
   panel.innerHTML = `
     <div class="f4-setup">
-      <button type="button" class="f4-sbar" aria-expanded="false" hidden><span class="label lbl"></span><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.25L5 6.75L8.5 3.25" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="square"/></svg></button>
       <div class="mode-list f4-slist">
-        <button type="button" class="mode-opt f4-wopt" data-w="online"><span class="nm">Online</span><span class="ds">Invite 3 friends with a link.</span></button>
+        <button type="button" class="mode-opt f4-wopt" data-w="online" aria-expanded="false"><span class="nm">Online<span class="f4-rv"><span class="v"></span><svg class="f4-chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.25L5 6.75L8.5 3.25" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="square"/></svg></span></span><span class="ds">Invite 3 friends with a link.</span></button>
         <div class="f4-sub" data-for="online"><button type="button" class="mode-opt f4-ropt" data-r="teams"><span class="nm">Teams</span><span class="ds">2 vs 2. Partners sit across from each other.</span></button><button type="button" class="mode-opt f4-ropt" data-r="ffa"><span class="nm">Free for all</span><span class="ds">Every player for themselves. Last king standing.</span></button></div>
-        <button type="button" class="mode-opt f4-wopt" data-w="local"><span class="nm">Local</span><span class="ds">Pass and play on this screen.</span></button>
+        <button type="button" class="mode-opt f4-wopt" data-w="local" aria-expanded="false"><span class="nm">Local<span class="f4-rv"><span class="v"></span><svg class="f4-chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.25L5 6.75L8.5 3.25" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="square"/></svg></span></span><span class="ds">Pass and play on this screen.</span></button>
         <div class="f4-sub" data-for="local"><button type="button" class="mode-opt f4-ropt" data-r="teams"><span class="nm">Teams</span><span class="ds">2 vs 2. Partners sit across from each other.</span></button><button type="button" class="mode-opt f4-ropt" data-r="ffa"><span class="nm">Free for all</span><span class="ds">Every player for themselves. Last king standing.</span></button></div>
       </div>
     </div>
@@ -415,21 +420,26 @@ export function mount(o) {
     wasMine = mine; showTitle();
     subEl.innerHTML = sub;
 
-    // start flow (tano): pick Local or Online first, then its Teams / Free for all options drop down under it.
-    // Once a game is underway the whole thing folds into one bar ("Local · Teams") that opens it again
-    const underway = where === "local" ? st.history.length > 0 && !st.over : !!online();
-    const sbar = q(".f4-sbar");
-    sbar.hidden = !underway;
-    q(".f4-slist").hidden = underway && !setupOpen;
-    sbar.setAttribute("aria-expanded", String(!q(".f4-slist").hidden));
-    sbar.querySelector(".lbl").innerHTML = `${where === "local" ? "Local" : "Online"}<span class="mode-name">${(where === "local" ? st.ffa : online() ? st.ffa : ffaPref) ? "Free for all" : "Teams"}</span>`;
-    panel.querySelectorAll(".f4-wopt").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.w === where)));
+    // start flow (tano, option A): just Online and Local; each row shows its rule on the right (TEAMS / FFA).
+    // Clicking a row picks it and opens its Teams / Free for all; picking a rule keeps it open; clicking the row again closes it
+    const rowFfa = { local: !!localSt.ffa, online: online() ? !!st.ffa : ffaPref };
+    panel.querySelectorAll(".f4-wopt").forEach((b) => {
+      const k = b.dataset.w;
+      b.setAttribute("aria-pressed", String(k === where));
+      b.setAttribute("aria-expanded", String(openW === k && !(k === "online" && online())));
+      b.querySelector(".f4-rv .v").textContent = rowFfa[k] ? "FFA" : "Teams";
+    });
     // rules toggle: the local game's rules, or (online) what the next created game uses; hidden inside an online game.
     // Locked (greyed) once the first move is made, until the game ends or New game (same as White / Black in 2 player)
     const ruleFfa = where === "local" ? !!st.ffa : ffaPref;
     const ruleLock = where === "local" && st.history.length > 0 && !st.over;
-    panel.querySelectorAll(".f4-sub").forEach((d) => { d.hidden = d.dataset.for !== where || !!online(); });
+    panel.querySelectorAll(".f4-sub").forEach((d) => { d.hidden = d.dataset.for !== where || openW !== where || !!online(); });
     panel.querySelectorAll(".f4-ropt").forEach((b) => { b.setAttribute("aria-pressed", String((b.dataset.r === "ffa") === ruleFfa)); b.disabled = ruleLock; });
+    panel.querySelectorAll(".f4-sub:not([hidden])").forEach((d) => {
+      const os = d.querySelectorAll(".f4-ropt"), f = os[0], l = os[os.length - 1];
+      d.style.setProperty("--bt", (f.offsetTop + f.offsetHeight / 2) + "px");
+      d.style.setProperty("--bb", (d.clientHeight - l.offsetTop - l.offsetHeight / 2) + "px");
+    });
     // invite link
     invEl.hidden = !(online() && host && you && !full());   // host only, once they've picked a color, while a seat is free
     if (online() && lnkEl.value !== inviteUrl()) lnkEl.value = inviteUrl();   // a real text field: drag to select any part, scroll to see it all
@@ -684,9 +694,8 @@ export function mount(o) {
 
   // ── buttons ──
   panel.addEventListener("click", async (e) => {
-    if (e.target.closest(".f4-sbar")) { setupOpen = !setupOpen; draw(); return; }
     const w = e.target.closest(".f4-wopt");
-    if (w) { setupOpen = false; setWhere(w.dataset.w); return; }
+    if (w) { const k = w.dataset.w; openW = (k === where && openW === k) ? null : k; setWhere(k); return; }
     const rb = e.target.closest(".f4-ropt");
     if (rb) {
       if (rb.disabled) return;   // locked mid-game
@@ -748,7 +757,7 @@ export function mount(o) {
     destroy() {
       alive = false; clearTimeout(pollT); clearTimeout(flipT); clearTimeout(errT); clearTimeout(tickT);
       document.removeEventListener("visibilitychange", onVis);
-      themeObs.disconnect(); fitObs.disconnect(); window.removeEventListener("resize", fit); zoomEl.remove(); o.boardCol.parentElement.style.gridTemplateColumns = ""; o.boardCol.style.minHeight = o.boardCol.style.position = ""; restoreTitle();
+      themeObs.disconnect(); fitObs.disconnect(); window.removeEventListener("resize", fit); zoomEl.remove(); o.boardCol.parentElement.style.gridTemplateColumns = o.boardCol.parentElement.style.marginRight = o.panel.style.justifySelf = o.panel.style.width = o.boardCol.parentElement.style.columnGap = ""; restoreTitle();
       box.remove(); panel.remove(); mv.remove(); style.remove();
     },
   };
