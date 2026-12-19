@@ -657,6 +657,7 @@ const css = `
   .win-cta .btn { text-decoration: none; }
   .win-cta .btn.mail { background: ${PINK}; color: #ffffff; font-weight: 700; }
   .win-cta[hidden], .win-count[hidden] { display: none; }
+  .row-btns .btn[hidden] { display: none; }
   .win-count { font-variant-numeric: tabular-nums; }
 
   .seg { display: flex; gap: 6px; max-width: 100%; }
@@ -821,6 +822,7 @@ function buildUI() {
           <button class="btn primary" data-act="new"><span class="t">New game</span></button>
           <button class="btn" data-act="undo"><span class="t">Undo</span></button>
           <button class="btn" data-act="flip"><span class="t">Flip</span></button>
+          <button class="btn" data-act="pause" hidden><span class="t">Pause</span></button>
           <button class="btn" data-act="resign"><span class="t">Resign</span></button>
         </div>
         <div class="status" aria-live="polite"><div class="main t"></div><div class="sub"></div><div class="win-cta" hidden><a class="btn mail" target="_blank" rel="noopener"><span class="t">Email Chris \u2197</span></a></div></div>
@@ -1081,6 +1083,10 @@ function boot(base) {
     const locked = sideLocked();
     root.querySelectorAll(".side-seg button").forEach((b) => { b.setAttribute("aria-pressed", String(b.dataset.side === (over ? sidePref : me))); b.disabled = locked; });
     // 2 Player clock: pick it before the first move; after that it's locked until New game
+    // 2 Player clock: Pause / Resume next to Resign (tano); no moves while paused
+    const pb = root.querySelector('[data-act="pause"]');
+    pb.hidden = !(mode === "duo" && duoClk && duoClk.at && !over);
+    pb.querySelector(".t").textContent = duoClk && duoClk.paused ? "Resume" : "Pause";
     root.querySelectorAll(".duo-clock button").forEach((b) => { b.setAttribute("aria-pressed", String(b.dataset.dtc === (duoClk ? duoClk.tc : "off"))); b.disabled = h > 0 && !over; });
     tickDuo();
   }
@@ -1091,7 +1097,7 @@ function boot(base) {
     const on = mode === "duo" && !!duoClk;
     root.querySelectorAll(".caps .clk").forEach((e) => { e.hidden = !on; });
     if (!on) return;
-    const now = Date.now(), run = !over && duoClk.at ? chess.turn() : null;
+    const now = Date.now(), run = !over && duoClk.at && !duoClk.paused ? chess.turn() : null;
     if (run && duoClk.left[run] - (now - duoClk.at) <= 0) {
       duoClk.left[run] = 0;
       const win = run === "w" ? "b" : "w", name = (c) => (c === "w" ? "White" : "Black");
@@ -1198,7 +1204,7 @@ function boot(base) {
     if (chess.turn() !== me) botTurn(); else refreshStatus();
   }
   function tryMove(from, to, promotion) {
-    if (over || botBusy || chess.turn() !== me) return false;
+    if (over || botBusy || chess.turn() !== me || (mode === "duo" && duoClk && duoClk.paused)) return false;
     const legal = chess.moves({ square: from, verbose: true }).filter((m) => m.to === to);
     if (!legal.length) return false;
     if (legal.some((m) => m.promotion) && !promotion) { askPromotion(from, to); return true; }
@@ -1360,7 +1366,7 @@ function boot(base) {
   }
   function ownPiece(sq) { const p = sq && chess.get(sq); return p && p.color === me; }
   boardWrap.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || over || botBusy || chess.turn() !== me || !promo.hidden) return;
+    if (e.button !== 0 || over || botBusy || chess.turn() !== me || !promo.hidden || (mode === "duo" && duoClk && duoClk.paused)) return;
     const sq = sqFromPoint(e.clientX, e.clientY);
     if (!sq) return;
     if (selected && selected !== sq && !ownPiece(sq)) { if (!tryMove(selected, sq)) { selected = null; render(false); } return; }
@@ -1469,10 +1475,16 @@ function boot(base) {
     const b = e.target.closest("button"); if (!b || b.disabled) return;
     const act = b.dataset.act;
     if (act === "new") newGame();
+    if (act === "pause" && mode === "duo" && duoClk && duoClk.at && !over) {
+      const now = Date.now(), c = chess.turn();
+      if (duoClk.paused) { duoClk.paused = false; duoClk.at = now; status(`${c === "w" ? "White" : "Black"} to move`, "Clock running."); }
+      else { duoClk.left[c] = Math.max(0, duoClk.left[c] - (now - duoClk.at)); duoClk.at = now; duoClk.paused = true; selected = null; render(false); status("Paused", "Tap Resume to start the clock again."); }
+      save(); updateButtons(); return;
+    }
     if (act === "flip") { orient = orient === "w" ? "b" : "w"; render(false); save(); }
     if (act === "undo") {   // one take-back per game (tano's rule), and none once the game is over
       if (over) return;
-      if (mode === "duo") { selected = null; chess.undo(); if (!chess.history().length) duoClk = freshDuoClk(); else if (duoClk) duoClk.at = Date.now(); me = chess.turn(); orient = me; render(false); save(); refreshStatus(); return; }
+      if (mode === "duo") { selected = null; chess.undo(); if (!chess.history().length) duoClk = freshDuoClk(); else if (duoClk) { duoClk.at = Date.now(); duoClk.paused = false; } me = chess.turn(); orient = me; render(false); save(); refreshStatus(); return; }
       if (undosLeft < 1) return;
       undosLeft--;
       gameId++; botBusy = false; boardWrap.classList.remove("busy"); dot.classList.remove("think");

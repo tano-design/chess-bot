@@ -241,6 +241,7 @@ const css = (o) => `
   @keyframes f4-hz { to { background-position: 22.63px 0; } }
   .f4-band .hz > span { position: relative; height: 30px; display: flex; align-items: center; padding: 0 10px; background: var(--hc); color: #111; white-space: nowrap; min-width: 0; }
   .f4-band .nm { font-weight: 700; font-size: 1.15rem; letter-spacing: .02em; text-transform: uppercase; line-height: 1; overflow: hidden; }
+  .f4-band .hz.paused::before { animation-play-state: paused; }   /* paused clock: the stripes stop too */
   .f4-band .lb { flex: none; font: 500 ${o.small}/1 ${o.mono}; letter-spacing: .06em; text-transform: uppercase; }
   .f4-band .hz.mine::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 2px #111; animation: f4-turn 1.3s ease-in-out infinite; pointer-events: none; }
   .f4-band .segs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
@@ -384,6 +385,7 @@ export function mount(o) {
       <button class="btn" type="button" data-act="undo"><span class="t">Undo</span></button>
       <button class="btn primary" type="button" data-act="ready"><span class="t">Ready</span></button>
       <button class="btn primary" type="button" data-act="rematch"><span class="t">Rematch</span></button>
+      <button class="btn" type="button" data-act="pause"><span class="t">Pause</span></button>
       <button class="btn" type="button" data-act="resign"><span class="t">Resign</span></button>
       <button class="btn" type="button" data-act="leave"><span class="t">Leave table</span></button>
     </div>
@@ -506,7 +508,7 @@ export function mount(o) {
   }
   const full = () => R.SEATS.every((s) => seats[s] && seats[s].taken);
   const online = () => where === "online" && gid;
-  const canMove = () => !st.over && (where === "local" || (online() && you && st.turn === you && started && !counting() && !kick));
+  const canMove = () => !st.over && ((where === "local" && !(localClk && localClk.paused)) || (online() && you && st.turn === you && started && !counting() && !kick));
   const taken = () => R.SEATS.filter((s) => seats[s] && seats[s].taken);
   const here = () => taken().filter((s) => seats[s].online && !seats[s].left);
 
@@ -609,7 +611,7 @@ export function mount(o) {
     const c = loc ? localClk : clk;
     if (!c) return;
     const now = Date.now(), at = loc ? c.at : clkAt;
-    const run = st.over || (!loc && kick) || (loc && !at) ? null : loc ? st.turn : c.run;
+    const run = st.over || (!loc && kick) || (loc && (!at || c.paused)) ? null : loc ? st.turn : c.run;
     // local: the player up runs out of time = out, like resigning (Teams: their teammate plays on)
     if (loc && run && c.left[run] - (now - at) <= 0) {
       const was = st.turn;
@@ -697,7 +699,9 @@ export function mount(o) {
       hzEl.classList.toggle("mine", mine);
       const who = st.ffa ? NAME(st.turn) : TEAM_NAME(R.TEAM[st.turn]);
       hzEl.firstElementChild.textContent = mine ? "Your move" : who;
-      hzEl.lastElementChild.textContent = mine ? who : "To move";
+      const paused = where === "local" && localClk && localClk.paused;
+      hzEl.lastElementChild.textContent = paused ? "Paused" : mine ? who : "To move";
+      hzEl.classList.toggle("paused", !!paused);
       hzEl.setAttribute("aria-label", mine ? "Your move" : `${S[st.turn][1]}, ${who}, to move`);
       bandEl.querySelectorAll(".segs i").forEach((e) => {
         const k = e.dataset.s;
@@ -824,6 +828,9 @@ export function mount(o) {
     btn("undo").hidden = !loc;
     btn("undo").disabled = !st.history.length;
     btn("rematch").hidden = !(online() && you && st.over);
+    // local clock: Pause / Resume next to Resign (tano); the board is frozen while paused
+    btn("pause").hidden = !(loc && localClk && localClk.at && !st.over);
+    btn("pause").querySelector(".t").textContent = localClk && localClk.paused ? "Resume" : "Pause";
     btn("resign").hidden = !(loc || (online() && you && started && !st.over && !counting() && !(st.out && st.out[you])));
     btn("resign").disabled = !!st.over || (loc && !st.history.length);
     btn("leave").hidden = !online();
@@ -1121,11 +1128,17 @@ export function mount(o) {
     if (!b || b.disabled) return;
     const a = b.dataset.act;
     if (a === "new") { st = localSt = R.initial(ffaPref); localCall = R.drawCalls(); localClk = freshClk(); sel = null; targets = []; view = "S"; saveLocal(); draw(); }
-    if (a === "undo") { const h = st.history[st.history.length - 1]; if (!h) return; st = localSt = h.prev; if (!st.history.length) localClk = freshClk(); else if (localClk) localClk.at = Date.now(); sel = null; targets = []; view = st.turn; saveLocal(); draw(); }
+    if (a === "undo") { const h = st.history[st.history.length - 1]; if (!h) return; st = localSt = h.prev; if (!st.history.length) localClk = freshClk(); else if (localClk) { localClk.at = Date.now(); localClk.paused = false; } sel = null; targets = []; view = st.turn; saveLocal(); draw(); }
+    if (a === "pause" && where === "local" && localClk && localClk.at && !st.over) {
+      const now = Date.now();
+      if (localClk.paused) { localClk.paused = false; localClk.at = now; }
+      else { localClk.left[st.turn] = Math.max(0, localClk.left[st.turn] - (now - localClk.at)); localClk.at = now; localClk.paused = true; sel = null; targets = []; }
+      saveLocal(); draw(); return;
+    }
     if (a === "resign") {
       if (where === "local") {
         const was = st.turn;
-        st = localSt = R.resign(st, st.turn); if (localClk && localClk.at) localClk.at = Date.now(); sel = null; targets = []; saveLocal(); draw();
+        st = localSt = R.resign(st, st.turn); if (localClk && localClk.at) { localClk.at = Date.now(); localClk.paused = false; } sel = null; targets = []; saveLocal(); draw();
         if (st.turn !== was) turnTo(st.turn);
       }
       else send("resign", {});
