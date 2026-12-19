@@ -423,11 +423,12 @@ export function mount(o) {
     const n = THEME_KEYS.length, k = THEME_KEYS[(THEME_KEYS.indexOf(themeKey()) + +b.dataset.th + n) % n];
     if (where === "online" && gid) { tblTheme = k; send("theme", { theme: k }); }   // the host's pick, for the whole table
     else { themePref = k; try { localStorage.setItem(THEME_KEY, k); } catch (e2) {} }
-    peekUntil = 0;
-    if (R.SEATS.some(empty)) {   // pieces are grey here: light them up in the new colors for a moment
-      peekUntil = Date.now() + 2600; clearTimeout(peekT); peekT = setTimeout(() => { peekUntil = 0; boardEl.classList.remove("f4-tpk"); draw(); }, 2650);
-      boardEl.classList.remove("f4-tpk"); void boardEl.offsetWidth; boardEl.classList.add("f4-tpk");
-    }
+    // the new colors flick on with a short glitch (only for whoever changed it: the host online). Grey pieces (the lobby's
+    // empty seats, Local before rules) light up in the new colors for a moment, then go grey again (tano 12-19)
+    peekUntil = 0; clearTimeout(peekT);
+    if (R.SEATS.some(empty)) { peekUntil = Date.now() + 2600; peekT = setTimeout(() => { peekUntil = 0; draw(); }, 2650); }
+    boardEl.classList.remove("f4-tpk"); void boardEl.offsetWidth; boardEl.classList.add("f4-tpk");
+    clearTimeout(tpkT); tpkT = setTimeout(() => boardEl.classList.remove("f4-tpk"), 400);
     draw();
   });
   zoomEl.addEventListener("click", (e) => {
@@ -612,8 +613,8 @@ export function mount(o) {
   const gone = (s) => !!(st.out && st.out[s]) || (st.over && st.over.result === "resign" && st.over.loser === s);
   // online, before the game: a color stays grey until a player takes it, so you can see who's at the table (tano)
   // picking a color theme while the pieces are grey (before a table / before rules): show the colors for a moment (tano)
-  let peekUntil = 0, peekT = null;
-  const empty = (s) => Date.now() < peekUntil ? false : (where === "local" && !localPicked) || (where === "online" && (!gid || (!started && !(seats[s] && seats[s].taken))));   // grey until there's a player (online) or rules (local)
+  let peekUntil = 0, peekT = null, tpkT = null;
+  const empty = (s) => Date.now() < peekUntil ? false : (where === "local" && !localPicked) || (where === "online" && gid && !started && !(seats[s] && seats[s].taken));   // grey until there's a player (online lobby) or rules (local). Before a table: full colors, so you can see the theme (tano 12-19)
   function drawBoard() {
     const face = where === "local" ? view : (you || "S");
     let rot = ROT[face];
