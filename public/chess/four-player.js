@@ -23,6 +23,8 @@ const OUTLINE = { dark: "#0e0e0e", light: "#191919" };
 const KING_CROSS = { light: "#191919" };   // light mode: every king's cross is solid black, same as the 2 player board (tano). Dark: cross = body color
 const DEAD = { dark: "#4a4a4c", light: "#b3b3b3" };       // free for all: a knocked-out player's pieces turn grey (anyone can take them)
 const CLOCK_NAME = (k) => ({ "5+3": "Blitz 5+3", "10+5": "Rapid 10+5", "15+10": "Classic 15+10" })[k] || "No clock";   // clock picker (tano picked option C: same menu as Online / Local)
+const PAUSE_ICON = '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><rect x="2" y="1" width="3" height="10" fill="currentColor"/><rect x="7" y="1" width="3" height="10" fill="currentColor"/></svg>';
+const PLAY_ICON = '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 1 L11 6 L3 11 Z" fill="currentColor"/></svg>';
 const OUT_WORD = { mate: "Mated", stalemate: "Stuck", resign: "Resigned", kingtaken: "King taken", kicked: "Kicked", time: "Time" };   // piece outline, same as the 2 player board
 // names: random callsigns per table (R.CALLSIGNS, tano). Teams: call[0] = S + N, call[1] = W + E. Free for all: call[i] = seat SEATS[i]
 const ROT = { S: 0, W: -90, N: -180, E: -270 };          // board turn so that seat sits at the bottom
@@ -394,7 +396,7 @@ export function mount(o) {
       <button class="btn" type="button" data-act="undo"><span class="t">Undo</span></button>
       <button class="btn primary" type="button" data-act="ready"><span class="t">Ready</span></button>
       <button class="btn primary" type="button" data-act="rematch"><span class="t">Rematch</span></button>
-      <button class="btn" type="button" data-act="pause"><span class="t">Pause</span></button>
+      <button class="btn ic" type="button" data-act="pause" aria-label="Pause clock" title="Pause"><span class="t">${PAUSE_ICON}</span></button>
       <button class="btn" type="button" data-act="resign"><span class="t">Resign</span></button>
       <button class="btn" type="button" data-act="leave"><span class="t">Leave table</span></button>
     </div>
@@ -846,7 +848,8 @@ export function mount(o) {
     btn("rematch").hidden = !(online() && you && st.over);
     // local clock: Pause / Resume next to Resign (tano); the board is frozen while paused
     btn("pause").hidden = !(loc && localClk && localClk.at && !st.over);
-    btn("pause").querySelector(".t").textContent = localClk && localClk.paused ? "Resume" : "Pause";
+    { const pb = btn("pause"), pz = !!(localClk && localClk.paused), k = pz ? "r" : "p";
+      if (pb.dataset.ic !== k) { pb.dataset.ic = k; pb.querySelector(".t").innerHTML = pz ? PLAY_ICON : PAUSE_ICON; pb.setAttribute("aria-label", pz ? "Resume clock" : "Pause clock"); pb.title = pz ? "Resume" : "Pause"; } }
     btn("resign").hidden = !(loc || (online() && you && started && !st.over && !counting() && !(st.out && st.out[you])));
     btn("resign").disabled = !!st.over || (loc && !st.history.length);
     btn("leave").hidden = !online();
