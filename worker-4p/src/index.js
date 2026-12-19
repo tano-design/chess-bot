@@ -37,7 +37,7 @@ export default {
       if (req.method === "POST" && q.a === "create") {
         for (let i = 0; i < 5; i++) {
           const id = newId();
-          if (await table(id).create(id, token, !!body.ffa, body.tc)) return json({ id });
+          if (await table(id).create(id, token, !!body.ffa, body.tc, body.theme)) return json({ id });
         }
         return json({ error: "Busy, try again." }, 409);
       }
@@ -93,9 +93,9 @@ export class Game extends DurableObject {
     }
   }
 
-  async create(id, token, ffa, tc) {
+  async create(id, token, ffa, tc, theme) {
     if (await this.load()) return false;   // that id is taken
-    this.g = makeTable(id, token, ffa, tc);
+    this.g = makeTable(id, token, ffa, tc, theme);
     await this.save();
     return true;
   }

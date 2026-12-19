@@ -19,6 +19,30 @@ const TEAM_COLORS = {
   dark:  { S: ["#eba965", "Light orange"], N: ["#b9631d", "Dark orange"], W: ["#adb874", "Light olive"], E: ["#6c7545", "Dark olive"] },
   light: { S: ["#f7b878", "Light orange"], N: ["#d06f22", "Dark orange"], W: ["#c3cc8f", "Light olive"], E: ["#858f55", "Dark olive"] },
 };
+// color themes (tano 2026-12-19): one word each, and every word has a Teams set and a Free for all set. Cosmetic only.
+// Picked with the word + arrows flush in the board's bottom-right corner (the mirror of - / + in the top-left); once the
+// game starts the arrows fade and the word stays as a grey label. Online the host picks for the whole table.
+// Colors are the dark site's; the light site gets the same hues a step brighter so they still pop on the pale board.
+// Standard keeps the hand-tuned colors above. Never a neutral grey: grey means knocked out. Same keys as lib/four-table.js
+const THEME_SETS = [
+  ["standard", "Standard"],
+  ["signal", "Signal", ["#f2a65a", "#c4601a", "#a3c0d8", "#55799a"], ["Light orange", "Dark orange", "Light steel", "Dark steel"],
+    ["#ece7dc", "#e2533f", "#45b58a", "#f0b13a"], ["White", "Red", "Green", "Amber"]],
+  ["hazard", "Hazard", ["#ecc84e", "#a98a1e", "#ddd6c6", "#958d7c"], ["Light yellow", "Dark yellow", "Light bone", "Dark bone"],
+    ["#eccb4c", "#e8692e", "#f1f1f1", "#3e9ea6"], ["Yellow", "Orange", "White", "Teal"]],
+  ["arctic", "Arctic", ["#a8dbe8", "#4d97ae", "#d6d2f2", "#8a80c8"], ["Light ice", "Dark ice", "Light frost", "Dark frost"],
+    ["#f3f3ee", "#9fd4e6", "#5b7fd6", "#a597e0"], ["White", "Ice", "Cobalt", "Frost"]],
+  ["neon", "Neon", ["#80ecd0", "#2ea88a", "#bda4ff", "#7752d8"], ["Light green", "Dark green", "Light violet", "Dark violet"],
+    ["#62e1ef", "#b385ff", "#b9e04c", "#ff8a66"], ["Cyan", "Violet", "Lime", "Coral"]],
+  ["ember", "Ember", ["#f2c24f", "#b08a22", "#ec7a5c", "#a9402a"], ["Light gold", "Dark gold", "Light red", "Dark red"],
+    ["#f2c24f", "#e47b2c", "#c9432f", "#e2dbcb"], ["Gold", "Orange", "Red", "Bone"]],
+];
+const lighter = (hex, t) => { const n = parseInt(hex.slice(1), 16); return "#" + [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v + (255 - v) * t).toString(16).padStart(2, "0")).join(""); };
+const set4 = (cols, names, light) => Object.fromEntries(["S", "N", "W", "E"].map((s, i) => [s, [light ? lighter(cols[i], 0.18) : cols[i], names[i]]]));
+const THEMES = {};
+for (const [k, name, tc, tn, fc, fn] of THEME_SETS) THEMES[k] = k === "standard" ? { name, teams: TEAM_COLORS, ffa: SEAT_COLORS }
+  : { name, teams: { dark: set4(tc, tn), light: set4(tc, tn, true) }, ffa: { dark: set4(fc, fn), light: set4(fc, fn, true) } };
+const THEME_KEYS = THEME_SETS.map((t) => t[0]), THEME_KEY = "tanomate-4p-theme";
 const OUTLINE = { dark: "#0e0e0e", light: "#191919" };
 const KING_CROSS = { light: "#191919" };   // light mode: every king's cross is solid black, same as the 2 player board (tano). Dark: cross = body color
 const DEAD = { dark: "#4a4a4c", light: "#b3b3b3" };       // free for all: a knocked-out player's pieces turn grey (anyone can take them)
@@ -72,6 +96,19 @@ const css = (o) => `
   .f4-zoom button::before { content: ""; position: absolute; inset: -6px; }   /* bigger tap target, invisible */
   .f4-zoom button:disabled { opacity: .35; }
   .f4-zoom svg { width: 12px; height: 12px; display: block; }
+  /* color theme: flush bottom-right, the mirror of - / + (top-left). A box the size of the 3x3 empty corner, so it never
+     runs into the back rank; when the board is small (phones) the word sits above the arrows */
+  .f4-thm { position: absolute; right: 0; bottom: 0; width: calc(300% / 14); height: calc(300% / 14); z-index: 5; container-type: size; pointer-events: none; }
+  .f4-thm .in { position: absolute; right: 0; bottom: 0; display: flex; align-items: center; gap: 6px; pointer-events: auto; }
+  .f4-thm .w { font: 500 ${o.small}/16px ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--fg); white-space: nowrap; transition: color .3s; user-select: none; -webkit-user-select: none; }
+  .f4-thm .b { display: flex; gap: 6px; max-width: 40px; overflow: visible; transition: max-width .35s ease, opacity .2s ease, margin .35s ease; }
+  .f4-thm button { position: relative; width: 16px; height: 16px; background: #767776; color: #fff; display: grid; place-items: center; flex: none; }
+  .f4-thm button::before { content: ""; position: absolute; inset: -6px; }   /* bigger tap target, invisible */
+  .f4-thm svg { width: 10px; height: 10px; display: block; }
+  .f4-thm.lk .b { max-width: 0; opacity: 0; margin-left: -6px; overflow: hidden; pointer-events: none; }   /* game on: arrows go, the word slides flush right */
+  .f4-thm.lk .w { color: var(--mute); }
+  @container (max-width: 120px) { .f4-thm .w { font-size: 9px; line-height: 12px; letter-spacing: .02em; } .f4-thm .in { flex-direction: column; align-items: flex-end; gap: 4px; } .f4-thm.lk .b { margin-left: 0; max-height: 0; } }
+  @media (prefers-reduced-motion: reduce) { .f4-thm .b, .f4-thm .w { transition: none; } }
   .f4-sq.f4d { background: transparent; }
   .f4-sq.f4v { cursor: pointer; }
   .f4-sq svg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; transition: transform .6s cubic-bezier(.6,0,.2,1); }
@@ -311,6 +348,11 @@ export function mount(o) {
   zoomEl.className = "f4-zoom";
   zoomEl.innerHTML = `<button type="button" data-z="1" aria-label="Bigger board"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="2" fill="currentColor"/><rect x="5" y="2" width="2" height="8" fill="currentColor"/></svg></button><button type="button" data-z="-1" aria-label="Smaller board"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="2" fill="currentColor"/></svg></button>`;
   box.appendChild(zoomEl);
+  const thmEl = document.createElement("div");
+  thmEl.className = "f4-thm";
+  thmEl.innerHTML = `<div class="in"><span class="w" aria-live="polite"></span><span class="b"><button type="button" data-th="-1" aria-label="Previous color theme"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M6.5 1.5L3 5l3.5 3.5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="square"/></svg></button><button type="button" data-th="1" aria-label="Next color theme"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M3.5 1.5L7 5 3.5 8.5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="square"/></svg></button></span></div>`;
+  box.appendChild(thmEl);
+  const thmW = thmEl.querySelector(".w");
   const cmpEl = document.createElement("div");
   cmpEl.className = "f4-cmp"; cmpEl.hidden = true; cmpEl.setAttribute("aria-hidden", "true");
   const MARK = '<path class="mk" d="M50 9 L59 24 L41 24 Z"/>';   // a bit smaller than v1 so it clears the time at the bottom
@@ -373,6 +415,13 @@ export function mount(o) {
     zoomEl.querySelector('[data-z="-1"]').disabled = zi === 0;
     zoomEl.querySelector('[data-z="1"]').disabled = zi === ZOOMS.length - 1;
   }
+  thmEl.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-th]"); if (!b || !canTheme()) return;
+    const n = THEME_KEYS.length, k = THEME_KEYS[(THEME_KEYS.indexOf(themeKey()) + +b.dataset.th + n) % n];
+    if (where === "online" && gid) { tblTheme = k; send("theme", { theme: k }); }   // the host's pick, for the whole table
+    else { themePref = k; try { localStorage.setItem(THEME_KEY, k); } catch (e2) {} }
+    draw();
+  });
   zoomEl.addEventListener("click", (e) => {
     const b = e.target.closest("[data-z]"); if (!b || b.disabled) return;
     zi = Math.max(0, Math.min(ZOOMS.length - 1, zi + +b.dataset.z));
@@ -431,6 +480,10 @@ export function mount(o) {
   let pref = {};
   try { pref = JSON.parse(localStorage.getItem(PREF_KEY) || "{}") || {}; } catch (e) {}
   let localCall = null;   // same device game callsigns (saved with the game)
+  let themePref = "standard";   // color theme for your next game (local, or a table you create)
+  try { const t = localStorage.getItem(THEME_KEY); if (THEME_KEYS.includes(t)) themePref = t; } catch (e) {}
+  let localTheme = null;   // the local game's theme, fixed at its first move
+  let tblTheme = "standard";   // online table's theme (the host's pick)
   let where = "online";   // 4 Player always opens on Online (tano); a saved local game waits under Local
   let ffaPref = !!pref.ffa;   // rules for the next game: teams or free for all
   const CLOCK_OPTS = ["5+3", "10+5", "15+10", "off"];   // minutes each + seconds added per move (same list as lib/four-table.js)
@@ -484,7 +537,12 @@ export function mount(o) {
   function closeSock() { clearTimeout(sockT); clearInterval(pingT); if (sock) { const ws = sock; sock = null; try { ws.close(); } catch (e) {} } }
 
   const theme = () => (wrap.classList.contains("light") ? "light" : "dark");
-  const C = () => (st.ffa ? SEAT_COLORS : TEAM_COLORS)[theme()];
+  // which color theme is showing: the table's online, the game's own once a local game is underway, else your pick
+  const themeKey = () => (where === "online" && gid ? tblTheme : where === "local" && localSt.history.length && localTheme ? localTheme : themePref);
+  const C = () => (THEMES[themeKey()] || THEMES.standard)[st.ffa ? "ffa" : "teams"][theme()];
+  const pal = () => theme() + themeKey();   // cache key part: light/dark + color theme
+  // the theme can change before the game only: local until the first move, online by the host in the lobby (or before a table)
+  const canTheme = () => (where === "local" ? !localSt.history.length : !gid || (host && !started));
   // shown game's callsigns: online = the table's, same device = drawn per local game
   const names = () => (where === "online" && gid ? call : localCall) || ["Team A", "Team B", "Team C", "Team D"];
   const TEAM_NAME = (t) => names()[t];
@@ -522,11 +580,13 @@ export function mount(o) {
       if (!h) return null;
       localCall = Array.isArray(h.call) && h.call.length === 4 ? h.call : null;
       localClk = h.clk && TC_MS[h.clk.tc] && h.clk.left ? h.clk : null;
+      localTheme = THEME_KEYS.includes(h.theme) ? h.theme : null;
       return replay(h.moves || [], null, h.ffa);
     } catch (e) { return null; }
   }
   function saveLocal() {
-    try { localStorage.setItem(LOCAL_KEY, JSON.stringify({ ffa: !!localSt.ffa, call: localCall, clk: localClk, moves: localSt.history.map((h) => (h.resign ? { resign: h.seat, flag: h.flag || undefined } : { from: h.from, to: h.to })) })); } catch (e) {}
+    if (!localSt.history.length) localTheme = null; else if (!localTheme) localTheme = themePref;   // the first move fixes the game's theme
+    try { localStorage.setItem(LOCAL_KEY, JSON.stringify({ ffa: !!localSt.ffa, call: localCall, clk: localClk, theme: localTheme, moves: localSt.history.map((h) => (h.resign ? { resign: h.seat, flag: h.flag || undefined } : { from: h.from, to: h.to })) })); } catch (e) {}
   }
 
   // ── drawing ──
@@ -563,7 +623,7 @@ export function mount(o) {
       if (targets.some((m) => m.to + "" === k)) cls.push(p ? "f4take" : "f4hint");
       const cell = cells[r * 14 + c], cn = cls.join(" ");
       if (cell.cls !== cn) { cell.el.className = cn; cell.cls = cn; }
-      const dead = p && (p.dead || gone(p.s) || empty(p.s)), pk = p ? `${p.s}${p.t}${dead ? 1 : 0}${rot}${theme()}${st.ffa ? 1 : 0}` : "";
+      const dead = p && (p.dead || gone(p.s) || empty(p.s)), pk = p ? `${p.s}${p.t}${dead ? 1 : 0}${rot}${pal()}${st.ffa ? 1 : 0}` : "";
       if (cell.pc !== pk) {
         let svg = svgCache.get(pk);
         if (svg === undefined) { svg = p ? pieceSvg(p.s, p.t, -rot, dead) : ""; if (svgCache.size > 400) svgCache.clear(); svgCache.set(pk, svg); }
@@ -718,6 +778,11 @@ export function mount(o) {
 
   function draw() {
     drawBoard();
+    { const k = themeKey(), lk = !canTheme(), nm = (THEMES[k] || THEMES.standard).name;
+      if (thmW.textContent !== nm) thmW.textContent = nm;
+      thmEl.classList.toggle("lk", lk);
+      thmEl.querySelectorAll("button").forEach((b) => { b.disabled = lk; b.tabIndex = lk ? -1 : 0; });
+      thmEl.title = lk ? "Colors are set for this game" : ""; }
     const S = C();
     const teams = st.ffa ? "Last king standing wins." : "";
     const outs = Object.keys(st.out || {});
@@ -1025,6 +1090,7 @@ export function mount(o) {
     banned = !!m.banned; creator = !!m.creator; hostSeat = m.hostSeat || null;
     if (!host || started || (swapPick && !(m.seats[swapPick] && m.seats[swapPick].taken))) swapPick = null;
     kick = m.kick || null; kickEnd = kick ? Date.now() + kick.left : 0; spared = m.spared || [];
+    tblTheme = THEME_KEYS.includes(m.theme) ? m.theme : "standard";
     tc = m.tc || "off"; clk = m.clock || null; clkAt = Math.max(Date.now(), m.startIn ? Date.now() + m.startIn : 0);   // the mover's time starts after the countdown
     if (m.kickRes) { kickRes = m.kickRes; kickResEnd = Date.now() + m.kickRes.left; }
     if (kick) kMenu = null;
@@ -1052,7 +1118,7 @@ export function mount(o) {
     if (!online() || (!kick && !res)) { kickEl.hidden = true; kickKey = ""; return; }
     const t = kick ? kick.t : res.t;
     const me = you || (banned ? t : null);   // the kicked player has no seat any more, but the card still speaks to them
-    const key = kick ? `v${t}${kick.n}${kick.voted}${me}${theme()}` : `r${t}${res.r}${me}${theme()}`;
+    const key = kick ? `v${t}${kick.n}${kick.voted}${me}${pal()}` : `r${t}${res.r}${me}${pal()}`;
     kickEl.hidden = false;
     if (key !== kickKey) {
       kickKey = key;
@@ -1080,7 +1146,7 @@ export function mount(o) {
     if (now < winUntil) { kickEl.hidden = true; kickKey = ""; goT = setTimeout(drawKick, winUntil - now + 30); return; }   // let the winning kings glitch first
     if (goClosed === okey) { kickEl.hidden = true; kickKey = ""; peekEl.hidden = false; return; }
     const here = taken(), n = here.filter((s) => seats[s].rematch).length, tot = here.length, mine = !!(seats[you] && seats[you].rematch);
-    const key = `o${okey}${n}${tot}${mine}${host}${theme()}`;
+    const key = `o${okey}${n}${tot}${mine}${host}${pal()}`;
     kickEl.hidden = false;
     if (key === kickKey) return;
     kickKey = key;
@@ -1275,7 +1341,7 @@ export function mount(o) {
       b.disabled = true;
       try {
         const tok = newToken();   // the creator's token = the table's host
-        const r = await fetch(`${API}?a=create`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ffa: ffaPref, tc: tcPref, token: tok }) });
+        const r = await fetch(`${API}?a=create`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ffa: ffaPref, tc: tcPref, theme: themePref, token: tok }) });
         const j = await r.json();
         if (j.id) { try { localStorage.setItem("tanomate-4p-token-" + j.id, tok); } catch (e3) {} join(j.id); } else err(j.error || "Couldn't create a game.");
       } catch (e2) { err("Couldn't reach the game server."); }
