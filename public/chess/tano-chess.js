@@ -26,6 +26,7 @@ const SMALL_SIZE = "0.85rem";
 const DUO_CLOCKS = ["5+3", "10+5", "15+10", "off"];
 const DUO_TC_MS = { "5+3": [300000, 3000], "10+5": [600000, 5000], "15+10": [900000, 10000] };
 const DUO_CLOCK_KEY = "tanomate-duo-clock";
+const DUO_CLOCK_NAME = { "5+3": "Blitz 5+3", "10+5": "Rapid 10+5", "15+10": "Classic 15+10", off: "No clock" };   // tano picked option C: same menu as 4 Player's Online / Local
 const HEADER_SIZE = "1.6rem";         // header line under TANOMATE, same size as the TanoLLM greeting
 const BOARD_MAX = "min(680px, calc(100vh - 3rem))"; // biggest the board gets on desktop (also never taller than the window)
 const BOARD4_MAX = "min(1000px, calc(100vh - 2rem))"; // 4 Player: 14 squares wide, so it can grow bigger (tano: was hard to see)
@@ -509,7 +510,25 @@ const css = `
   .caps .clk.run { color: var(--fg); }
   .caps .clk.low { color: var(--pink, #e47bf9); }
   .wrap:not(.duo) .duo-clock { display: none !important; }   /* 2 Player only */
-  .duo-clock { margin-top: 6px; }
+  .duo-clock { margin-top: 6px; width: 100%; max-width: 26rem; border: 1px solid var(--btn-line); box-sizing: border-box; }
+  .dc-list .mode-opt { width: 100%; box-sizing: border-box; }
+  .duo-clock .dc-head .nm { justify-content: space-between; width: 100%; }
+  .dc-v { display: inline-flex; align-items: center; gap: .5rem; font: 500 ${SMALL_SIZE}/1 ${MONO_FONT}; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
+  .dc-chev { width: 10px; height: 10px; }
+  .dc-head[aria-expanded="true"] .dc-chev { transform: scaleY(-1); }
+  .dc-head:disabled .dc-chev { visibility: hidden; }
+  .dc-head:disabled { cursor: default; }
+  .dc-sub { display: grid; border-top: 1px solid var(--btn-line); padding: 10px 6px 10px 26px; position: relative; }
+  .dc-sub[hidden] { display: none; }
+  .dc-sub::before { content: ""; position: absolute; left: 12px; top: 28px; bottom: 28px; width: 6px; border: 1px solid var(--btn-line); border-right: 0; }
+  .dc-sub .dc-opt { display: grid; grid-template-columns: 1fr auto; align-items: center; padding: .6rem .8rem; border: 0 !important; transition: background-color .22s ease; }
+  .dc-sub .dc-opt::after { display: none !important; }
+  .dc-opt:hover { background-color: color-mix(in srgb, var(--fg) 7%, transparent); }
+  .dc-opt .ck { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--btn-line); display: grid; place-items: center; }
+  .dc-opt .ck svg { width: 10px; height: 10px; display: block; opacity: 0; }
+  .dc-opt[aria-pressed="true"] { background: var(--field); }
+  .dc-opt[aria-pressed="true"] .ck { background: var(--fg); box-shadow: none; }
+  .dc-opt[aria-pressed="true"] .ck svg { opacity: 1; color: var(--bg); }
   .caps .grp { display: flex; align-items: flex-end; }
   .caps svg { height: ${CAP_H}px; flex: none; display: block; overflow: visible; stroke: var(--bg); stroke-width: 70; stroke-linejoin: miter; paint-order: stroke; }   /* no outline: the page-color stroke only shows where pieces overlap, as a cut gap */
   /* captured pieces keep their real colors from the board */
@@ -816,7 +835,7 @@ function buildUI() {
           <div class="seg side-seg" role="group" aria-label="Play as">
             <button data-side="w" aria-pressed="true"><span class="t">White</span></button><button data-side="b" aria-pressed="false"><span class="t">Black</span></button>
           </div>
-          <div class="seg duo-clock" role="group" aria-label="Clock">${DUO_CLOCKS.map((k) => `<button data-dtc="${k}" aria-pressed="false"><span class="t">${k === "off" ? "No clock" : k}</span></button>`).join("")}</div>
+          <div class="dc-list duo-clock"><button class="mode-opt dc-head" type="button" aria-expanded="false"><span class="nm">Clock<span class="dc-v"><span class="v"></span><svg class="dc-chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.25L5 6.75L8.5 3.25" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="square"/></svg></span></span></button><div class="dc-sub" hidden>${DUO_CLOCKS.map((k) => `<button class="mode-opt dc-opt" type="button" data-dtc="${k}" aria-pressed="false"><span class="nm">${DUO_CLOCK_NAME[k]}</span><span class="ck" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M1.8 5.2L4 7.3L8.3 2.8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="square"/></svg></span></button>`).join("")}</div></div>
         </div>
         <div class="row-btns">
           <button class="btn primary" data-act="new"><span class="t">New game</span></button>
@@ -855,6 +874,7 @@ function boot(base) {
   let mode = "bot";            // "bot" = vs Tano, "duo" = two people on one device (legal moves, no bot)
   let duoTc = "off"; try { const v = localStorage.getItem(DUO_CLOCK_KEY); if (DUO_CLOCKS.includes(v)) duoTc = v; } catch (e) {}
   const freshDuoClk = () => (DUO_TC_MS[duoTc] ? { tc: duoTc, left: { w: DUO_TC_MS[duoTc][0], b: DUO_TC_MS[duoTc][0] }, at: 0 } : null);
+  let dcOpen = false;   // 2 Player clock menu open (stays open after a pick, like 4 Player's Teams / FFA)
   let duoClk = null, duoClkT = 0;   // { tc, left: ms per color as of `at`, at: when the mover's time started (0 = no move yet) }
   let orient = "w";
   // captured material rows under the board (replaced the eval bar: it gave the game away)
@@ -1087,7 +1107,10 @@ function boot(base) {
     const pb = root.querySelector('[data-act="pause"]');
     pb.hidden = !(mode === "duo" && duoClk && duoClk.at && !over);
     pb.querySelector(".t").textContent = duoClk && duoClk.paused ? "Resume" : "Pause";
-    root.querySelectorAll(".duo-clock button").forEach((b) => { b.setAttribute("aria-pressed", String(b.dataset.dtc === (duoClk ? duoClk.tc : "off"))); b.disabled = h > 0 && !over; });
+    { const cur = duoClk ? duoClk.tc : "off", can = !(h > 0 && !over), hd = root.querySelector(".dc-head"), sub = root.querySelector(".dc-sub");
+      hd.querySelector(".v").textContent = DUO_CLOCK_NAME[cur];
+      hd.disabled = !can; hd.setAttribute("aria-expanded", String(can && dcOpen)); sub.hidden = !(can && dcOpen);
+      sub.querySelectorAll("[data-dtc]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.dtc === cur))); }
     tickDuo();
   }
   // 2 Player clock: ticks the White / Black times; running out loses (a draw if the other side can't mate)
@@ -1460,9 +1483,12 @@ function boot(base) {
     newGame();
   });
   root.querySelector(".duo-clock").addEventListener("click", (e) => {
-    const b = e.target.closest("button"); if (!b || b.disabled) return;
+    const hd = e.target.closest(".dc-head");
+    if (hd) { if (!hd.disabled) { dcOpen = !dcOpen; updateButtons(); } return; }
+    const b = e.target.closest("[data-dtc]"); if (!b) return;
+    if (chess.history().length && !over) return;
     duoTc = b.dataset.dtc; try { localStorage.setItem(DUO_CLOCK_KEY, duoTc); } catch (e2) {}
-    if (!chess.history().length || over) newGame(); else updateButtons();
+    newGame();
   });
   root.querySelector(".side-seg").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
