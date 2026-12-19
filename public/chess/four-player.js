@@ -421,12 +421,8 @@ export function mount(o) {
   thmEl.addEventListener("click", (e) => {
     const b = e.target.closest("[data-th]"); if (!b || !canTheme()) return;
     const n = THEME_KEYS.length, k = THEME_KEYS[(THEME_KEYS.indexOf(themeKey()) + +b.dataset.th + n) % n];
-    if (where === "online" && gid) { tblTheme = k; send("theme", { theme: k }); }   // the host's pick, for the whole table
-    else { themePref = k; try { localStorage.setItem(THEME_KEY, k); } catch (e2) {} }
-    // the new colors flick on with a short glitch (only for whoever changed it: the host online). Grey pieces (the lobby's
-    // empty seats, Local before rules) light up in the new colors for a moment, then go grey again (tano 12-19)
-    peekUntil = 0; clearTimeout(peekT);
-    if (R.SEATS.some(empty)) { peekUntil = Date.now() + 2600; peekT = setTimeout(() => { peekUntil = 0; draw(); }, 2650); }
+    themePref = k; try { localStorage.setItem(THEME_KEY, k); } catch (e2) {}   // picked before a table (online) or before the first move (local); a lobby is locked to its theme (tano 12-19)
+    // the new colors flick on with a short glitch
     boardEl.classList.remove("f4-tpk"); void boardEl.offsetWidth; boardEl.classList.add("f4-tpk");
     clearTimeout(tpkT); tpkT = setTimeout(() => boardEl.classList.remove("f4-tpk"), 400);
     draw();
@@ -551,7 +547,7 @@ export function mount(o) {
   const C = () => (THEMES[themeKey()] || THEMES.standard)[st.ffa ? "ffa" : "teams"][theme()];
   const pal = () => theme() + themeKey();   // cache key part: light/dark + color theme
   // the theme can change before the game only: local until the first move, online by the host in the lobby (or before a table)
-  const canTheme = () => (where === "local" ? !localSt.history.length : !gid || (host && !started));
+  const canTheme = () => (where === "local" ? !localSt.history.length : !gid);   // online: only before the table exists, never in the lobby (tano 12-19)
   // shown game's callsigns: online = the table's, same device = drawn per local game
   const names = () => (where === "online" && gid ? call : localCall) || ["Team A", "Team B", "Team C", "Team D"];
   const TEAM_NAME = (t) => names()[t];
@@ -613,8 +609,8 @@ export function mount(o) {
   const gone = (s) => !!(st.out && st.out[s]) || (st.over && st.over.result === "resign" && st.over.loser === s);
   // online, before the game: a color stays grey until a player takes it, so you can see who's at the table (tano)
   // picking a color theme while the pieces are grey (before a table / before rules): show the colors for a moment (tano)
-  let peekUntil = 0, peekT = null, tpkT = null;
-  const empty = (s) => Date.now() < peekUntil ? false : (where === "local" && !localPicked) || (where === "online" && gid && !started && !(seats[s] && seats[s].taken));   // grey until there's a player (online lobby) or rules (local). Before a table: full colors, so you can see the theme (tano 12-19)
+  let tpkT = null;
+  const empty = (s) => where === "online" && gid && !started && !(seats[s] && seats[s].taken);   // grey only for empty lobby seats. Local always shows the theme colors, picked or not (tano 12-19)   // grey until there's a player (online lobby) or rules (local). Before a table: full colors, so you can see the theme (tano 12-19)
   function drawBoard() {
     const face = where === "local" ? view : (you || "S");
     let rot = ROT[face];
