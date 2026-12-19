@@ -14,7 +14,44 @@ I built it as an easter egg for my portfolio site. It learned from 598 of my own
 - **House rules.** It never plays obvious troll moves, like a knight on the rim or an early edge-pawn push. The only king walk it allows is the bongcloud; otherwise it castles like a responsible adult. It always takes back after a trade, and it almost always grabs free material.
 - **It talks.** One-liners react to what actually happened on the board: a hung piece, a rook-pawn opening, a lost endgame. Some are real stats from my games, like the fact that I resign 73% of the games I lose.
 - **No server, no cost.** Everything runs in the visitor's browser. Stockfish runs as WebAssembly in a background worker, and nothing is sent anywhere while you play.
-- **Win counter.** Beat it and you're added to the "visitors who've beaten Chris" count. That's the only server call: a tiny Vercel function backed by Redis, limited to one counted win per visitor every 6 hours.
+- **Win counter.** Beat it and you're added to the "visitors who've beaten Chris" count. That's the only server call the bot makes: a tiny Vercel function backed by Redis, limited to one counted win per visitor every 6 hours.
+
+## Other modes
+
+The **Mode** bar under the intro switches between three ways to play:
+
+- **Tano**: the bot described above.
+- **2 Player**: two people on one device. The board turns to whoever is up, with an optional chess clock.
+- **4 Player**: four people on a 14x14 board, online or on one screen. Described below.
+
+## 4 Player
+
+Four-player chess on the classic cross-shaped board (14x14 with the corners cut off). Pick **Teams** ("Two teams, two kings each. Take one down to win.") or **Free for all** ("Four kings. One survives.").
+
+### Online: one link, four phones
+
+- **One invite link.** The host creates a table and shares a single `play.tanodsgn.com/play?t=…` link. Message apps show a chess-board preview card, and the link lands people straight on the board.
+- **Lobby.** Everyone picks a free seat and taps **Ready**. When all four are ready there's a 3, 2, 1 countdown, and a random player moves first. Players get random callsigns like `WRAITH-03` instead of typed names, and the host wears a pink crown.
+- **Chess clocks.** The host picks Blitz 5+3, Rapid 10+5 (default), Classic 15+10 or no clock. The time shows in a compass ring in the board's corner that drains in the mover's color. Running out of time counts as resigning.
+- **Teams rule.** If a player resigns, times out or gets kicked, only that player is out. Their pieces turn grey and anyone can take them, and their teammate plays on alone. A team loses when both players are out or the last one standing is mated. This is a deliberate change from chess.com's rules, so one dropped connection doesn't end the game for your partner.
+- **Free for all.** A player who is mated, stalemated, resigns or loses their king is out, and their grey pieces stay on the board as blocks anyone can take. Last player left wins.
+- **Real life happens.** A player whose page goes quiet shows as Away. The other three can vote to kick (clocks pause during the vote), and after 2 minutes away the host can open the seat so someone else can take it over. Tables close after 4 hours with nobody there, and Rejoin only shows up if your last table is still live.
+- **Game over.** A results card shows the winner and a live Rematch tally that needs all four votes. The host can also send everyone back to the lobby with the same seats and change the rules or clock.
+
+### Local: one screen
+
+Pass-and-play for four people on one device. The board turns (quick fade) to whoever is up, with an optional clock and a Pause button.
+
+### Color themes
+
+Six one-word themes, each with a Teams palette and a Free for all palette: **Standard, Signal, Hazard, Arctic, Neon, Ember.** No swatches: the picker is just the word and two small arrows in the board's empty bottom-right corner, mirroring the zoom buttons in the top-left. Online, the theme is picked before the table is created and stays locked for the game. Grey is never a theme color, because grey means a player is out.
+
+### How online play works
+
+- **Cloudflare Worker + Durable Objects.** Each table is its own Durable Object, and every player holds a WebSocket. A move is checked on the server and pushed to all four players in about a tenth of a second. Idle tables hibernate and cost nothing; alarms run the Away, kick-vote and table-expiry timers.
+- **The server is the referee.** The rules (`four-rules.js`) and table logic (`lib/four-table.js`) are plain JavaScript shared by the browser, the Worker and a Vercel fallback (`api/4p.js` + Redis, polling), so the same code decides what's legal everywhere.
+- **Light on the page.** The 4 Player code only downloads when someone picks 4 Player, so the bot stays fast for everyone else.
+- **Tested.** `worker-4p` has rule tests plus a fuzz test that plays random games to the end and checks the rules never break.
 
 ## What's inside
 
@@ -25,11 +62,17 @@ I built it as an easter egg for my portfolio site. It learned from 598 of my own
 | `public/chess/embed.js` | Drops the game into a page on my Cargo site |
 | `public/chess/stockfish.*` | The Stockfish 19 chess engine (WebAssembly) |
 | `api/wins.js` | The win counter |
+| `public/chess/four-player.js` | 4 Player board, lobby, clocks and themes (loaded only when picked) |
+| `public/chess/four-rules.js` | 4 Player rules (Teams and Free for all), shared by browser and server |
+| `lib/four-table.js` | 4 Player table logic: seats, Ready, clocks, kick votes, rematch |
+| `worker-4p/` | The Cloudflare Worker that runs online tables (see its README) |
+| `api/4p.js` | Vercel fallback for online tables (polling + Redis) |
+| `api/play.js` | Invite link page with the chess-board preview card |
 
 ## Design
 
 - **Custom piece set.** I drew the pieces myself, from aviation hardware: mostly the rotor head assemblies of the RAH-66 Comanche and the AH-64 Apache. One heavy stroke weight, a shared base and two details at most per piece, so each one reads at 45 pixels.
-- **Tactical board.** Drifting halftone on the dark squares, a hairline grid, corner-bracket reticles on the selected piece and capture targets, crosshairs for legal moves, and a thin eval bar under the board.
+- **Tactical board.** Drifting halftone on the dark squares, a hairline grid, corner-bracket reticles on the selected piece and capture targets, crosshairs for legal moves, and rows of captured pieces for each side. The eval bar is still there, hidden behind a small "EVAL +" toggle.
 - **Matches the site.** Monument Grotesk and OCR-A type, the site's colors and glitch effects, and it follows the light/dark toggle (gunmetal and bone in dark mode).
 
 ## Credits
