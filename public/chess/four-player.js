@@ -276,6 +276,11 @@ const css = (o) => `
   .light .f4-cmp.mine .cl, .light .f4-cmp .cl.hot, .light .f4-cmp .ct.low { fill: var(--pink-dark); }
   .f4-cmp .ct.off { fill: var(--mute); }
   .f4-cmp .cl.hot { animation: f4-turn 0.9s steps(2, jump-none) infinite; }
+  /* local (tano, 2026-12-19): only with a clock. No marker, no turning: the board already turns to the player up, so the
+     ring is just their color + time. It drains clockwise from 12 like a timer and fades over to the next player each turn */
+  .f4-cmp.loc .gh, .f4-cmp.loc .mg, .f4-cmp.loc .trail { display: none; }
+  .f4-cmp.swap svg { animation: f4-cswap .32s ease-out; }
+  @keyframes f4-cswap { from { opacity: 0; } to { opacity: 1; } }
   .f4-cmp .ring { fill: none; stroke: var(--mute); stroke-width: 1.25; opacity: .8; }
   .f4-cmp .trail { fill: none; stroke: var(--ac); stroke-width: 3; opacity: 0; transition: opacity .45s ease; }
   .f4-cmp .trail.on { opacity: .9; transition: none; }
@@ -285,7 +290,7 @@ const css = (o) => `
   .f4-cmp .lock { animation: f4-lock .34s steps(1); }
   @keyframes f4-lock { 0% { opacity: .15; } 25% { opacity: 1; } 45% { opacity: .25; } 65% { opacity: 1; } 80% { opacity: .5; } 100% { opacity: 1; } }
   .f4-cmp.mine .ring { stroke: var(--ac); opacity: 1; animation: f4-turn 1.3s ease-in-out infinite; }
-  @media (prefers-reduced-motion: reduce) { .f4-band .hz::before, .f4-band .hz.mine::after, .f4-cmp.mine .ring, .f4-cmp .cl.hot { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .f4-band .hz::before, .f4-band .hz.mine::after, .f4-cmp.mine .ring, .f4-cmp .cl.hot, .f4-cmp.swap svg { animation: none; } }
   @media (prefers-reduced-motion: reduce) { .f4-sq.f4win::after { animation: none; background: color-mix(in srgb, var(--pink) 45%, transparent); } }
 `;
 
@@ -602,7 +607,7 @@ export function mount(o) {
 
   // heading ring: glide the short way round, trail + two ghosts behind, then a stepped lock-in flicker
   const CMP_BASE = { N: 0, E: 90, S: 180, W: 270 };   // each seat's side on the unturned board, clockwise from the top
-  let cmpA = null, cmpRaf = 0, cmpNow = 0, cmpFrac = 1, cmpSeen = { k: "", at: 0 }, cmpT = 0;   // cmpNow: angle drawn right now
+  let cmpA = null, cmpRaf = 0, cmpNow = 0, cmpFrac = 1, cmpSeen = { k: "", at: 0 }, cmpT = 0, cmpLastK = "";   // cmpNow: angle drawn right now
   const cmpPt = (a) => { const t = a * Math.PI / 180; return [(50 + 46 * Math.sin(t)).toFixed(2), (50 - 46 * Math.cos(t)).toFixed(2)]; };
   const cmpArc = (a0, a1) => { const [x0, y0] = cmpPt(a0), [x1, y1] = cmpPt(a1), d = a1 - a0; return `M${x0} ${y0} A46 46 0 ${Math.abs(d) > 180 ? 1 : 0} ${d > 0 ? 1 : 0} ${x1} ${y1}`; };
   const cmpEase = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -627,17 +632,36 @@ export function mount(o) {
   }
 
   // time band on the ring: centered on the marker, half-width = 180° x share of the starting time left (never under 4°)
+  // local: what's left runs from the drained edge clockwise back to 12 (empties clockwise from 12, like a timer)
   function cmpBand() {
-    if (!clk || !TC_MS[tc]) { cmpTm.setAttribute("d", ""); return; }
+    const loc = where === "local";
+    if (loc ? !localClk : !clk || !TC_MS[tc]) { cmpTm.setAttribute("d", ""); return; }
+    if (cmpFrac >= 0.9995) { cmpTm.setAttribute("d", "M50 4 A46 46 0 1 1 49.99 4"); return; }
+    if (loc) { cmpTm.setAttribute("d", cmpFrac <= 0 ? "" : cmpArc(360 * (1 - cmpFrac), 360)); return; }
     const h = Math.max(4, 180 * cmpFrac);
-    cmpTm.setAttribute("d", h >= 180 ? "M50 4 A46 46 0 1 1 49.99 4" : cmpArc(cmpNow - h, cmpNow + h));
+    cmpTm.setAttribute("d", cmpArc(cmpNow - h, cmpNow + h));
   }
+  // local clock: time left for seat k right now
+  const locLeft = (k) => { const c = localClk, run = c && c.at && !c.paused && !st.over ? st.turn : null; return c.left[k] - (k === run ? Math.max(0, Date.now() - c.at) : 0); };
   // compass text: the mover's time in the middle (no clock: how long this turn has taken so far), one line under it
   function cmpText() {
     clearTimeout(cmpT);
     if (cmpEl.hidden) return;
     const now = Date.now(), k = st.turn, mine = cmpEl.classList.contains("mine");
     const inCheck = !st.over && R.inCheck(st, k);
+    if (where === "local") {
+      if (!localClk) return;
+      const left = locLeft(k);
+      cmpFrac = Math.min(1, Math.max(0, left / TC_MS[localClk.tc][0]));
+      cmpBand();
+      cmpCt.textContent = fmtClk(left);
+      cmpCt.classList.toggle("low", left < 30000);
+      cmpCt.classList.remove("off");
+      cmpCl.textContent = localClk.paused ? "Paused" : inCheck ? "Check" : "";
+      cmpCl.classList.toggle("hot", inCheck && !localClk.paused);
+      if (alive && !st.over) cmpT = setTimeout(cmpText, 250);
+      return;
+    }
     const timed = !!(clk && TC_MS[tc]);
     let left = 0;
     if (timed) {
@@ -763,15 +787,21 @@ export function mount(o) {
       const beam = bandEl.querySelector(".segs b");
       beam.style.setProperty("--at", R.SEATS.indexOf(st.turn)); beam.style.setProperty("--sc", S[st.turn][0]);
     }
-    // online only: the heading ring points at the mover's side (local turns the board, so it would always point down)
-    const showCmp = banded && where === "online";
+    // online: the heading ring points at the mover's side. Local (only with a clock): no marker, no turning, just the
+    // player up's color + time, since the board already turns to them
+    const cmpLoc = where === "local";
+    const showCmp = banded && (where === "online" || (cmpLoc && !!localClk));
     cmpEl.hidden = !showCmp;
+    cmpEl.classList.toggle("loc", cmpLoc);
     if (showCmp) {
+      if (cmpLoc && cmpLastK && cmpLastK !== st.turn && !matchMedia("(prefers-reduced-motion: reduce)").matches) { cmpEl.classList.remove("swap"); void cmpEl.offsetWidth; cmpEl.classList.add("swap"); }
+      cmpLastK = st.turn;
       cmpEl.style.setProperty("--ac", S[st.turn][0]);
       cmpEl.classList.toggle("mine", mine);
-      heading(CMP_BASE[st.turn] + ROT[you || "S"]);
+      if (!cmpLoc) heading(CMP_BASE[st.turn] + ROT[you || "S"]);
+      else cmpA = null;
       cmpText();
-    } else { cmpA = null; clearTimeout(cmpT); }
+    } else { cmpA = null; cmpLastK = ""; clearTimeout(cmpT); }
 
     // start flow (tano, option A): just Online and Local; each row shows its rule on the right (TEAMS / FFA).
     // Clicking a row picks it and opens its Teams / Free for all; picking a rule keeps it open; clicking the row again closes it
