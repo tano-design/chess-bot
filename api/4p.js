@@ -2,7 +2,7 @@
 // Turn-based, so the page polls for changes every second or two instead of holding a live connection.
 //   POST /api/4p?a=create  body { ffa, token }  -> { id }   (the creator's token becomes the table's host)
 //   GET  /api/4p?id=..&token=..&v=N&pv=..      -> full state, or { same: true } if nothing changed
-//   POST /api/4p?a=claim|leave|ready|open|rules|swap|move|resign|rematch|kick|vote  body { id, token, seat | on | from, to }
+//   POST /api/4p?a=claim|leave|ready|open|rules|swap|move|resign|rematch|lobby|kick|vote  body { id, token, seat | on | from, to }
 // Every move is checked with public/chess/four-rules.js, the same rules file the page uses.
 //
 // A table goes: lobby (pick a color) -> ready check (all four tap Ready) -> 3s countdown -> play -> over

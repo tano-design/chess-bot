@@ -2,7 +2,7 @@
 // Same HTTP API as the Vercel function (api/4p.js), so the page works with either:
 //   POST /api/4p?a=create  body { ffa, token }  -> { id }
 //   GET  /api/4p?id=..&token=..&v=N&pv=..      -> full state, or { same: true } if nothing changed
-//   POST /api/4p?a=claim|leave|ready|open|rules|swap|move|resign|rematch|kick|vote  body { id, token, ... }
+//   POST /api/4p?a=claim|leave|ready|open|rules|swap|move|resign|rematch|lobby|kick|vote  body { id, token, ... }
 // Plus the reason to be here: GET /api/4p/ws?id=..&token=.. opens a WebSocket, and every change is pushed to every
 // player the moment it happens (no 1.5s polling). An open socket also counts as "this player is here".
 // The table logic is lib/four-table.js, shared with the Vercel function. Every move is checked with four-rules.js.
