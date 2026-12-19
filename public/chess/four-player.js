@@ -22,6 +22,7 @@ const TEAM_COLORS = {
 const OUTLINE = { dark: "#0e0e0e", light: "#191919" };
 const KING_CROSS = { light: "#191919" };   // light mode: every king's cross is solid black, same as the 2 player board (tano). Dark: cross = body color
 const DEAD = { dark: "#4a4a4c", light: "#b3b3b3" };       // free for all: a knocked-out player's pieces turn grey (anyone can take them)
+const CLOCK_NAME = (k) => ({ "5+3": "Blitz 5+3", "10+5": "Rapid 10+5", "15+10": "Classic 15+10" })[k] || "No clock";   // clock picker (tano picked option C: same menu as Online / Local)
 const OUT_WORD = { mate: "Mated", stalemate: "Stuck", resign: "Resigned", kingtaken: "King taken", kicked: "Kicked", time: "Time" };   // piece outline, same as the 2 player board
 // names: random callsigns per table (R.CALLSIGNS, tano). Teams: call[0] = S + N, call[1] = W + E. Free for all: call[i] = seat SEATS[i]
 const ROT = { S: 0, W: -90, N: -180, E: -270 };          // board turn so that seat sits at the bottom
@@ -145,19 +146,14 @@ const css = (o) => `
   .f4-band .tms { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin-top: 5px; }
   .f4-band .tms[hidden] { display: none; }
   .f4-band .clk { font: 500 ${o.small}/1 ${o.num || o.mono}; letter-spacing: .04em; color: var(--mute); white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .f4-clock { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
-  .f4-clock .opts { display: flex; gap: 4px; flex-wrap: wrap; }
+  .f4-clock { display: block; }
+  .f4-copt { padding-block: .6rem !important; }
   .f4-seat .clk { margin-left: auto; }
   .f4-seat .clks { display: flex; gap: .9rem; margin-left: auto; }
   .f4-seat .clkp { display: flex; align-items: center; gap: .4rem; }
   .f4-seat .clkp .clk, .f4-seat .cell .clk { margin-left: 0; }
   .f4-seat .cell .clk { margin-right: auto; }
   .f4-seat .clk + .st, .f4-seat .clk + .f4-km { margin-left: .2rem; }
-  .f4-clock .lb { font: 500 ${o.small}/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); margin-right: .3rem; }
-  .f4-clock .btn { padding: .45rem .6rem; font-size: ${o.small}; }
-  .f4-clock .btn[aria-pressed="true"] { background: var(--strong); color: var(--bg); }
-  .f4-clock .btn[aria-pressed="true"]::after { display: none; }
-  .f4-clock .val { font: 500 ${o.small}/1 ${o.num || o.mono}; letter-spacing: .04em; color: var(--strong); }
   .light .f4-seat .st.you { color: var(--pink-dark); }
   /* whose move: a pink dot on the right, it walks down the list one row per move */
   .f4-seat .td { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--pink); display: none; }   /* takes no room unless it is showing, so the right padding matches the left (tano) */
@@ -241,6 +237,7 @@ const css = (o) => `
   @keyframes f4-hz { to { background-position: 22.63px 0; } }
   .f4-band .hz > span { position: relative; height: 30px; display: flex; align-items: center; padding: 0 10px; background: var(--hc); color: #111; white-space: nowrap; min-width: 0; }
   .f4-band .nm { font-weight: 700; font-size: 1.15rem; letter-spacing: .02em; text-transform: uppercase; line-height: 1; overflow: hidden; }
+  .f4-band .hz.paused::before { animation-play-state: paused; }   /* paused clock: the stripes stop too */
   .f4-band .lb { flex: none; font: 500 ${o.small}/1 ${o.mono}; letter-spacing: .06em; text-transform: uppercase; }
   .f4-band .hz.mine::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 2px #111; animation: f4-turn 1.3s ease-in-out infinite; pointer-events: none; }
   .f4-band .segs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
@@ -374,7 +371,7 @@ export function mount(o) {
     <div class="status" aria-live="polite"><div class="main"></div><div class="sub"></div></div>
     <div class="f4-err"></div>
     <div class="f4-invite" hidden><input class="lnk" type="text" readonly spellcheck="false" aria-label="Invite link"><button class="btn" type="button" data-act="copy"><span class="t">Copy invite</span></button></div>
-    <div class="f4-clock" hidden><span class="lb">Clock</span><span class="opts"></span></div>
+    <div class="f4-clock" hidden><div class="mode-list f4-slist"><button type="button" class="mode-opt f4-wopt f4-cw" aria-expanded="false"><span class="nm">Clock<span class="f4-rv"><span class="v"></span><svg class="f4-chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.25L5 6.75L8.5 3.25" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="square"/></svg></span></span></button><div class="f4-sub f4-csub" hidden>${["5+3", "10+5", "15+10", "off"].map((k) => `<button type="button" class="mode-opt f4-ropt f4-copt" data-tc="${k}"><span class="nm">${CLOCK_NAME(k)}</span><span class="ck" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M1.8 5.2L4 7.3L8.3 2.8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="square"/></svg></span></button>`).join("")}</div></div></div>
     <div class="f4-seats"></div>
     <div class="f4-feed" aria-live="polite"></div>
     <div class="row-btns">
@@ -384,6 +381,7 @@ export function mount(o) {
       <button class="btn" type="button" data-act="undo"><span class="t">Undo</span></button>
       <button class="btn primary" type="button" data-act="ready"><span class="t">Ready</span></button>
       <button class="btn primary" type="button" data-act="rematch"><span class="t">Rematch</span></button>
+      <button class="btn" type="button" data-act="pause"><span class="t">Pause</span></button>
       <button class="btn" type="button" data-act="resign"><span class="t">Resign</span></button>
       <button class="btn" type="button" data-act="leave"><span class="t">Leave table</span></button>
     </div>
@@ -412,6 +410,7 @@ export function mount(o) {
   const TC_MS = { "5+3": [300000, 3000], "10+5": [600000, 5000], "15+10": [900000, 10000] };
   let tcLocal = CLOCK_OPTS.includes(pref.tcLocal) ? pref.tcLocal : "off";
   const freshClk = () => (TC_MS[tcLocal] ? { tc: tcLocal, left: { S: TC_MS[tcLocal][0], W: TC_MS[tcLocal][0], N: TC_MS[tcLocal][0], E: TC_MS[tcLocal][0] }, at: 0 } : null);
+  let clkOpen = false;   // clock menu open (stays open after a pick, like Teams / FFA)
   let localClk = null;   // { tc, left: ms per seat as of `at`, at: when the mover's time started (0 = no move yet) }
   let rulePicked = false;     // online: nothing is picked until you pick (tano: no Create game without choosing Teams or Free for all)
   let needFlash = false, lastHL = -1, hostSeat = null;
@@ -506,7 +505,7 @@ export function mount(o) {
   }
   const full = () => R.SEATS.every((s) => seats[s] && seats[s].taken);
   const online = () => where === "online" && gid;
-  const canMove = () => !st.over && (where === "local" || (online() && you && st.turn === you && started && !counting() && !kick));
+  const canMove = () => !st.over && ((where === "local" && !(localClk && localClk.paused)) || (online() && you && st.turn === you && started && !counting() && !kick));
   const taken = () => R.SEATS.filter((s) => seats[s] && seats[s].taken);
   const here = () => taken().filter((s) => seats[s].online && !seats[s].left);
 
@@ -609,7 +608,7 @@ export function mount(o) {
     const c = loc ? localClk : clk;
     if (!c) return;
     const now = Date.now(), at = loc ? c.at : clkAt;
-    const run = st.over || (!loc && kick) || (loc && !at) ? null : loc ? st.turn : c.run;
+    const run = st.over || (!loc && kick) || (loc && (!at || c.paused)) ? null : loc ? st.turn : c.run;
     // local: the player up runs out of time = out, like resigning (Teams: their teammate plays on)
     if (loc && run && c.left[run] - (now - at) <= 0) {
       const was = st.turn;
@@ -697,7 +696,9 @@ export function mount(o) {
       hzEl.classList.toggle("mine", mine);
       const who = st.ffa ? NAME(st.turn) : TEAM_NAME(R.TEAM[st.turn]);
       hzEl.firstElementChild.textContent = mine ? "Your move" : who;
-      hzEl.lastElementChild.textContent = mine ? who : "To move";
+      const paused = where === "local" && localClk && localClk.paused;
+      hzEl.lastElementChild.textContent = paused ? "Paused" : mine ? who : "To move";
+      hzEl.classList.toggle("paused", !!paused);
       hzEl.setAttribute("aria-label", mine ? "Your move" : `${S[st.turn][1]}, ${who}, to move`);
       bandEl.querySelectorAll(".segs i").forEach((e) => {
         const k = e.dataset.s;
@@ -721,7 +722,7 @@ export function mount(o) {
     const rowFfa = { local: !!localSt.ffa, online: online() ? !!st.ffa : ffaPref };
     // at an online table, only the host can change the rules, and only in the lobby (tano); everyone else just sees them
     const hostRules = !!(online() && host && !started);
-    panel.querySelectorAll(".f4-wopt").forEach((b) => {
+    panel.querySelectorAll(".f4-wopt:not(.f4-cw)").forEach((b) => {
       const k = b.dataset.w;
       b.hidden = k === "local" && !!online();   // at an online table (made or joined): only Online shows, until you leave (tano)
       b.setAttribute("aria-pressed", String(k === where));
@@ -735,10 +736,10 @@ export function mount(o) {
     // Locked (greyed) once the first move is made, until the game ends or New game (same as White / Black in 2 player)
     const ruleFfa = where === "local" || online() ? !!st.ffa : ffaPref;
     const ruleLock = where === "local" && st.history.length > 0 && !st.over;
-    panel.querySelectorAll(".f4-sub").forEach((d) => { d.hidden = d.dataset.for !== where || openW !== where || (!!online() && !hostRules); });
+    panel.querySelectorAll(".f4-sub:not(.f4-csub)").forEach((d) => { d.hidden = d.dataset.for !== where || openW !== where || (!!online() && !hostRules); });
     const noPick = { online: !online() && !rulePicked, local: !localPicked };
-    panel.querySelectorAll(".f4-ropt").forEach((b) => { b.setAttribute("aria-pressed", String(!noPick[b.closest("[data-for]").dataset.for] && (b.dataset.r === "ffa") === ruleFfa)); b.disabled = ruleLock; });
-    panel.querySelectorAll(".f4-sub:not([hidden])").forEach((d) => {
+    panel.querySelectorAll(".f4-ropt:not(.f4-copt)").forEach((b) => { b.setAttribute("aria-pressed", String(!noPick[b.closest("[data-for]").dataset.for] && (b.dataset.r === "ffa") === ruleFfa)); b.disabled = ruleLock; });
+    panel.querySelectorAll(".f4-sub:not([hidden]):not(.f4-csub)").forEach((d) => {
       const os = d.querySelectorAll(".f4-ropt"), f = os[0], l = os[os.length - 1];
       d.style.setProperty("--bt", (f.offsetTop + f.offsetHeight / 2) + "px");
       d.style.setProperty("--bb", (d.clientHeight - l.offsetTop - l.offsetHeight / 2) + "px");
@@ -802,10 +803,15 @@ export function mount(o) {
     clockEl.hidden = !showClk;
     if (showClk) {
       const cur = localPick ? tcLocal : gid ? tc || "off" : tcPref, can = localPick || !gid || (host && !started);
-      const label = (k) => (k === "off" ? "No clock" : k);
-      clockEl.querySelector(".opts").innerHTML = can
-        ? CLOCK_OPTS.map((k) => `<button class="btn" type="button" data-tc="${k}" aria-pressed="${k === cur}"><span class="t">${label(k)}</span></button>`).join("")
-        : `<span class="val">${label(cur)}</span>`;
+      const cw = clockEl.querySelector(".f4-cw"), sub = clockEl.querySelector(".f4-csub");
+      cw.querySelector(".v").textContent = CLOCK_NAME(cur);
+      cw.querySelector(".f4-chev").style.visibility = can ? "" : "hidden";
+      cw.setAttribute("aria-expanded", String(can && clkOpen));
+      cw.disabled = !can;
+      sub.hidden = !(can && clkOpen);
+      sub.querySelectorAll("[data-tc]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tc === cur)));
+      if (!sub.hidden) { const os = sub.querySelectorAll(".f4-copt"), f = os[0], l = os[os.length - 1];
+        sub.style.setProperty("--bt", (f.offsetTop + f.offsetHeight / 2) + "px"); sub.style.setProperty("--bb", (sub.clientHeight - l.offsetTop - l.offsetHeight / 2) + "px"); }
     }
     // activity: who joined, left or is ready (online only), newest first
     const WORD = { join: "joined", left: "left the table", gone: "dropped out, color is free", opened: "seat opened by the host", takeover: "took over", switch: "switched color", ready: "is ready", unready: "isn't ready", ffa: "switched to free for all", swapped: "traded colors (host)", teams: "switched to teams", kicked: "was kicked", clock: "changed the clock (host)" };
@@ -824,6 +830,9 @@ export function mount(o) {
     btn("undo").hidden = !loc;
     btn("undo").disabled = !st.history.length;
     btn("rematch").hidden = !(online() && you && st.over);
+    // local clock: Pause / Resume next to Resign (tano); the board is frozen while paused
+    btn("pause").hidden = !(loc && localClk && localClk.at && !st.over);
+    btn("pause").querySelector(".t").textContent = localClk && localClk.paused ? "Resume" : "Pause";
     btn("resign").hidden = !(loc || (online() && you && started && !st.over && !counting() && !(st.out && st.out[you])));
     btn("resign").disabled = !!st.over || (loc && !st.history.length);
     btn("leave").hidden = !online();
@@ -1078,9 +1087,10 @@ export function mount(o) {
 
   // ── buttons ──
   panel.addEventListener("click", async (e) => {
-    const w = e.target.closest(".f4-wopt");
+    if (e.target.closest(".f4-cw")) { if (!e.target.closest(".f4-cw").disabled) { clkOpen = !clkOpen; draw(); } return; }
+    const w = e.target.closest(".f4-wopt:not(.f4-cw)");
     if (w) { const k = w.dataset.w; openW = (k === where && openW === k) ? null : k; setWhere(k); return; }
-    const rb = e.target.closest(".f4-ropt");
+    const rb = e.target.closest(".f4-ropt:not(.f4-copt)");
     if (rb) {
       if (rb.disabled) return;   // locked mid-game
       // tapping the picked option again un-picks it (before a game starts): Pick one again, pieces grey (tano)
@@ -1121,11 +1131,17 @@ export function mount(o) {
     if (!b || b.disabled) return;
     const a = b.dataset.act;
     if (a === "new") { st = localSt = R.initial(ffaPref); localCall = R.drawCalls(); localClk = freshClk(); sel = null; targets = []; view = "S"; saveLocal(); draw(); }
-    if (a === "undo") { const h = st.history[st.history.length - 1]; if (!h) return; st = localSt = h.prev; if (!st.history.length) localClk = freshClk(); else if (localClk) localClk.at = Date.now(); sel = null; targets = []; view = st.turn; saveLocal(); draw(); }
+    if (a === "undo") { const h = st.history[st.history.length - 1]; if (!h) return; st = localSt = h.prev; if (!st.history.length) localClk = freshClk(); else if (localClk) { localClk.at = Date.now(); localClk.paused = false; } sel = null; targets = []; view = st.turn; saveLocal(); draw(); }
+    if (a === "pause" && where === "local" && localClk && localClk.at && !st.over) {
+      const now = Date.now();
+      if (localClk.paused) { localClk.paused = false; localClk.at = now; }
+      else { localClk.left[st.turn] = Math.max(0, localClk.left[st.turn] - (now - localClk.at)); localClk.at = now; localClk.paused = true; sel = null; targets = []; }
+      saveLocal(); draw(); return;
+    }
     if (a === "resign") {
       if (where === "local") {
         const was = st.turn;
-        st = localSt = R.resign(st, st.turn); if (localClk && localClk.at) localClk.at = Date.now(); sel = null; targets = []; saveLocal(); draw();
+        st = localSt = R.resign(st, st.turn); if (localClk && localClk.at) { localClk.at = Date.now(); localClk.paused = false; } sel = null; targets = []; saveLocal(); draw();
         if (st.turn !== was) turnTo(st.turn);
       }
       else send("resign", {});
