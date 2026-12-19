@@ -913,6 +913,7 @@ export function mount(o) {
     q(".f4-why").hidden = !(where === "online" && !gid && !rulePicked && needFlash === "online");   // only after a Create tap with nothing picked (tano)
     btn("rejoin").hidden = !(where === "online" && !gid && pref.game);
     btn("new").hidden = !loc;
+    btn("new").disabled = !st.history.length;   // nothing to restart before the first move (tano): it only redrew the callsigns
     btn("undo").hidden = !loc;
     btn("undo").disabled = !st.history.length;
     btn("rematch").hidden = !(online() && you && st.over);
