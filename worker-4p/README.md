@@ -1,4 +1,4 @@
-# TANOMATE 4 Player online: Cloudflare version (LIVE trial from 2026-12-18)
+# TANOMATE 4 Player online: Cloudflare version (LIVE from 2026-12-19)
 
 Live at https://tanomate-4p.cdegaetadesign.workers.dev. The page uses it when `API_4P` in public/chess/tano-chess.js
 is set to that address (set it to "" to go back to the Vercel function, api/4p.js + Redis).
