@@ -302,13 +302,13 @@ const css = (o) => `
      a triangle in the mover's color on the ring, facing their side of the board. It glides round with a light trail, then locks in */
   .f4-cmp { position: absolute; right: 0; top: 0; width: calc(300% / 14); height: calc(300% / 14); display: grid; place-items: center; z-index: 3; pointer-events: none; }
   .f4-cmp[hidden] { display: none; }
-  .f4-cmp svg { width: 90%; height: 90%; overflow: visible; display: block; }   /* 90% of the corner (was 66%) so the time fits */
+  .f4-cmp svg { width: 78%; height: 78%; overflow: visible; display: block; }   /* ring = 72% of the 3x3 corner, so it has clear room from the board on both sides (tano 12-19; was 90%) */
   /* compass v2 (tano picked option A, 2026-12-19): the ring is also the clock. A band in the mover's color, centered on the
      marker, shrinks as their time runs out; their time in the middle, one small line under it. No pink on the ring or
      marker, ever: on your move they're your own color. Pink is only for text (YOUR MOVE, CHECK, under 30s) */
   .f4-cmp .tm { fill: none; stroke: var(--ac); stroke-width: 3; }
-  .f4-cmp .ct { fill: var(--strong); font-weight: 300; font-size: 21px; font-variant-numeric: tabular-nums; }
-  .f4-cmp .cl { fill: var(--mute); font: 7.5px/1 ${o.mono}; letter-spacing: .6px; text-transform: uppercase; }
+  .f4-cmp .ct { fill: var(--strong); font-weight: 300; font-size: 24px; font-variant-numeric: tabular-nums; }
+  .f4-cmp .cl { fill: var(--mute); font: 8.6px/1 ${o.mono}; letter-spacing: .6px; text-transform: uppercase; }
   .f4-cmp.mine .cl, .f4-cmp .cl.hot, .f4-cmp .ct.low { fill: var(--pink); }
   .light .f4-cmp.mine .cl, .light .f4-cmp .cl.hot, .light .f4-cmp .ct.low { fill: var(--pink-dark); }
   .f4-cmp .ct.off { fill: var(--mute); }
