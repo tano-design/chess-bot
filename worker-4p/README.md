@@ -11,7 +11,7 @@ is set to that address (set it to "" to go back to the Vercel function, api/4p.j
 - The table logic is lib/four-table.js and the rules are public/chess/four-rules.js, both shared with the Vercel function.
 
 ## Deploy
-Workers Builds (connected 2026-12-18): repo tano-design/chess-bot, root directory `worker-4p`, deploy command
+Workers Builds (connected 2026-12-18; root directory fixed to `worker-4p` the same night): repo tano-design/chess-bot, root directory `worker-4p`, deploy command
 `npx wrangler deploy`. Every merge to main redeploys it.
 
 Local: `npm i && npx wrangler dev`, then in the page's console `localStorage.setItem("tanomate-4p-api", "http://127.0.0.1:8787")`.
