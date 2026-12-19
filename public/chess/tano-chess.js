@@ -874,7 +874,7 @@ function boot(base) {
   let mode = "bot";            // "bot" = vs Tano, "duo" = two people on one device (legal moves, no bot)
   let duoTc = "off"; try { const v = localStorage.getItem(DUO_CLOCK_KEY); if (DUO_CLOCKS.includes(v)) duoTc = v; } catch (e) {}
   const freshDuoClk = () => (DUO_TC_MS[duoTc] ? { tc: duoTc, left: { w: DUO_TC_MS[duoTc][0], b: DUO_TC_MS[duoTc][0] }, at: 0 } : null);
-  let dcOpen = false;   // 2 Player clock menu open (stays open after a pick, like 4 Player's Teams / FFA)
+  let dcOpen = false;   // 2 Player clock menu open; picking a clock closes it (tano)
   let duoClk = null, duoClkT = 0;   // { tc, left: ms per color as of `at`, at: when the mover's time started (0 = no move yet) }
   let orient = "w";
   // captured material rows under the board (replaced the eval bar: it gave the game away)
@@ -1488,7 +1488,8 @@ function boot(base) {
     const b = e.target.closest("[data-dtc]"); if (!b) return;
     if (chess.history().length && !over) return;
     duoTc = b.dataset.dtc; try { localStorage.setItem(DUO_CLOCK_KEY, duoTc); } catch (e2) {}
-    newGame();
+    dcOpen = false;   // a pick folds the clock menu shut (tano)
+    newGame(); updateButtons();
   });
   root.querySelector(".side-seg").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;

@@ -423,7 +423,7 @@ export function mount(o) {
   const TC_MS = { "5+3": [300000, 3000], "10+5": [600000, 5000], "15+10": [900000, 10000] };
   let tcLocal = CLOCK_OPTS.includes(pref.tcLocal) ? pref.tcLocal : "off";
   const freshClk = () => (TC_MS[tcLocal] ? { tc: tcLocal, left: { S: TC_MS[tcLocal][0], W: TC_MS[tcLocal][0], N: TC_MS[tcLocal][0], E: TC_MS[tcLocal][0] }, at: 0 } : null);
-  let clkOpen = false;   // clock menu open (stays open after a pick, like Teams / FFA)
+  let clkOpen = false;   // clock menu open; picking a clock closes it (tano)
   let localClk = null;   // { tc, left: ms per seat as of `at`, at: when the mover's time started (0 = no move yet) }
   let rulePicked = false;     // online: nothing is picked until you pick (tano: no Create game without choosing Teams or Free for all)
   let needFlash = false, lastHL = -1, hostSeat = null;
@@ -1152,10 +1152,11 @@ export function mount(o) {
     const tb = e.target.closest("[data-tc]");
     if (tb) {
       const k = tb.dataset.tc;
+      clkOpen = false;   // a pick folds the clock menu shut (tano)
       if (where === "local") { if (!st.history.length) { tcLocal = k; pref.tcLocal = k; savePref(); localClk = freshClk(); saveLocal(); draw(); } }
       else if (!gid) { tcPref = k; pref.tc = k; savePref(); draw(); }
       else if (host && !started && k !== tc) send("clock", { tc: k });
-      return;
+      draw(); return;
     }
     const seat = e.target.closest("[data-seat]");
     if (seat) { send("claim", { seat: seat.dataset.seat }); return; }
