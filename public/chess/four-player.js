@@ -22,7 +22,7 @@ const TEAM_COLORS = {
 const OUTLINE = { dark: "#0e0e0e", light: "#191919" };
 const KING_CROSS = { light: "#191919" };   // light mode: every king's cross is solid black, same as the 2 player board (tano). Dark: cross = body color
 const DEAD = { dark: "#4a4a4c", light: "#b3b3b3" };       // free for all: a knocked-out player's pieces turn grey (anyone can take them)
-const OUT_WORD = { mate: "Mated", stalemate: "Stuck", resign: "Resigned", kingtaken: "King taken", kicked: "Kicked" };   // piece outline, same as the 2 player board
+const OUT_WORD = { mate: "Mated", stalemate: "Stuck", resign: "Resigned", kingtaken: "King taken", kicked: "Kicked", time: "Time" };   // piece outline, same as the 2 player board
 // names: random callsigns per table (R.CALLSIGNS, tano). Teams: call[0] = S + N, call[1] = W + E. Free for all: call[i] = seat SEATS[i]
 const ROT = { S: 0, W: -90, N: -180, E: -270 };          // board turn so that seat sits at the bottom
 const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
@@ -137,6 +137,20 @@ const css = (o) => `
   .f4-seat .nm { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .f4-seat .st { font: 500 ${o.small}/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); white-space: nowrap; }
   .f4-seat .st.you { color: var(--pink); }
+  /* chess clock: time left in each seat row; the ticking one is bright, yours goes pink under 30s */
+  .f4-seat .clk { font: 500 ${o.small}/1 ${o.num || o.mono}; letter-spacing: .04em; color: var(--mute); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .f4-seat .clk.run { color: var(--strong); }
+  .f4-seat .clk.low { color: var(--pink); }
+  .light .f4-seat .clk.low { color: var(--pink-dark); }
+  .f4-clock { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+  .f4-clock .opts { display: flex; gap: 4px; flex-wrap: wrap; }
+  .f4-seat .clk { margin-left: auto; }
+  .f4-seat .clk + .st, .f4-seat .clk + .f4-km { margin-left: .2rem; }
+  .f4-clock .lb { font: 500 ${o.small}/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); margin-right: .3rem; }
+  .f4-clock .btn { padding: .45rem .6rem; font-size: ${o.small}; }
+  .f4-clock .btn[aria-pressed="true"] { background: var(--strong); color: var(--bg); }
+  .f4-clock .btn[aria-pressed="true"]::after { display: none; }
+  .f4-clock .val { font: 500 ${o.small}/1 ${o.num || o.mono}; letter-spacing: .04em; color: var(--strong); }
   .light .f4-seat .st.you { color: var(--pink-dark); }
   /* whose move: a pink dot on the right, it walks down the list one row per move */
   .f4-seat .td { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--pink); display: none; }   /* takes no room unless it is showing, so the right padding matches the left (tano) */
@@ -353,6 +367,7 @@ export function mount(o) {
     <div class="status" aria-live="polite"><div class="main"></div><div class="sub"></div></div>
     <div class="f4-err"></div>
     <div class="f4-invite" hidden><input class="lnk" type="text" readonly spellcheck="false" aria-label="Invite link"><button class="btn" type="button" data-act="copy"><span class="t">Copy invite</span></button></div>
+    <div class="f4-clock" hidden><span class="lb">Clock</span><span class="opts"></span></div>
     <div class="f4-seats"></div>
     <div class="f4-feed" aria-live="polite"></div>
     <div class="row-btns">
@@ -372,7 +387,7 @@ export function mount(o) {
   mv.innerHTML = `<div class="mv-head"><div class="label">Moves</div><button class="mv-tog" type="button" aria-expanded="false" aria-label="Show moves"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.75L3.5 3.75L6 6.25L8.5 3.75L9.5 4.75L6 8.25Z" fill="currentColor"/></svg></button></div><div class="moves"></div>`;
   o.panel.append(panel, mv);
   const q = (s) => panel.querySelector(s);
-  const mainEl = q(".status .main"), subEl = q(".status .sub"), errEl = q(".f4-err"), seatsEl = q(".f4-seats"), capsEl = q(".f4-caps"), feedEl = q(".f4-feed");
+  const mainEl = q(".status .main"), subEl = q(".status .sub"), errEl = q(".f4-err"), seatsEl = q(".f4-seats"), clockEl = q(".f4-clock"), capsEl = q(".f4-caps"), feedEl = q(".f4-feed");
   const invEl = q(".f4-invite"), lnkEl = q(".f4-invite .lnk"), movesEl = mv.querySelector(".moves"), mvTog = mv.querySelector(".mv-tog");
   const btn = (a) => q(`[data-act="${a}"]`);
   const bandEl = q(".f4-band"), hzEl = q(".f4-band .hz");
@@ -383,6 +398,9 @@ export function mount(o) {
   let localCall = null;   // same device game callsigns (saved with the game)
   let where = "online";   // 4 Player always opens on Online (tano); a saved local game waits under Local
   let ffaPref = !!pref.ffa;   // rules for the next game: teams or free for all
+  const CLOCK_OPTS = ["5+3", "10+5", "15+10", "off"];   // minutes each + seconds added per move (same list as lib/four-table.js)
+  let tcPref = CLOCK_OPTS.includes(pref.tc) ? pref.tc : "10+5";   // the clock for the next table you create
+  let tc = null, clk = null, clkAt = 0, clkT = 0;   // online table: its clock setting, and time left as of clkAt
   let rulePicked = false;     // online: nothing is picked until you pick (tano: no Create game without choosing Teams or Free for all)
   let needFlash = false, lastHL = -1, hostSeat = null;
   let st = loadLocal() || R.initial(ffaPref);    // shown game (local game, or the online game rebuilt from its moves)
@@ -440,6 +458,10 @@ export function mount(o) {
           s.history[s.history.length - 1].kick = true;
           if (s.out && s.out[m.resign]) s.out[m.resign] = "kicked";
           if (s.over && s.over.result === "resign") s.over.kicked = true;
+        }
+        if (m.flag) {   // out of time: same as resigning, but it says so
+          if (s.out && s.out[m.resign]) s.out[m.resign] = "time";
+          if (s.over && s.over.result === "resign") s.over.flagged = true;
         }
         continue;
       }
@@ -534,7 +556,7 @@ export function mount(o) {
     if (ov.result === "stalemate") return ["Draw", `${chip(ov.loser)} has no legal moves.`];
     const winTeam = ov.winners ? R.TEAM[ov.winners[0]] : 1 - R.TEAM[ov.loser];
     const main = `${TEAM_NAME(winTeam)} wins${you && R.TEAM[you] === winTeam ? "!" : ""}`;
-    const sub = ov.result === "mate" ? `${chip(ov.loser)} is checkmated.` : ov.result === "resign" ? `${chip(ov.loser)} ${ov.kicked ? "was kicked" : "resigned"}.` : `${chip(ov.loser)} lost their king.`;
+    const sub = ov.result === "mate" ? `${chip(ov.loser)} is checkmated.` : ov.result === "resign" ? `${chip(ov.loser)} ${ov.kicked ? "was kicked" : ov.flagged ? "ran out of time" : "resigned"}.` : `${chip(ov.loser)} lost their king.`;
     return [main, sub];
   }
 
@@ -562,6 +584,21 @@ export function mount(o) {
       else { cmpEl.classList.remove("moving"); tr.classList.remove("on"); void m.getBBox(); m.classList.add("lock"); }
     };
     cmpRaf = requestAnimationFrame(f);
+  }
+
+  // chess clock: the seat rows show m:ss; only the ticking clock changes, so this just rewrites those few numbers
+  const fmtClk = (ms) => { const t = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
+  function tickClocks() {
+    clearTimeout(clkT);
+    if (!clk) return;
+    const now = Date.now(), run = !st.over && !kick ? clk.run : null;
+    seatsEl.querySelectorAll("[data-clk]").forEach((e) => {
+      const k = e.dataset.clk, left = clk.left[k] - (k === run ? Math.max(0, now - clkAt) : 0);
+      e.textContent = fmtClk(left);
+      e.classList.toggle("run", k === run);
+      e.classList.toggle("low", k === you && left < 30000 && !st.over);
+    });
+    if (run && alive) clkT = setTimeout(tickClocks, 250);
   }
 
   function draw() {
@@ -699,7 +736,8 @@ export function mount(o) {
           : !started ? `<button class="btn" type="button" data-seat="${k}"><span class="t">Switch</span></button>` : `<span class="st">Open</span>`;
         else if (k === you) right = `<span class="st you">You${mark ? " · " + mark : ""}</span>`;
         else {
-          right = `<span class="st">${t.left ? "Left" : !t.online ? "Away" : mark || "Taken"}</span>`;   // never blank: newcomers need to see the color is taken (tano)
+          const word = t.left ? "Left" : !t.online ? "Away" : mark || (mid && clk ? "" : "Taken");   // never blank before the game: newcomers need to see the color is taken (tano); mid-game with a clock, the time says it
+          right = word ? `<span class="st">${word}</span>` : "";
 
           if (mid && t.canOpen) right += `<button class="btn" type="button" data-open="${k}"><span class="t">Open seat</span></button>`;   // host only
           // vote to kick: any seated player, on anyone still in the game, once per player per game, one vote at a time
@@ -714,10 +752,22 @@ export function mount(o) {
       }
       // swatch, team (teams only), status, then the pink turn dot on the far right
       const crown = where === "online" && k === hostSeat ? `<svg class="f4-crown" viewBox="0 0 14 11" role="img" aria-label="Host"><path d="M0 2.5L3.6 5.4L7 0L10.4 5.4L14 2.5L12.6 11H1.4Z" fill="currentColor"/></svg>` : "";
-      return `<div class="f4-seat${up ? " up" : ""}${gone ? " gone" : ""}">${sw(k)}<span class="nm">${st.ffa ? NAME(k) : TEAM_NAME(R.TEAM[k])}${crown}</span>${right}${dot(up)}</div>`;
+      const time = where === "online" && clk && started ? `<span class="clk" data-clk="${k}"></span>` : "";
+      return `<div class="f4-seat${up ? " up" : ""}${gone ? " gone" : ""}">${sw(k)}<span class="nm">${st.ffa ? NAME(k) : TEAM_NAME(R.TEAM[k])}${crown}</span>${time}${right}${dot(up)}</div>`;
     }).join("");
+    tickClocks();
+    // clock picker: before creating a table (your pick) and in the lobby (host picks, everyone else sees it)
+    const showClk = where === "online" && (!gid || (!started && !!seats && Object.keys(seats).length > 0));
+    clockEl.hidden = !showClk;
+    if (showClk) {
+      const cur = gid ? tc || "off" : tcPref, can = !gid || (host && !started);
+      const label = (k) => (k === "off" ? "No clock" : k);
+      clockEl.querySelector(".opts").innerHTML = can
+        ? CLOCK_OPTS.map((k) => `<button class="btn" type="button" data-tc="${k}" aria-pressed="${k === cur}"><span class="t">${label(k)}</span></button>`).join("")
+        : `<span class="val">${label(cur)}</span>`;
+    }
     // activity: who joined, left or is ready (online only), newest first
-    const WORD = { join: "joined", left: "left the table", gone: "dropped out, color is free", opened: "seat opened by the host", takeover: "took over", switch: "switched color", ready: "is ready", unready: "isn't ready", ffa: "switched to free for all", swapped: "traded colors (host)", teams: "switched to teams", kicked: "was kicked" };
+    const WORD = { join: "joined", left: "left the table", gone: "dropped out, color is free", opened: "seat opened by the host", takeover: "took over", switch: "switched color", ready: "is ready", unready: "isn't ready", ffa: "switched to free for all", swapped: "traded colors (host)", teams: "switched to teams", kicked: "was kicked", clock: "changed the clock (host)" };
     feedEl.innerHTML = online() ? feed.slice().reverse().map((x) => `<span>${chip(x.s)} ${WORD[x.e] || ""}</span>`).join("") : "";
     // buttons
     const loc = where === "local";
@@ -836,6 +886,7 @@ export function mount(o) {
     banned = !!m.banned; creator = !!m.creator; hostSeat = m.hostSeat || null;
     if (!host || started || (swapPick && !(m.seats[swapPick] && m.seats[swapPick].taken))) swapPick = null;
     kick = m.kick || null; kickEnd = kick ? Date.now() + kick.left : 0; spared = m.spared || [];
+    tc = m.tc || "off"; clk = m.clock || null; clkAt = Math.max(Date.now(), m.startIn ? Date.now() + m.startIn : 0);   // the mover's time starts after the countdown
     if (m.kickRes) { kickRes = m.kickRes; kickResEnd = Date.now() + m.kickRes.left; }
     if (kick) kMenu = null;
     const before = st.history.length, wasFirst = st.history.length ? null : st.turn;
@@ -1001,6 +1052,13 @@ export function mount(o) {
       else if (where === "online" && !gid) st = R.initial(ffaPref);   // online, before a game exists: the preview board follows the pick
       draw(); return;
     }
+    const tb = e.target.closest("[data-tc]");
+    if (tb) {
+      const k = tb.dataset.tc;
+      if (!gid) { tcPref = k; pref.tc = k; savePref(); draw(); }
+      else if (host && !started && k !== tc) send("clock", { tc: k });
+      return;
+    }
     const seat = e.target.closest("[data-seat]");
     if (seat) { send("claim", { seat: seat.dataset.seat }); return; }
     const sw2 = e.target.closest("[data-swap]");
@@ -1038,7 +1096,7 @@ export function mount(o) {
       b.disabled = true;
       try {
         const tok = newToken();   // the creator's token = the table's host
-        const r = await fetch(`${API}?a=create`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ffa: ffaPref, token: tok }) });
+        const r = await fetch(`${API}?a=create`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ffa: ffaPref, tc: tcPref, token: tok }) });
         const j = await r.json();
         if (j.id) { try { localStorage.setItem("tanomate-4p-token-" + j.id, tok); } catch (e3) {} join(j.id); } else err(j.error || "Couldn't create a game.");
       } catch (e2) { err("Couldn't reach the game server."); }
@@ -1077,7 +1135,7 @@ export function mount(o) {
   return {
     join,
     destroy() {
-      alive = false; clearTimeout(pollT); closeSock(); clearTimeout(flipT); clearTimeout(errT); clearTimeout(tickT); clearTimeout(kickT);
+      alive = false; clearTimeout(pollT); closeSock(); clearTimeout(clkT); clearTimeout(flipT); clearTimeout(errT); clearTimeout(tickT); clearTimeout(kickT);
       document.removeEventListener("visibilitychange", onVis);
       themeObs.disconnect(); fitObs.disconnect(); window.removeEventListener("resize", fit); zoomEl.remove(); o.boardCol.parentElement.style.gridTemplateColumns = o.boardCol.parentElement.style.marginRight = o.panel.style.justifySelf = o.panel.style.width = o.boardCol.parentElement.style.columnGap = ""; restoreTitle();
       box.remove(); panel.remove(); mv.remove(); style.remove();
