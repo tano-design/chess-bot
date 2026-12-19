@@ -107,6 +107,9 @@ const css = (o) => `
   .f4-thm svg { width: 10px; height: 10px; display: block; }
   .f4-thm.lk .b { max-width: 0; opacity: 0; margin-left: -6px; overflow: hidden; pointer-events: none; }   /* game on: arrows go, the word slides flush right */
   .f4-thm.lk .w { color: var(--mute); }
+  .f4-board.f4-tpk .f4-sq svg { animation: f4-tpeek .32s steps(1, end); }   /* colors flick on, like the capture glitch */
+  @keyframes f4-tpeek { 0% { opacity: .2; } 30% { opacity: 1; } 50% { opacity: .35; } 70% { opacity: 1; } 85% { opacity: .6; } 100% { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .f4-board.f4-tpk .f4-sq svg { animation: none; } }
   @container (max-width: 120px) { .f4-thm .w { font-size: 9px; line-height: 12px; letter-spacing: .02em; } .f4-thm .in { flex-direction: column; align-items: flex-end; gap: 4px; } .f4-thm.lk .b { margin-left: 0; max-height: 0; } }
   @media (prefers-reduced-motion: reduce) { .f4-thm .b, .f4-thm .w { transition: none; } }
   .f4-sq.f4d { background: transparent; }
@@ -302,13 +305,13 @@ const css = (o) => `
      a triangle in the mover's color on the ring, facing their side of the board. It glides round with a light trail, then locks in */
   .f4-cmp { position: absolute; right: 0; top: 0; width: calc(300% / 14); height: calc(300% / 14); display: grid; place-items: center; z-index: 3; pointer-events: none; }
   .f4-cmp[hidden] { display: none; }
-  .f4-cmp svg { width: 90%; height: 90%; overflow: visible; display: block; }   /* 90% of the corner (was 66%) so the time fits */
+  .f4-cmp svg { width: 78%; height: 78%; overflow: visible; display: block; }   /* ring = 72% of the 3x3 corner, so it has clear room from the board on both sides (tano 12-19; was 90%) */
   /* compass v2 (tano picked option A, 2026-12-19): the ring is also the clock. A band in the mover's color, centered on the
      marker, shrinks as their time runs out; their time in the middle, one small line under it. No pink on the ring or
      marker, ever: on your move they're your own color. Pink is only for text (YOUR MOVE, CHECK, under 30s) */
   .f4-cmp .tm { fill: none; stroke: var(--ac); stroke-width: 3; }
-  .f4-cmp .ct { fill: var(--strong); font-weight: 300; font-size: 21px; font-variant-numeric: tabular-nums; }
-  .f4-cmp .cl { fill: var(--mute); font: 7.5px/1 ${o.mono}; letter-spacing: .6px; text-transform: uppercase; }
+  .f4-cmp .ct { fill: var(--strong); font-weight: 300; font-size: 24px; font-variant-numeric: tabular-nums; }
+  .f4-cmp .cl { fill: var(--mute); font: 8.6px/1 ${o.mono}; letter-spacing: .6px; text-transform: uppercase; }
   .f4-cmp.mine .cl, .f4-cmp .cl.hot, .f4-cmp .ct.low { fill: var(--pink); }
   .light .f4-cmp.mine .cl, .light .f4-cmp .cl.hot, .light .f4-cmp .ct.low { fill: var(--pink-dark); }
   .f4-cmp .ct.off { fill: var(--mute); }
@@ -420,6 +423,11 @@ export function mount(o) {
     const n = THEME_KEYS.length, k = THEME_KEYS[(THEME_KEYS.indexOf(themeKey()) + +b.dataset.th + n) % n];
     if (where === "online" && gid) { tblTheme = k; send("theme", { theme: k }); }   // the host's pick, for the whole table
     else { themePref = k; try { localStorage.setItem(THEME_KEY, k); } catch (e2) {} }
+    peekUntil = 0;
+    if (R.SEATS.some(empty)) {   // pieces are grey here: light them up in the new colors for a moment
+      peekUntil = Date.now() + 2600; clearTimeout(peekT); peekT = setTimeout(() => { peekUntil = 0; boardEl.classList.remove("f4-tpk"); draw(); }, 2650);
+      boardEl.classList.remove("f4-tpk"); void boardEl.offsetWidth; boardEl.classList.add("f4-tpk");
+    }
     draw();
   });
   zoomEl.addEventListener("click", (e) => {
@@ -603,7 +611,9 @@ export function mount(o) {
   // a player who resigned: their pieces go grey (dead) like a knocked-out player in free for all (tano)
   const gone = (s) => !!(st.out && st.out[s]) || (st.over && st.over.result === "resign" && st.over.loser === s);
   // online, before the game: a color stays grey until a player takes it, so you can see who's at the table (tano)
-  const empty = (s) => (where === "local" && !localPicked) || (where === "online" && (!gid || (!started && !(seats[s] && seats[s].taken))));   // grey until there's a player (online) or rules (local)
+  // picking a color theme while the pieces are grey (before a table / before rules): show the colors for a moment (tano)
+  let peekUntil = 0, peekT = null;
+  const empty = (s) => Date.now() < peekUntil ? false : (where === "local" && !localPicked) || (where === "online" && (!gid || (!started && !(seats[s] && seats[s].taken))));   // grey until there's a player (online) or rules (local)
   function drawBoard() {
     const face = where === "local" ? view : (you || "S");
     let rot = ROT[face];
