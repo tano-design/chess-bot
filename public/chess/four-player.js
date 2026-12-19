@@ -59,9 +59,8 @@ const css = (o) => `
   .f4-box.f4-swap .f4-board { opacity: 0; }
   .f4-box.f4-instant .f4-board, .f4-box.f4-instant .f4-sq svg { transition: opacity .16s ease; }
   /* online, your move: a pink frame pulses around the board until you move (tano: the dot alone was easy to miss) */
-  .f4-box.f4-yours::after { content: ""; position: absolute; inset: -5px; border: 2px solid var(--pink); pointer-events: none; z-index: 4; animation: f4-turn 1.3s ease-in-out infinite; }
+  /* no pink board outline on your move any more (tano 2026-12-19); the band in your color + "Your move" carries it */
   @keyframes f4-turn { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
-  @media (max-width: ${o.phoneMax}px) { .f4-box.f4-yours::after { inset: 0; } }
   .status .main.f4-you { color: var(--pink); }
   .light .status .main.f4-you { color: var(--pink-dark); }
   /* board size: - / + under the board, right side. Default = biggest that fits the screen */
@@ -73,7 +72,6 @@ const css = (o) => `
   .f4-zoom button::before { content: ""; position: absolute; inset: -6px; }   /* bigger tap target, invisible */
   .f4-zoom button:disabled { opacity: .35; }
   .f4-zoom svg { width: 12px; height: 12px; display: block; }
-  @media (prefers-reduced-motion: reduce) { .f4-box.f4-yours::after { animation: none; } }
   .f4-sq.f4d { background: transparent; }
   .f4-sq.f4v { cursor: pointer; }
   .f4-sq svg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; transition: transform .6s cubic-bezier(.6,0,.2,1); }
@@ -377,9 +375,9 @@ export function mount(o) {
     <div class="f4-setup">
       <div class="mode-list f4-slist">
         <button type="button" class="mode-opt f4-wopt" data-w="online" aria-expanded="false"><span class="nm">Online<span class="f4-rv"><span class="v"></span><svg class="f4-chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.25L5 6.75L8.5 3.25" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="square"/></svg></span></span><span class="ds">Invite 3 friends with a link.</span></button>
-        <div class="f4-sub" data-for="online"><button type="button" class="mode-opt f4-ropt" data-r="teams"><span class="nm">Teams</span><span class="ds">2 vs 2. Partners sit across from each other.</span><span class="ck" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M1.8 5.2L4 7.3L8.3 2.8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="square"/></svg></span></button><button type="button" class="mode-opt f4-ropt" data-r="ffa"><span class="nm">Free for all</span><span class="ds">Every player for themselves. Last king standing.</span><span class="ck" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M1.8 5.2L4 7.3L8.3 2.8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="square"/></svg></span></button></div>
+        <div class="f4-sub" data-for="online"><button type="button" class="mode-opt f4-ropt" data-r="teams"><span class="nm">Teams</span><span class="ds">2 vs 2. Partners sit across from each other.</span><span class="ck" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M1.8 5.2L4 7.3L8.3 2.8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="square"/></svg></span></button><button type="button" class="mode-opt f4-ropt" data-r="ffa"><span class="nm">Free for all</span><span class="ds">Every player for themselves.</span><span class="ck" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M1.8 5.2L4 7.3L8.3 2.8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="square"/></svg></span></button></div>
         <button type="button" class="mode-opt f4-wopt" data-w="local" aria-expanded="false"><span class="nm">Local<span class="f4-rv"><span class="v"></span><svg class="f4-chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.25L5 6.75L8.5 3.25" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="square"/></svg></span></span><span class="ds">Pass and play on this screen.</span></button>
-        <div class="f4-sub" data-for="local"><button type="button" class="mode-opt f4-ropt" data-r="teams"><span class="nm">Teams</span><span class="ds">2 vs 2. Partners sit across from each other.</span><span class="ck" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M1.8 5.2L4 7.3L8.3 2.8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="square"/></svg></span></button><button type="button" class="mode-opt f4-ropt" data-r="ffa"><span class="nm">Free for all</span><span class="ds">Every player for themselves. Last king standing.</span><span class="ck" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M1.8 5.2L4 7.3L8.3 2.8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="square"/></svg></span></button></div>
+        <div class="f4-sub" data-for="local"><button type="button" class="mode-opt f4-ropt" data-r="teams"><span class="nm">Teams</span><span class="ds">2 vs 2. Partners sit across from each other.</span><span class="ck" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M1.8 5.2L4 7.3L8.3 2.8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="square"/></svg></span></button><button type="button" class="mode-opt f4-ropt" data-r="ffa"><span class="nm">Free for all</span><span class="ds">Every player for themselves.</span><span class="ck" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M1.8 5.2L4 7.3L8.3 2.8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="square"/></svg></span></button></div>
       </div>
     </div>
     <div class="f4-band" hidden><div class="hz"><span class="nm"></span><span class="lb"></span></div><div class="segs">${R.SEATS.map((k) => `<i data-s="${k}"></i>`).join("")}<b></b></div><div class="tms" hidden>${R.SEATS.map((k) => `<span class="clk" data-clk="${k}"></span>`).join("")}</div></div>
@@ -708,7 +706,7 @@ export function mount(o) {
     bandEl.hidden = !banded; mainEl.hidden = banded; panel.classList.toggle("f4-banded", banded);
     bandEl.querySelector(".tms").hidden = !(where === "local" && localClk);   // local clock: each player's time under their stroke
     if (banded) {
-      hzEl.style.setProperty("--hc", mine ? "var(--pink)" : S[st.turn][0]);
+      hzEl.style.setProperty("--hc", S[st.turn][0]);   // always the mover's piece color, yours too (tano: no pink band)
       hzEl.classList.toggle("mine", mine);
       const who = st.ffa ? NAME(st.turn) : TEAM_NAME(R.TEAM[st.turn]);
       hzEl.firstElementChild.textContent = mine ? "Your move" : who;
