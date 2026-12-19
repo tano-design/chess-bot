@@ -216,6 +216,16 @@ const css = (o) => `
   .light .f4-kc .btns button:not(:disabled):hover::after { animation-name: glitch-light; }
   .f4-kc .btns button:disabled { cursor: default; opacity: .3; }
   .f4-kc .btns button.on { opacity: 1; }
+  .f4-kc .btns .wide { grid-column: 1 / -1; }
+  .f4-kc .name .sq + .sq { margin-left: -.2rem; }
+  .f4-kc .name.win .t { color: var(--pink); }
+  .light .f4-kc .name.win .t { color: var(--pink-dark); }
+  .f4-kc .sub { height: 2.1rem; }
+  .f4-kc .sub .t { font: 400 .8rem/1 ${o.num}; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
+  .f4-kc .tally.four i { width: 16px; }
+  .f4-kc .tally i.gone { background: var(--mute); box-shadow: none; opacity: .5; }
+  .f4-peek { all: unset; box-sizing: border-box; position: absolute; left: 8px; top: 8px; z-index: 6; font-weight: 500; font-size: .85rem; line-height: 1; padding: .55rem .7rem; cursor: pointer; color: var(--strong); background: var(--bg); box-shadow: inset 0 0 0 1px var(--btn-line); user-select: none; -webkit-user-select: none; }
+  .f4-peek[hidden] { display: none; }
   .f4-kc .bar { height: 3px; background: var(--field); position: relative; overflow: hidden; }
   .f4-kc .bar i { position: absolute; inset: 0; background: var(--pink); transform-origin: left; animation: f4-drain var(--dur) linear var(--delay) both; }
   @keyframes f4-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
@@ -296,6 +306,9 @@ export function mount(o) {
   kickEl.innerHTML = `<div class="f4-kc" role="dialog" aria-live="polite"></div>`;
   box.appendChild(kickEl);
   const kcEl = kickEl.firstElementChild;
+  const peekEl = document.createElement("button");   // game over card closed: brings it back
+  peekEl.type = "button"; peekEl.className = "f4-peek"; peekEl.textContent = "Results"; peekEl.hidden = true;
+  box.appendChild(peekEl);
   const boardEl = box.firstElementChild;
   boardEl.appendChild(bgEl);
   const cells = [];   // [r*14+c] -> { el, cls, pc }
@@ -424,6 +437,7 @@ export function mount(o) {
   let gid = null, token = null, you = null, seats = {}, ver = 0, pv = "", pollT = null, busy = false, alive = true;
   let call = null;   // this game's callsigns
   let banned = false, creator = false, kickedFrom = null, swapPick = null;   // host, lobby: first seat picked for a swap
+  let goClosed = null, goT = null;   // game over card: the game it was closed for
   let kick = null, kickEnd = 0, kickRes = null, kickResEnd = 0, spared = [], kMenu = null, kickKey = "", kickT = null;
   let host = false, started = false, first = "S", startAt = 0, tickT = null, feed = [], seenOver = null, winSqs = [], winUntil = 0;
   let liveApi = o.api4p || "";
@@ -814,7 +828,7 @@ export function mount(o) {
         sub.style.setProperty("--bt", (f.offsetTop + f.offsetHeight / 2) + "px"); sub.style.setProperty("--bb", (sub.clientHeight - l.offsetTop - l.offsetHeight / 2) + "px"); }
     }
     // activity: who joined, left or is ready (online only), newest first
-    const WORD = { join: "joined", left: "left the table", gone: "dropped out, color is free", opened: "seat opened by the host", takeover: "took over", switch: "switched color", ready: "is ready", unready: "isn't ready", ffa: "switched to free for all", swapped: "traded colors (host)", teams: "switched to teams", kicked: "was kicked", clock: "changed the clock (host)" };
+    const WORD = { join: "joined", left: "left the table", gone: "dropped out, color is free", opened: "seat opened by the host", takeover: "took over", switch: "switched color", ready: "is ready", unready: "isn't ready", ffa: "switched to free for all", swapped: "traded colors (host)", teams: "switched to teams", kicked: "was kicked", clock: "changed the clock (host)", lobby: "took the table back to the lobby" };
     feedEl.innerHTML = online() ? feed.slice().reverse().map((x) => `<span>${chip(x.s)} ${WORD[x.e] || ""}</span>`).join("") : "";
     // buttons
     const loc = where === "local";
@@ -959,6 +973,8 @@ export function mount(o) {
     clearTimeout(kickT);
     const now = Date.now();
     const res = !kick && kickRes && now < kickResEnd ? kickRes : null;
+    peekEl.hidden = true;
+    if (online() && !kick && !res && st.over && started && you) return drawOver(now);
     if (!online() || (!kick && !res)) { kickEl.hidden = true; kickKey = ""; return; }
     const t = kick ? kick.t : res.t;
     const me = you || (banned ? t : null);   // the kicked player has no seat any more, but the card still speaks to them
@@ -982,6 +998,35 @@ export function mount(o) {
     // when time is up or the result card is done, check the server and take the card down
     const until = kick ? kickEnd : kickResEnd;
     kickT = setTimeout(() => { if (kick) { kick = null; poll(); } drawKick(); draw(); kickedOut(); }, Math.max(50, until - now + 60));
+  }
+  // game over card (tano): who won, live rematch tally, Rematch / Close, and Back to lobby for the host. Same look as the kick card
+  function drawOver(now) {
+    clearTimeout(goT);
+    const okey = gid + ":" + st.history.length + ":" + first;
+    if (now < winUntil) { kickEl.hidden = true; kickKey = ""; goT = setTimeout(drawKick, winUntil - now + 30); return; }   // let the winning kings glitch first
+    if (goClosed === okey) { kickEl.hidden = true; kickKey = ""; peekEl.hidden = false; return; }
+    const here = taken(), n = here.filter((s) => seats[s].rematch).length, tot = here.length, mine = !!(seats[you] && seats[you].rematch);
+    const key = `o${okey}${n}${tot}${mine}${host}${theme()}`;
+    kickEl.hidden = false;
+    if (key === kickKey) return;
+    kickKey = key;
+    const ov = st.over, side = mySide();
+    const sq = (s) => `<i class="sq" style="background:${C()[s][0]}" role="img" aria-label="${C()[s][1]}"></i>`;
+    let sqs = "", name = "";
+    if (ov.result === "stalemate") { name = "Draw"; }
+    else if (ov.result === "ffa") { sqs = sq(ov.winner); name = you === ov.winner ? "You win" : `${NAME(ov.winner)} wins`; }
+    else {
+      const winTeam = ov.winners ? R.TEAM[ov.winners[0]] : 1 - R.TEAM[ov.loser];
+      sqs = R.SEATS.filter((s) => R.TEAM[s] === winTeam).map(sq).join("");
+      name = side ? "Your team wins" : `${TEAM_NAME(winTeam)} wins`;
+    }
+    const tally = `<span class="tally four" role="img" aria-label="${n} of ${tot} want a rematch">${[0, 1, 2, 3].map((i) => `<i class="${i < n ? "on" : i < tot ? "" : "gone"}"></i>`).join("")}</span>`;
+    const ok = tot === 4;
+    kcEl.innerHTML = `<div class="row lab"><span class="t">Game over</span></div>`
+      + `<div class="row name${side ? " win" : ""}">${sqs}<span class="t">${name}</span></div>`
+      + `<div class="row sub"><span class="t">Rematch ${n}/${tot}${ok ? "" : " · seat open"}</span>${tally}</div>`
+      + `<div class="row btns"><button type="button" data-go="rematch" ${ok ? "" : "disabled"}><span class="t">${mine ? "Cancel" : "Rematch"}</span></button><button type="button" data-go="close"><span class="t">Close</span></button>`
+      + (host ? `<button type="button" class="wide" data-go="lobby"><span class="t">Back to lobby</span></button>` : "") + `</div>`;
   }
   // 3, 2, 1: redraw the status every quarter second until the game starts
   function countdown() {
@@ -1171,10 +1216,19 @@ export function mount(o) {
   });
 
   kickEl.addEventListener("click", (e) => {
+    const g = e.target.closest("[data-go]");
+    if (g && !g.disabled) {
+      const k = g.dataset.go;
+      if (k === "rematch") send("rematch", { on: !(you && seats[you] && seats[you].rematch) });
+      if (k === "close") { goClosed = gid + ":" + st.history.length + ":" + first; drawKick(); }
+      if (k === "lobby") send("lobby", {});
+      return;
+    }
     const v = e.target.closest("[data-vote]"); if (!v || v.disabled) return;
     send("vote", { on: v.dataset.vote === "yes" });
   });
 
+  peekEl.addEventListener("click", () => { goClosed = null; drawKick(); });
   // theme follows the site toggle (the main game flips the .light class on .wrap)
   const themeObs = new MutationObserver(() => { draw(); drawKick(); });
   themeObs.observe(wrap, { attributes: true, attributeFilter: ["class"] });
