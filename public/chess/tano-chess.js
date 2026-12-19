@@ -139,7 +139,7 @@ const KILL_FX = true;          // glitch-tear animation when a piece is taken. f
 // 4 Player online game server. "" = the Vercel function on BASE (polls every 1.5s). A Cloudflare Worker address
 // (https://tanomate-4p.<subdomain>.workers.dev) = moves pushed live over a WebSocket. To try the Worker on one browser
 // first, run localStorage.setItem("tanomate-4p-api", "<worker address>") in the console ("" or removeItem = back to Vercel).
-const API_4P = "";   // back on Vercel until Cloudflare builds from worker-4p (then: "https://tanomate-4p.cdegaetadesign.workers.dev")
+const API_4P = "https://tanomate-4p.cdegaetadesign.workers.dev";   // Cloudflare (live push). "" = back to the Vercel function
 const KILL_FX_MS = 280;        // how long the tear lasts
 const CHECK_PULSE_S = 1.6;            // one slow breath every 1.6s on the king in check (lower = faster)
 const WIN_GLITCH_MS = 140;     // one on/off flash of the winning piece + dot (even rhythm, no easing)
