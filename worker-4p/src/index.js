@@ -9,7 +9,7 @@
 import { DurableObject } from "cloudflare:workers";
 import {
   TTL_S, ONLINE_MS, LOBBY_DROP_MS, OPEN_AFTER_MS, KICK_SHOW_MS,
-  newId, norm, makeTable, seatOf, touch, act, view, presenceKey,
+  newId, norm, makeTable, seatOf, touch, act, view, presenceKey, flagAt,
 } from "../../lib/four-table.js";
 const R = globalThis.FourRules;
 
@@ -37,7 +37,7 @@ export default {
       if (req.method === "POST" && q.a === "create") {
         for (let i = 0; i < 5; i++) {
           const id = newId();
-          if (await table(id).create(id, token, !!body.ffa)) return json({ id });
+          if (await table(id).create(id, token, !!body.ffa, body.tc)) return json({ id });
         }
         return json({ error: "Busy, try again." }, 409);
       }
@@ -93,9 +93,9 @@ export class Game extends DurableObject {
     }
   }
 
-  async create(id, token, ffa) {
+  async create(id, token, ffa, tc) {
     if (await this.load()) return false;   // that id is taken
-    this.g = makeTable(id, token, ffa);
+    this.g = makeTable(id, token, ffa, tc);
     await this.save();
     return true;
   }
@@ -164,6 +164,7 @@ export class Game extends DurableObject {
     if (g.kick) t.push(g.kick.end);
     if (g.kickRes) t.push(g.kickRes.at + KICK_SHOW_MS);
     if (g.startAt && g.startAt > now) t.push(g.startAt);
+    const fa = flagAt(g); if (fa) t.push(fa);   // someone's clock runs out
     for (const s of R.SEATS) {
       if (!g.seats[s] || live.has(g.seats[s].token)) continue;
       const seen = g.seen[s] || 0;

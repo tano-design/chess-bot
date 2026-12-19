@@ -9,7 +9,7 @@
 // -> rematch vote (all four tap Rematch) -> new game, new random first player. (flow agreed with tano 2026-12-17)
 // The table logic lives in lib/four-table.js, shared with the Cloudflare Worker version (worker-4p/, live push over WebSocket).
 import { createClient } from "redis";
-import { TTL_S, newId, norm, makeTable, seatOf, stale, touch, act, view, presenceKey } from "../lib/four-table.js";
+import { TTL_S, newId, norm, makeTable, seatOf, stale, touch, act, view, presenceKey, flagAt } from "../lib/four-table.js";
 const key = (id) => `tanomate:4p:${id}`;
 
 let client;
@@ -56,7 +56,7 @@ export default async function handler(req, res) {
     const token = String(q.token || body.token || "").slice(0, 64);
     if (req.method === "POST" && q.a === "create") {
       let id; for (let i = 0; i < 5; i++) { id = newId(); if (!(await r.exists(key(id)))) break; }
-      const g = makeTable(id, token, body.ffa);
+      const g = makeTable(id, token, body.ffa, body.tc);
       await r.set(key(id), JSON.stringify(g), { EX: TTL_S });
       return res.status(200).json({ id });
     }
@@ -71,7 +71,8 @@ export default async function handler(req, res) {
       const note = you && now - (g.seen[you] || 0) > 4000;   // note that this player is here (at most every 4s, to keep writes low)
       const drop = stale(g, now).filter((s) => s !== you);
       const expired = !!(g.kick && now >= g.kick.end);
-      if (note || drop.length || expired) {
+      const fa = flagAt(g), flagged = !!(fa && now >= fa);   // someone ran out of time
+      if (note || drop.length || expired || flagged) {
         const out = await update(r, id, (x) => { if (!touch(x, token, Date.now())) x.v--; });   // presence alone doesn't count as a change...
         if (out.g) g = out.g;
       }
