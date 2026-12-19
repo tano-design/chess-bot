@@ -56,7 +56,7 @@ export default async function handler(req, res) {
     const token = String(q.token || body.token || "").slice(0, 64);
     if (req.method === "POST" && q.a === "create") {
       let id; for (let i = 0; i < 5; i++) { id = newId(); if (!(await r.exists(key(id)))) break; }
-      const g = makeTable(id, token, body.ffa, body.tc);
+      const g = makeTable(id, token, body.ffa, body.tc, body.theme);
       await r.set(key(id), JSON.stringify(g), { EX: TTL_S });
       return res.status(200).json({ id });
     }
