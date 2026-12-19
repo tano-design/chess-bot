@@ -265,7 +265,17 @@ const css = (o) => `
      a triangle in the mover's color on the ring, facing their side of the board. It glides round with a light trail, then locks in */
   .f4-cmp { position: absolute; right: 0; top: 0; width: calc(300% / 14); height: calc(300% / 14); display: grid; place-items: center; z-index: 3; pointer-events: none; }
   .f4-cmp[hidden] { display: none; }
-  .f4-cmp svg { width: 66%; height: 66%; overflow: visible; display: block; }
+  .f4-cmp svg { width: 90%; height: 90%; overflow: visible; display: block; }   /* 90% of the corner (was 66%) so the time fits */
+  /* compass v2 (tano picked option A, 2026-12-19): the ring is also the clock. A band in the mover's color, centered on the
+     marker, shrinks as their time runs out; their time in the middle, one small line under it. No pink on the ring or
+     marker, ever: on your move they're your own color. Pink is only for text (YOUR MOVE, CHECK, under 30s) */
+  .f4-cmp .tm { fill: none; stroke: var(--ac); stroke-width: 3; }
+  .f4-cmp .ct { fill: var(--strong); font-weight: 300; font-size: 21px; font-variant-numeric: tabular-nums; }
+  .f4-cmp .cl { fill: var(--mute); font: 7.5px/1 ${o.mono}; letter-spacing: .6px; text-transform: uppercase; }
+  .f4-cmp.mine .cl, .f4-cmp .cl.hot, .f4-cmp .ct.low { fill: var(--pink); }
+  .light .f4-cmp.mine .cl, .light .f4-cmp .cl.hot, .light .f4-cmp .ct.low { fill: var(--pink-dark); }
+  .f4-cmp .ct.off { fill: var(--mute); }
+  .f4-cmp .cl.hot { animation: f4-turn 0.9s steps(2, jump-none) infinite; }
   .f4-cmp .ring { fill: none; stroke: var(--mute); stroke-width: 1.25; opacity: .8; }
   .f4-cmp .trail { fill: none; stroke: var(--ac); stroke-width: 3; opacity: 0; transition: opacity .45s ease; }
   .f4-cmp .trail.on { opacity: .9; transition: none; }
@@ -274,8 +284,8 @@ const css = (o) => `
   .f4-cmp.moving .gh { opacity: .35; } .f4-cmp.moving .gh + .gh { opacity: .15; }
   .f4-cmp .lock { animation: f4-lock .34s steps(1); }
   @keyframes f4-lock { 0% { opacity: .15; } 25% { opacity: 1; } 45% { opacity: .25; } 65% { opacity: 1; } 80% { opacity: .5; } 100% { opacity: 1; } }
-  .f4-cmp.mine .ring { stroke: var(--pink); opacity: 1; animation: f4-turn 1.3s ease-in-out infinite; }
-  @media (prefers-reduced-motion: reduce) { .f4-band .hz::before, .f4-band .hz.mine::after, .f4-cmp.mine .ring { animation: none; } }
+  .f4-cmp.mine .ring { stroke: var(--ac); opacity: 1; animation: f4-turn 1.3s ease-in-out infinite; }
+  @media (prefers-reduced-motion: reduce) { .f4-band .hz::before, .f4-band .hz.mine::after, .f4-cmp.mine .ring, .f4-cmp .cl.hot { animation: none; } }
   @media (prefers-reduced-motion: reduce) { .f4-sq.f4win::after { animation: none; background: color-mix(in srgb, var(--pink) 45%, transparent); } }
 `;
 
@@ -298,8 +308,10 @@ export function mount(o) {
   box.appendChild(zoomEl);
   const cmpEl = document.createElement("div");
   cmpEl.className = "f4-cmp"; cmpEl.hidden = true; cmpEl.setAttribute("aria-hidden", "true");
-  const MARK = '<path class="mk" d="M50 8 L61.5 27 L38.5 27 Z"/>';
-  cmpEl.innerHTML = `<svg viewBox="0 0 100 100"><circle class="ring" cx="50" cy="50" r="46"/><path class="trail"/><g class="gh">${MARK}</g><g class="gh">${MARK}</g><g class="mg">${MARK}</g></svg>`;
+  const MARK = '<path class="mk" d="M50 9 L59 24 L41 24 Z"/>';   // a bit smaller than v1 so it clears the time at the bottom
+  cmpEl.innerHTML = `<svg viewBox="0 0 100 100"><circle class="ring" cx="50" cy="50" r="46"/><path class="tm"/><path class="trail"/><g class="gh">${MARK}</g><g class="gh">${MARK}</g><g class="mg">${MARK}</g>`
+    + `<text class="ct" x="50" y="58" text-anchor="middle"></text><text class="cl" x="50" y="71" text-anchor="middle"></text></svg>`;
+  const cmpTm = cmpEl.querySelector(".tm"), cmpCt = cmpEl.querySelector(".ct"), cmpCl = cmpEl.querySelector(".cl");
   box.appendChild(cmpEl);
   const kickEl = document.createElement("div");
   kickEl.className = "f4-kick"; kickEl.hidden = true;
@@ -590,14 +602,14 @@ export function mount(o) {
 
   // heading ring: glide the short way round, trail + two ghosts behind, then a stepped lock-in flicker
   const CMP_BASE = { N: 0, E: 90, S: 180, W: 270 };   // each seat's side on the unturned board, clockwise from the top
-  let cmpA = null, cmpRaf = 0;
+  let cmpA = null, cmpRaf = 0, cmpNow = 0, cmpFrac = 1, cmpSeen = { k: "", at: 0 }, cmpT = 0;   // cmpNow: angle drawn right now
   const cmpPt = (a) => { const t = a * Math.PI / 180; return [(50 + 46 * Math.sin(t)).toFixed(2), (50 - 46 * Math.cos(t)).toFixed(2)]; };
   const cmpArc = (a0, a1) => { const [x0, y0] = cmpPt(a0), [x1, y1] = cmpPt(a1), d = a1 - a0; return `M${x0} ${y0} A46 46 0 ${Math.abs(d) > 180 ? 1 : 0} ${d > 0 ? 1 : 0} ${x1} ${y1}`; };
   const cmpEase = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   function heading(target) {
     const [g1, g2, m] = cmpEl.querySelectorAll("svg > g"), tr = cmpEl.querySelector(".trail");
     const put = (g, a) => g.setAttribute("transform", `rotate(${a} 50 50)`);
-    if (cmpA === null || matchMedia("(prefers-reduced-motion: reduce)").matches) { cmpA = target; [g1, g2, m].forEach((g) => put(g, target)); return; }
+    if (cmpA === null || matchMedia("(prefers-reduced-motion: reduce)").matches) { cmpA = cmpNow = target; [g1, g2, m].forEach((g) => put(g, target)); cmpBand(); return; }
     const d = ((target - cmpA) % 360 + 540) % 360 - 180;
     if (!d) return;
     const a0 = cmpA; cmpA += d;
@@ -606,12 +618,41 @@ export function mount(o) {
     cmpEl.classList.add("moving"); tr.classList.add("on"); m.classList.remove("lock");
     const f = (now) => {
       const t = Math.min(1, (now - t0) / T), a = a0 + d * cmpEase(t);
-      put(m, a); put(g1, a0 + d * cmpEase(Math.max(0, t - 0.08))); put(g2, a0 + d * cmpEase(Math.max(0, t - 0.16)));
+      put(m, a); cmpNow = a; cmpBand(); put(g1, a0 + d * cmpEase(Math.max(0, t - 0.08))); put(g2, a0 + d * cmpEase(Math.max(0, t - 0.16)));
       tr.setAttribute("d", cmpArc(a0 + d * cmpEase(Math.max(0, t - 0.35)), a));
       if (t < 1) cmpRaf = requestAnimationFrame(f);
       else { cmpEl.classList.remove("moving"); tr.classList.remove("on"); void m.getBBox(); m.classList.add("lock"); }
     };
     cmpRaf = requestAnimationFrame(f);
+  }
+
+  // time band on the ring: centered on the marker, half-width = 180° x share of the starting time left (never under 4°)
+  function cmpBand() {
+    if (!clk || !TC_MS[tc]) { cmpTm.setAttribute("d", ""); return; }
+    const h = Math.max(4, 180 * cmpFrac);
+    cmpTm.setAttribute("d", h >= 180 ? "M50 4 A46 46 0 1 1 49.99 4" : cmpArc(cmpNow - h, cmpNow + h));
+  }
+  // compass text: the mover's time in the middle (no clock: how long this turn has taken so far), one line under it
+  function cmpText() {
+    clearTimeout(cmpT);
+    if (cmpEl.hidden) return;
+    const now = Date.now(), k = st.turn, mine = cmpEl.classList.contains("mine");
+    const inCheck = !st.over && R.inCheck(st, k);
+    const timed = !!(clk && TC_MS[tc]);
+    let left = 0;
+    if (timed) {
+      const run = st.over || kick ? null : clk.run;
+      left = clk.left[k] - (k === run ? Math.max(0, now - clkAt) : 0);
+      cmpFrac = Math.min(1, Math.max(0, left / TC_MS[tc][0]));
+      cmpBand();
+    } else if (cmpSeen.k !== k + st.history.length) cmpSeen = { k: k + st.history.length, at: now };   // no clock: count from when this turn reached us
+    cmpCt.textContent = timed ? fmtClk(left) : fmtClk(Math.max(0, now - Math.max(cmpSeen.at, clkAt)));
+    cmpCt.classList.toggle("low", timed && left < 30000);
+    cmpCt.classList.toggle("off", !timed);
+    const yours = you && timed && clk.left[you] != null ? clk.left[you] - (you === clk.run && !kick ? Math.max(0, now - clkAt) : 0) : null;
+    cmpCl.textContent = inCheck ? "Check" : mine ? "Your move" : !timed ? "Think" : yours != null && !(st.out && st.out[you]) ? `You ${fmtClk(yours)}` : "";
+    cmpCl.classList.toggle("hot", inCheck);
+    if (alive && !st.over) cmpT = setTimeout(cmpText, 250);
   }
 
   // chess clock: the seat rows show m:ss; only the ticking clock changes, so this just rewrites those few numbers
@@ -729,7 +770,8 @@ export function mount(o) {
       cmpEl.style.setProperty("--ac", S[st.turn][0]);
       cmpEl.classList.toggle("mine", mine);
       heading(CMP_BASE[st.turn] + ROT[you || "S"]);
-    } else cmpA = null;
+      cmpText();
+    } else { cmpA = null; clearTimeout(cmpT); }
 
     // start flow (tano, option A): just Online and Local; each row shows its rule on the right (TEAMS / FFA).
     // Clicking a row picks it and opens its Teams / Free for all; picking a rule keeps it open; clicking the row again closes it
@@ -1250,7 +1292,7 @@ export function mount(o) {
   return {
     join,
     destroy() {
-      alive = false; clearTimeout(pollT); closeSock(); clearTimeout(clkT); clearTimeout(flipT); clearTimeout(errT); clearTimeout(tickT); clearTimeout(kickT);
+      alive = false; clearTimeout(pollT); closeSock(); clearTimeout(clkT); clearTimeout(cmpT); clearTimeout(flipT); clearTimeout(errT); clearTimeout(tickT); clearTimeout(kickT);
       document.removeEventListener("visibilitychange", onVis);
       themeObs.disconnect(); fitObs.disconnect(); window.removeEventListener("resize", fit); zoomEl.remove(); o.boardCol.parentElement.style.gridTemplateColumns = o.boardCol.parentElement.style.marginRight = o.panel.style.justifySelf = o.panel.style.width = o.boardCol.parentElement.style.columnGap = ""; restoreTitle();
       box.remove(); panel.remove(); mv.remove(); style.remove();
