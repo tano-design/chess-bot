@@ -1,5 +1,6 @@
 // TANOMATE 4 Player rules (Teams). Pure logic, no DOM. Board 14x14 with 3x3 corners removed.
-// Seats in turn order (clockwise from the bottom): S, W, N, E. Teams: S+N vs W+E.
+// Seats in turn order (clockwise from the bottom): S, W, N, E. Teams: S+N vs W+E. A teammate who resigns, runs out of
+// time or is kicked is out (grey pieces, skipped); the other plays on alone and the team loses only when both are out.
 // Free for all (initial(true)): everyone plays for themselves. A player who is mated, stalemated, resigns or loses
 // their king is out: their pieces stay on the board as grey blocks anyone can take, and their turns are skipped.
 // Last player left wins.
@@ -30,6 +31,7 @@
   // `st` is passed so free for all can treat everyone as an enemy
   let FFA = false;
   const enemy = (a, b) => (FFA ? a !== b : TEAM[a] !== TEAM[b]);
+  const takeable = (s, q) => q.s !== s && (q.dead || enemy(s, q.s));   // grey pieces of a player who's out: anyone can take them
   function pawnStartLine(s, r, c) { return s === "S" ? r === 12 : s === "N" ? r === 1 : s === "W" ? c === 1 : c === 12; }
   function pawnSteps(s, r, c) { return s === "S" ? 12 - r : s === "N" ? r - 1 : s === "W" ? c - 1 : 12 - c; }
 
@@ -67,19 +69,19 @@
         if (pawnStartLine(p.s, r, c) && onBoard(r2, c2) && !b[r2][c2]) add(r2, c2);
       }
       const side = fr ? [[fr, 1], [fr, -1]] : [[1, fc], [-1, fc]];
-      for (const [dr, dc] of side) { const tr = r + dr, tc = c + dc; if (onBoard(tr, tc) && b[tr][tc] && enemy(p.s, b[tr][tc].s)) add(tr, tc); }
+      for (const [dr, dc] of side) { const tr = r + dr, tc = c + dc; if (onBoard(tr, tc) && b[tr][tc] && takeable(p.s, b[tr][tc])) add(tr, tc); }
       for (const m of out) if (pawnSteps(p.s, m.to[0], m.to[1]) >= (st.ffa ? PROMO_STEPS : PROMO_STEPS_TEAMS)) m.promo = "q";
       return out;
     }
     if (p.t === "n" || p.t === "k") {
-      for (const [dr, dc] of p.t === "n" ? KN : ALL) { const tr = r + dr, tc = c + dc; if (onBoard(tr, tc) && (!b[tr][tc] || enemy(p.s, b[tr][tc].s))) add(tr, tc); }
+      for (const [dr, dc] of p.t === "n" ? KN : ALL) { const tr = r + dr, tc = c + dc; if (onBoard(tr, tc) && (!b[tr][tc] || takeable(p.s, b[tr][tc]))) add(tr, tc); }
       if (p.t === "k" && !p.moved) castles(st, r, c, add);
       return out;
     }
     const dirs = p.t === "b" ? DIAG : p.t === "r" ? ORTH : ALL;
     for (const [dr, dc] of dirs) {
       let tr = r + dr, tc = c + dc;
-      while (onBoard(tr, tc)) { const q = b[tr][tc]; if (q) { if (enemy(p.s, q.s)) add(tr, tc); break; } add(tr, tc); tr += dr; tc += dc; }
+      while (onBoard(tr, tc)) { const q = b[tr][tc]; if (q) { if (takeable(p.s, q)) add(tr, tc); break; } add(tr, tc); tr += dr; tc += dc; }
     }
     return out;
   }
@@ -125,7 +127,7 @@
     n.turn = nextSeat(n, st.turn);
     const win = (loser, result) => { n.over = { result, loser, winners: TEAM[loser] === 0 ? ["W", "E"] : ["S", "N"] }; };
     // a king left in check while two opponents move in a row can be taken: that ends the game
-    if (victim && victim.t === "k") { win(victim.s, "kingtaken"); return n; }
+    if (victim && victim.t === "k" && !victim.dead && !st.out[victim.s]) { win(victim.s, "kingtaken"); return n; }
     // checkmate counts the moment it happens, even if it isn't that player's turn yet
     for (const s of SEATS) if (s !== st.turn && enemy(s, st.turn) && inCheck(n, s) && !allLegal(n, s).length) { win(s, "mate"); return n; }
     // the player now up has no moves: mate (in check) or stalemate (draw)
@@ -155,11 +157,22 @@
     if (left.length === 1) n.over = { result: "ffa", winner: left[0], winners: [left[0]] };
     return n;
   }
-  // a player gives up. Teams: their team loses. Free for all: they're out and the game goes on.
+  // a player gives up (or runs out of time, or is voted out): they're out and the game goes on.
+  // Teams: their teammate plays on alone. Free for all: last player left wins.
   function resign(st, s) {
     const n = clone(st);
     n.history.push({ seat: s, resign: true, prev: st });
-    if (!st.ffa) { n.over = { result: "resign", loser: s, winners: TEAM[s] === 0 ? ["W", "E"] : ["S", "N"] }; return n; }
+    if (!st.ffa) {
+      // teams (tano 2026-12-19): the player is out (grey pieces, turns skipped) and their teammate plays on alone;
+      // the team only loses once both of them are out
+      knockOut(n, s, "resign");
+      const mate = SEATS.find((x) => x !== s && TEAM[x] === TEAM[s]);
+      if (n.out[mate]) { n.over = { result: "resign", loser: s, winners: TEAM[s] === 0 ? ["W", "E"] : ["S", "N"] }; return n; }
+      if (n.turn === s) n.turn = nextSeat(n, s);
+      const up = n.turn;
+      if (!allLegal(n, up).length) { if (inCheck(n, up)) n.over = { result: "mate", loser: up, winners: TEAM[up] === 0 ? ["W", "E"] : ["S", "N"] }; else n.over = { result: "stalemate", loser: up }; }
+      return n;
+    }
     knockOut(n, s, "resign");
     return settleFFA(n, n.turn === s ? s : null, null);
   }

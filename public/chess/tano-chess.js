@@ -22,6 +22,10 @@ const FONT_CSS = "https://use.typekit.net/xnk0one.css"; // tano's Adobe Fonts ki
 const TITLE_SIZE = "1.1rem";          // TANOMATE title + buttons, same as the TanoLLM title
 const BODY_SIZE = "1.1rem";           // body text, matches the site
 const SMALL_SIZE = "0.85rem";
+// 2 Player chess clock (tano 2026-12-19): minutes each + seconds added per move; starts when the first move is played
+const DUO_CLOCKS = ["5+3", "10+5", "15+10", "off"];
+const DUO_TC_MS = { "5+3": [300000, 3000], "10+5": [600000, 5000], "15+10": [900000, 10000] };
+const DUO_CLOCK_KEY = "tanomate-duo-clock";
 const HEADER_SIZE = "1.6rem";         // header line under TANOMATE, same size as the TanoLLM greeting
 const BOARD_MAX = "min(680px, calc(100vh - 3rem))"; // biggest the board gets on desktop (also never taller than the window)
 const BOARD4_MAX = "min(1000px, calc(100vh - 2rem))"; // 4 Player: 14 squares wide, so it can grow bigger (tano: was hard to see)
@@ -501,6 +505,11 @@ const css = `
   .caps .who { flex: none; width: 3.2em; font: 500 ${SMALL_SIZE}/1 ${MONO_FONT}; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
   .caps .row { display: flex; align-items: center; gap: ${CAP_GAP}px; }
   .caps .adv { margin-left: 4px; }
+  .caps .clk { margin-left: auto; font: 400 ${SMALL_SIZE}/1 ${NUM_FONT}; color: var(--mute); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .caps .clk.run { color: var(--fg); }
+  .caps .clk.low { color: var(--pink, #e47bf9); }
+  .wrap:not(.duo) .duo-clock { display: none !important; }   /* 2 Player only */
+  .duo-clock { margin-top: 6px; }
   .caps .grp { display: flex; align-items: flex-end; }
   .caps svg { height: ${CAP_H}px; flex: none; display: block; overflow: visible; stroke: var(--bg); stroke-width: 70; stroke-linejoin: miter; paint-order: stroke; }   /* no outline: the page-color stroke only shows where pieces overlap, as a cut gap */
   /* captured pieces keep their real colors from the board */
@@ -656,6 +665,8 @@ const css = `
   .row-btns { gap: 8px; }
 
   button { all: unset; cursor: var(--tano-cursor, pointer); box-sizing: border-box; }
+  /* button labels (and clickable header rows) can't be highlighted by a click-drag (tano 2026-12-19) */
+  button, .mv-head, .mode-head { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   button:focus-visible { outline: 1px solid var(--fg); outline-offset: 2px; }
   .btn, .seg button { font: 500 ${BTN_SIZE}/1 ${BRAND_FONT}; padding: ${BTN_PAD}; display: inline-flex; align-items: center; justify-content: center; border-radius: ${RADIUS}; }
   .btn { background: ${BTN_BG}; color: ${BTN_FG}; position: relative; overflow: hidden; }
@@ -804,6 +815,7 @@ function buildUI() {
           <div class="seg side-seg" role="group" aria-label="Play as">
             <button data-side="w" aria-pressed="true"><span class="t">White</span></button><button data-side="b" aria-pressed="false"><span class="t">Black</span></button>
           </div>
+          <div class="seg duo-clock" role="group" aria-label="Clock">${DUO_CLOCKS.map((k) => `<button data-dtc="${k}" aria-pressed="false"><span class="t">${k === "off" ? "No clock" : k}</span></button>`).join("")}</div>
         </div>
         <div class="row-btns">
           <button class="btn primary" data-act="new"><span class="t">New game</span></button>
@@ -812,7 +824,7 @@ function buildUI() {
           <button class="btn" data-act="resign"><span class="t">Resign</span></button>
         </div>
         <div class="status" aria-live="polite"><div class="main t"></div><div class="sub"></div><div class="win-cta" hidden><a class="btn mail" target="_blank" rel="noopener"><span class="t">Email Chris \u2197</span></a></div></div>
-        <div class="caps" aria-label="Captured pieces"><div class="side me"><span class="who">You</span><span class="row"></span></div><div class="side them"><span class="who">Tano</span><span class="row"></span></div></div>
+        <div class="caps" aria-label="Captured pieces"><div class="side me"><span class="who">You</span><span class="row"></span><span class="clk" data-c="w" hidden></span></div><div class="side them"><span class="who">Tano</span><span class="row"></span><span class="clk" data-c="b" hidden></span></div></div>
         <div class="move-list">
           <div class="mv-head"><div class="label">Moves</div><button class="mv-tog" type="button" aria-expanded="false" aria-label="Show moves"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.75L3.5 3.75L6 6.25L8.5 3.75L9.5 4.75L6 8.25Z" fill="currentColor"/></svg></button></div>
           <div class="moves"></div>
@@ -839,6 +851,9 @@ function boot(base) {
   let me = "w";                 // the visitor's color
   let sidePref = "w";
   let mode = "bot";            // "bot" = vs Tano, "duo" = two people on one device (legal moves, no bot)
+  let duoTc = "off"; try { const v = localStorage.getItem(DUO_CLOCK_KEY); if (DUO_CLOCKS.includes(v)) duoTc = v; } catch (e) {}
+  const freshDuoClk = () => (DUO_TC_MS[duoTc] ? { tc: duoTc, left: { w: DUO_TC_MS[duoTc][0], b: DUO_TC_MS[duoTc][0] }, at: 0 } : null);
+  let duoClk = null, duoClkT = 0;   // { tc, left: ms per color as of `at`, at: when the mover's time started (0 = no move yet) }
   let orient = "w";
   // captured material rows under the board (replaced the eval bar: it gave the game away)
   const capMe = $(".caps .me .row"), capThem = $(".caps .them .row");
@@ -923,7 +938,7 @@ function boot(base) {
 
   // ── save / restore ──
   function save() {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify({ moves: chess.history(), me, sidePref, orient, over, undosLeft, mode })); } catch (e) {}
+    try { localStorage.setItem(STORE_KEY, JSON.stringify({ moves: chess.history(), me, sidePref, orient, over, undosLeft, mode, clk: duoClk })); } catch (e) {}
   }
   function restore() {
     // testing: open the page with #test-win to get a mate-in-one (play Qxf7) and see the win celebration
@@ -940,6 +955,7 @@ function boot(base) {
       for (const m of s.moves || []) c.move(m);
       chess = c; me = s.me || "w"; sidePref = s.sidePref === "b" ? "b" : s.sidePref === "w" ? "w" : me; orient = s.orient || me; over = s.over || null; undosLeft = typeof s.undosLeft === "number" ? s.undosLeft : UNDOS_PER_GAME;
       mode = s.mode === "duo" || s.mode === "four" ? s.mode : "bot"; if (mode === "duo") me = c.turn();
+      duoClk = s.clk && DUO_TC_MS[s.clk.tc] && s.clk.left ? s.clk : null;
       return true;
     } catch (e) { return false; }
   }
@@ -1064,6 +1080,36 @@ function boot(base) {
     // color is locked once you've made a move (New game unlocks it); before that, picking a color restarts with it
     const locked = sideLocked();
     root.querySelectorAll(".side-seg button").forEach((b) => { b.setAttribute("aria-pressed", String(b.dataset.side === (over ? sidePref : me))); b.disabled = locked; });
+    // 2 Player clock: pick it before the first move; after that it's locked until New game
+    root.querySelectorAll(".duo-clock button").forEach((b) => { b.setAttribute("aria-pressed", String(b.dataset.dtc === (duoClk ? duoClk.tc : "off"))); b.disabled = h > 0 && !over; });
+    tickDuo();
+  }
+  // 2 Player clock: ticks the White / Black times; running out loses (a draw if the other side can't mate)
+  const fmtClk = (ms) => { const t = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
+  function tickDuo() {
+    clearTimeout(duoClkT);
+    const on = mode === "duo" && !!duoClk;
+    root.querySelectorAll(".caps .clk").forEach((e) => { e.hidden = !on; });
+    if (!on) return;
+    const now = Date.now(), run = !over && duoClk.at ? chess.turn() : null;
+    if (run && duoClk.left[run] - (now - duoClk.at) <= 0) {
+      duoClk.left[run] = 0;
+      const win = run === "w" ? "b" : "w", name = (c) => (c === "w" ? "White" : "Black");
+      // the side with time left needs mating material, or it's a draw
+      let mat = 0;
+      for (const row of chess.board()) for (const p of row) if (p && p.color === win && p.type !== "k") mat += p.type === "n" || p.type === "b" ? 1 : 2;
+      over = mat >= 2 ? { text: `${name(run)} ran out of time`, sub: `${name(win)} wins. Good game.`, result: "duo" } : { text: "Draw. Time ran out", sub: `${name(win)} can't checkmate with what's left.`, result: "draw" };
+      track("tanobot_end", { result: "time", moves: chess.history().length });
+      selected = null; save(); render(false); refreshStatus();
+      return;
+    }
+    root.querySelectorAll(".caps .clk").forEach((e) => {
+      const k = e.dataset.c, left = duoClk.left[k] - (k === run ? Math.max(0, now - duoClk.at) : 0);
+      e.textContent = fmtClk(left);
+      e.classList.toggle("run", k === run);
+      e.classList.toggle("low", k === run && left < 30000);
+    });
+    if (run) duoClkT = setTimeout(tickDuo, 250);
   }
   const winCta = $(".win-cta");
   winCta.addEventListener("click", (e) => { const a = e.target.closest("a"); if (a) track("tanomate_win_contact", { via: "email", moves: chess.history().length }); });
@@ -1136,6 +1182,11 @@ function boot(base) {
   }
   function afterMove(anim) {
     selected = null;
+    if (mode === "duo" && duoClk) {   // charge whoever just moved (the first move only starts the clock), plus the increment
+      const now = Date.now(), mover = chess.turn() === "w" ? "b" : "w";
+      if (duoClk.at) duoClk.left[mover] = Math.max(0, duoClk.left[mover] - (now - duoClk.at)) + DUO_TC_MS[duoClk.tc][1];
+      duoClk.at = now;
+    }
     render(anim);
     save();
     if (mode === "duo") me = chess.turn();   // 2 Player: whoever's turn it is moves
@@ -1275,6 +1326,7 @@ function boot(base) {
     gameId++; botBusy = false; boardWrap.classList.remove("busy"); dot.classList.remove("think");
     chess = new Chess(); over = null; selected = null; resignDecided = false; lastSource = null; started = false; undosLeft = UNDOS_PER_GAME; lastQuip = ""; expectCp = null; said = new Set(); gambitSq = null;
     me = mode === "duo" ? "w" : sidePref;
+    duoClk = mode === "duo" ? freshDuoClk() : null;
     orient = me;
     lastMain = "";
     showMode();
@@ -1401,6 +1453,11 @@ function boot(base) {
     if (engine) engine.stop();
     newGame();
   });
+  root.querySelector(".duo-clock").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b || b.disabled) return;
+    duoTc = b.dataset.dtc; try { localStorage.setItem(DUO_CLOCK_KEY, duoTc); } catch (e2) {}
+    if (!chess.history().length || over) newGame(); else updateButtons();
+  });
   root.querySelector(".side-seg").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
     if (!b || b.disabled || sideLocked()) return;
@@ -1415,7 +1472,7 @@ function boot(base) {
     if (act === "flip") { orient = orient === "w" ? "b" : "w"; render(false); save(); }
     if (act === "undo") {   // one take-back per game (tano's rule), and none once the game is over
       if (over) return;
-      if (mode === "duo") { selected = null; chess.undo(); me = chess.turn(); orient = me; render(false); save(); refreshStatus(); return; }
+      if (mode === "duo") { selected = null; chess.undo(); if (!chess.history().length) duoClk = freshDuoClk(); else if (duoClk) duoClk.at = Date.now(); me = chess.turn(); orient = me; render(false); save(); refreshStatus(); return; }
       if (undosLeft < 1) return;
       undosLeft--;
       gameId++; botBusy = false; boardWrap.classList.remove("busy"); dot.classList.remove("think");

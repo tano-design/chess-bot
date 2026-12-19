@@ -139,12 +139,19 @@ const css = (o) => `
   .f4-seat .st.you { color: var(--pink); }
   /* chess clock: time left in each seat row; the ticking one is bright, yours goes pink under 30s */
   .f4-seat .clk { font: 500 ${o.small}/1 ${o.num || o.mono}; letter-spacing: .04em; color: var(--mute); white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .f4-seat .clk.run { color: var(--strong); }
-  .f4-seat .clk.low { color: var(--pink); }
-  .light .f4-seat .clk.low { color: var(--pink-dark); }
+  .f4-seat .clk.run, .f4-band .clk.run { color: var(--strong); }
+  .f4-seat .clk.low, .f4-band .clk.low { color: var(--pink); }
+  .light .f4-seat .clk.low, .light .f4-band .clk.low { color: var(--pink-dark); }
+  .f4-band .tms { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin-top: 5px; }
+  .f4-band .tms[hidden] { display: none; }
+  .f4-band .clk { font: 500 ${o.small}/1 ${o.num || o.mono}; letter-spacing: .04em; color: var(--mute); white-space: nowrap; font-variant-numeric: tabular-nums; }
   .f4-clock { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
   .f4-clock .opts { display: flex; gap: 4px; flex-wrap: wrap; }
   .f4-seat .clk { margin-left: auto; }
+  .f4-seat .clks { display: flex; gap: .9rem; margin-left: auto; }
+  .f4-seat .clkp { display: flex; align-items: center; gap: .4rem; }
+  .f4-seat .clkp .clk, .f4-seat .cell .clk { margin-left: 0; }
+  .f4-seat .cell .clk { margin-right: auto; }
   .f4-seat .clk + .st, .f4-seat .clk + .f4-km { margin-left: .2rem; }
   .f4-clock .lb { font: 500 ${o.small}/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); margin-right: .3rem; }
   .f4-clock .btn { padding: .45rem .6rem; font-size: ${o.small}; }
@@ -363,7 +370,7 @@ export function mount(o) {
         <div class="f4-sub" data-for="local"><button type="button" class="mode-opt f4-ropt" data-r="teams"><span class="nm">Teams</span><span class="ds">2 vs 2. Partners sit across from each other.</span><span class="ck" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M1.8 5.2L4 7.3L8.3 2.8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="square"/></svg></span></button><button type="button" class="mode-opt f4-ropt" data-r="ffa"><span class="nm">Free for all</span><span class="ds">Every player for themselves. Last king standing.</span><span class="ck" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M1.8 5.2L4 7.3L8.3 2.8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="square"/></svg></span></button></div>
       </div>
     </div>
-    <div class="f4-band" hidden><div class="hz"><span class="nm"></span><span class="lb"></span></div><div class="segs">${R.SEATS.map((k) => `<i data-s="${k}"></i>`).join("")}<b></b></div></div>
+    <div class="f4-band" hidden><div class="hz"><span class="nm"></span><span class="lb"></span></div><div class="segs">${R.SEATS.map((k) => `<i data-s="${k}"></i>`).join("")}<b></b></div><div class="tms" hidden>${R.SEATS.map((k) => `<span class="clk" data-clk="${k}"></span>`).join("")}</div></div>
     <div class="status" aria-live="polite"><div class="main"></div><div class="sub"></div></div>
     <div class="f4-err"></div>
     <div class="f4-invite" hidden><input class="lnk" type="text" readonly spellcheck="false" aria-label="Invite link"><button class="btn" type="button" data-act="copy"><span class="t">Copy invite</span></button></div>
@@ -401,12 +408,18 @@ export function mount(o) {
   const CLOCK_OPTS = ["5+3", "10+5", "15+10", "off"];   // minutes each + seconds added per move (same list as lib/four-table.js)
   let tcPref = CLOCK_OPTS.includes(pref.tc) ? pref.tc : "10+5";   // the clock for the next table you create
   let tc = null, clk = null, clkAt = 0, clkT = 0;   // online table: its clock setting, and time left as of clkAt
+  // local clock (tano 2026-12-19): picked before the first move, starts when the first move is played
+  const TC_MS = { "5+3": [300000, 3000], "10+5": [600000, 5000], "15+10": [900000, 10000] };
+  let tcLocal = CLOCK_OPTS.includes(pref.tcLocal) ? pref.tcLocal : "off";
+  const freshClk = () => (TC_MS[tcLocal] ? { tc: tcLocal, left: { S: TC_MS[tcLocal][0], W: TC_MS[tcLocal][0], N: TC_MS[tcLocal][0], E: TC_MS[tcLocal][0] }, at: 0 } : null);
+  let localClk = null;   // { tc, left: ms per seat as of `at`, at: when the mover's time started (0 = no move yet) }
   let rulePicked = false;     // online: nothing is picked until you pick (tano: no Create game without choosing Teams or Free for all)
   let needFlash = false, lastHL = -1, hostSeat = null;
   let st = loadLocal() || R.initial(ffaPref);    // shown game (local game, or the online game rebuilt from its moves)
   let localSt = st;
   let localPicked = !!(localSt && localSt.history && localSt.history.length);   // local starts on "Pick one" too, unless a game is underway (tano)
   if (!localCall) localCall = R.drawCalls();   // first visit, or a game saved before callsigns
+  if (!localClk && !localSt.history.length) localClk = freshClk();
   let sel = null, targets = [], ang = 0, view = st.turn, flipT = null;
   // online
   let gid = null, token = null, you = null, seats = {}, ver = 0, pv = "", pollT = null, busy = false, alive = true;
@@ -460,6 +473,7 @@ export function mount(o) {
           if (s.over && s.over.result === "resign") s.over.kicked = true;
         }
         if (m.flag) {   // out of time: same as resigning, but it says so
+          s.history[s.history.length - 1].flag = true;
           if (s.out && s.out[m.resign]) s.out[m.resign] = "time";
           if (s.over && s.over.result === "resign") s.over.flagged = true;
         }
@@ -477,11 +491,12 @@ export function mount(o) {
       const h = JSON.parse(localStorage.getItem(LOCAL_KEY) || "null");
       if (!h) return null;
       localCall = Array.isArray(h.call) && h.call.length === 4 ? h.call : null;
+      localClk = h.clk && TC_MS[h.clk.tc] && h.clk.left ? h.clk : null;
       return replay(h.moves || [], null, h.ffa);
     } catch (e) { return null; }
   }
   function saveLocal() {
-    try { localStorage.setItem(LOCAL_KEY, JSON.stringify({ ffa: !!localSt.ffa, call: localCall, moves: localSt.history.map((h) => (h.resign ? { resign: h.seat } : { from: h.from, to: h.to })) })); } catch (e) {}
+    try { localStorage.setItem(LOCAL_KEY, JSON.stringify({ ffa: !!localSt.ffa, call: localCall, clk: localClk, moves: localSt.history.map((h) => (h.resign ? { resign: h.seat, flag: h.flag || undefined } : { from: h.from, to: h.to })) })); } catch (e) {}
   }
 
   // ── drawing ──
@@ -590,15 +605,37 @@ export function mount(o) {
   const fmtClk = (ms) => { const t = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
   function tickClocks() {
     clearTimeout(clkT);
-    if (!clk) return;
-    const now = Date.now(), run = !st.over && !kick ? clk.run : null;
-    seatsEl.querySelectorAll("[data-clk]").forEach((e) => {
-      const k = e.dataset.clk, left = clk.left[k] - (k === run ? Math.max(0, now - clkAt) : 0);
+    const loc = where === "local";
+    const c = loc ? localClk : clk;
+    if (!c) return;
+    const now = Date.now(), at = loc ? c.at : clkAt;
+    const run = st.over || (!loc && kick) || (loc && !at) ? null : loc ? st.turn : c.run;
+    // local: the player up runs out of time = out, like resigning (Teams: their teammate plays on)
+    if (loc && run && c.left[run] - (now - at) <= 0) {
+      const was = st.turn;
+      localClk.left[run] = 0; localClk.at = now;
+      st = localSt = R.resign(st, run);
+      st.history[st.history.length - 1].flag = true;
+      if (st.out && st.out[run]) st.out[run] = "time";
+      if (st.over && st.over.result === "resign") st.over.flagged = true;
+      sel = null; targets = []; saveLocal(); draw();
+      if (st.turn !== was) turnTo(st.turn);
+      return;
+    }
+    panel.querySelectorAll(where === "local" ? ".f4-band [data-clk], .f4-seats [data-clk]" : ".f4-seats [data-clk]").forEach((e) => {
+      const k = e.dataset.clk, left = c.left[k] - (k === run ? Math.max(0, now - at) : 0);
       e.textContent = fmtClk(left);
       e.classList.toggle("run", k === run);
-      e.classList.toggle("low", k === you && left < 30000 && !st.over);
+      e.classList.toggle("low", (loc ? k === run : k === you) && left < 30000 && !st.over);
     });
     if (run && alive) clkT = setTimeout(tickClocks, 250);
+  }
+  // local: charge the player who just moved (the first move only starts the clock), then the next player's time runs
+  function localTick(mover) {
+    if (!localClk) return;
+    const now = Date.now();
+    if (localClk.at) localClk.left[mover] = Math.max(0, localClk.left[mover] - (now - localClk.at)) + TC_MS[localClk.tc][1];
+    localClk.at = now;
   }
 
   function draw() {
@@ -654,6 +691,7 @@ export function mount(o) {
     // whose move: the hazard band (local + online) replaces the "X to move" line and the pink dot
     const banded = !st.over && ((where === "local" && localPicked) || !!(online() && started && !counting()));
     bandEl.hidden = !banded; mainEl.hidden = banded; panel.classList.toggle("f4-banded", banded);
+    bandEl.querySelector(".tms").hidden = !(where === "local" && localClk);   // local clock: each player's time under their stroke
     if (banded) {
       hzEl.style.setProperty("--hc", mine ? "var(--pink)" : S[st.turn][0]);
       hzEl.classList.toggle("mine", mine);
@@ -717,9 +755,11 @@ export function mount(o) {
     // same device: teams = one row per team (both swatches), free for all = one row of four swatches.
     // A pink dot on the right marks whose move it is, so it swaps rows every move
     if (showSeats && where === "local") seatsEl.innerHTML = st.ffa
-      ? `<div class="f4-seat">${R.SEATS.map((k) => `<span class="cell${!st.over && k === st.turn ? " up" : ""}">${sw(k)}${dot(!st.over && k === st.turn)}</span>`).join("")}</div>`
+      ? `<div class="f4-seat">${R.SEATS.map((k) => `<span class="cell${!st.over && k === st.turn ? " up" : ""}">${sw(k)}${localClk ? `<span class="clk" data-clk="${k}"></span>` : ""}${dot(!st.over && k === st.turn)}</span>`).join("")}</div>`
       : [["S", "N"], ["W", "E"]].map((g, t) => {
           const up = !st.over && g.includes(st.turn);
+          // with a clock: each player's swatch sits next to their own time
+          if (localClk) return `<div class="f4-seat${up ? " up" : ""}"><span class="nm">${TEAM_NAME(t)}</span><span class="clks">${g.map((k) => `<span class="clkp">${sw(k)}<span class="clk" data-clk="${k}"></span></span>`).join("")}</span>${dot(up)}</div>`;
           return `<div class="f4-seat${up ? " up" : ""}"><span class="sws">${g.map(sw).join("")}</span><span class="nm">${TEAM_NAME(t)}</span>${dot(up)}</div>`;
         }).join("");
     // online: one row per seat (take a seat, you, away)
@@ -757,10 +797,11 @@ export function mount(o) {
     }).join("");
     tickClocks();
     // clock picker: before creating a table (your pick) and in the lobby (host picks, everyone else sees it)
-    const showClk = where === "online" && (!gid || (!started && !!seats && Object.keys(seats).length > 0));
+    const localPick = where === "local" && localPicked && !st.history.length && !st.over;
+    const showClk = localPick || (where === "online" && (!gid || (!started && !!seats && Object.keys(seats).length > 0)));
     clockEl.hidden = !showClk;
     if (showClk) {
-      const cur = gid ? tc || "off" : tcPref, can = !gid || (host && !started);
+      const cur = localPick ? tcLocal : gid ? tc || "off" : tcPref, can = localPick || !gid || (host && !started);
       const label = (k) => (k === "off" ? "No clock" : k);
       clockEl.querySelector(".opts").innerHTML = can
         ? CLOCK_OPTS.map((k) => `<button class="btn" type="button" data-tc="${k}" aria-pressed="${k === cur}"><span class="t">${label(k)}</span></button>`).join("")
@@ -856,7 +897,8 @@ export function mount(o) {
     if (m) {
       sel = null; targets = [];
       if (where === "local") {
-        st = localSt = R.move(st, m); saveLocal(); draw();
+        const mover = st.turn;
+        st = localSt = R.move(st, m); localTick(mover); saveLocal(); draw();
         turnTo(st.turn);
       } else {
         st = R.move(st, m); draw();   // show it right away; the server answer replaces it
@@ -1027,7 +1069,7 @@ export function mount(o) {
     if (w === "local") {
       clearTimeout(pollT); closeSock(); gid = null;
       // one Teams / Free for all choice for both tabs: an unstarted local game follows it, a game in progress sets it
-      if (!localSt.history.length && !!localSt.ffa !== ffaPref) { localSt = R.initial(ffaPref); localCall = R.drawCalls(); saveLocal(); }
+      if (!localSt.history.length && !!localSt.ffa !== ffaPref) { localSt = R.initial(ffaPref); localCall = R.drawCalls(); localClk = freshClk(); saveLocal(); }
       else ffaPref = !!localSt.ffa;
       st = localSt; view = st.turn; savePref(); draw();
     }
@@ -1048,14 +1090,15 @@ export function mount(o) {
       }
       if (online()) { if (host && !started && (rb.dataset.r === "ffa") !== !!st.ffa) send("rules", { ffa: rb.dataset.r === "ffa" }); return; }   // host, lobby: everyone's board and seats switch
       ffaPref = rb.dataset.r === "ffa"; if (rb.closest('[data-for="online"]')) rulePicked = true; else localPicked = true; needFlash = false; savePref();
-      if (where === "local" && !!st.ffa !== ffaPref) { st = localSt = R.initial(ffaPref); localCall = R.drawCalls(); sel = null; targets = []; view = "S"; saveLocal(); }   // switching rules starts a fresh game
+      if (where === "local" && !!st.ffa !== ffaPref) { st = localSt = R.initial(ffaPref); localCall = R.drawCalls(); localClk = freshClk(); sel = null; targets = []; view = "S"; saveLocal(); }   // switching rules starts a fresh game
       else if (where === "online" && !gid) st = R.initial(ffaPref);   // online, before a game exists: the preview board follows the pick
       draw(); return;
     }
     const tb = e.target.closest("[data-tc]");
     if (tb) {
       const k = tb.dataset.tc;
-      if (!gid) { tcPref = k; pref.tc = k; savePref(); draw(); }
+      if (where === "local") { if (!st.history.length) { tcLocal = k; pref.tcLocal = k; savePref(); localClk = freshClk(); saveLocal(); draw(); } }
+      else if (!gid) { tcPref = k; pref.tc = k; savePref(); draw(); }
       else if (host && !started && k !== tc) send("clock", { tc: k });
       return;
     }
@@ -1077,12 +1120,12 @@ export function mount(o) {
     const b = e.target.closest("[data-act]");
     if (!b || b.disabled) return;
     const a = b.dataset.act;
-    if (a === "new") { st = localSt = R.initial(ffaPref); localCall = R.drawCalls(); sel = null; targets = []; view = "S"; saveLocal(); draw(); }
-    if (a === "undo") { const h = st.history[st.history.length - 1]; if (!h) return; st = localSt = h.prev; sel = null; targets = []; view = st.turn; saveLocal(); draw(); }
+    if (a === "new") { st = localSt = R.initial(ffaPref); localCall = R.drawCalls(); localClk = freshClk(); sel = null; targets = []; view = "S"; saveLocal(); draw(); }
+    if (a === "undo") { const h = st.history[st.history.length - 1]; if (!h) return; st = localSt = h.prev; if (!st.history.length) localClk = freshClk(); else if (localClk) localClk.at = Date.now(); sel = null; targets = []; view = st.turn; saveLocal(); draw(); }
     if (a === "resign") {
       if (where === "local") {
         const was = st.turn;
-        st = localSt = R.resign(st, st.turn); sel = null; targets = []; saveLocal(); draw();
+        st = localSt = R.resign(st, st.turn); if (localClk && localClk.at) localClk.at = Date.now(); sel = null; targets = []; saveLocal(); draw();
         if (st.turn !== was) turnTo(st.turn);
       }
       else send("resign", {});
