@@ -371,6 +371,17 @@ export function mount(o) {
   cmpEl.innerHTML = `<svg viewBox="0 0 100 100"><circle class="ring" cx="50" cy="50" r="46"/><path class="tm"/><path class="trail"/><g class="gh">${MARK}</g><g class="gh">${MARK}</g><g class="mg">${MARK}</g>`
     + `<text class="ct" x="50" y="58" text-anchor="middle"></text><text class="cl" x="50" y="71" text-anchor="middle"></text></svg>`;
   const cmpTm = cmpEl.querySelector(".tm"), cmpCt = cmpEl.querySelector(".ct"), cmpCl = cmpEl.querySelector(".cl");
+  // the site font has proportional digits (tabular-nums does nothing), so a centered "9:59" -> "10:04" or a 1 -> 4 nudged the
+  // whole time sideways after a move (tano). Each character gets its own fixed slot, centered in it: the time never shifts
+  const CT_DIGIT = 12.4, CT_COLON = 6;
+  let ctLast = "";
+  const setCt = (txt) => {
+    if (txt === ctLast) return;
+    ctLast = txt;
+    const w = [...txt].map((ch) => (ch === ":" ? CT_COLON : CT_DIGIT));
+    let x = 50 - w.reduce((a2, b2) => a2 + b2, 0) / 2;
+    cmpCt.innerHTML = [...txt].map((ch, i) => { const cx = x + w[i] / 2; x += w[i]; return `<tspan x="${cx.toFixed(2)}">${ch}</tspan>`; }).join("");
+  };
   box.appendChild(cmpEl);
   const kickEl = document.createElement("div");
   kickEl.className = "f4-kick"; kickEl.hidden = true;
@@ -730,7 +741,7 @@ export function mount(o) {
       const left = locLeft(k);
       cmpFrac = Math.min(1, Math.max(0, left / TC_MS[localClk.tc][0]));
       cmpBand();
-      cmpCt.textContent = fmtClk(left);
+      setCt(fmtClk(left));
       cmpCt.classList.toggle("low", left < 30000);
       cmpCt.classList.remove("off");
       cmpCl.textContent = localClk.paused ? "Paused" : inCheck ? "Check" : "";
@@ -746,7 +757,7 @@ export function mount(o) {
       cmpFrac = Math.min(1, Math.max(0, left / TC_MS[tc][0]));
       cmpBand();
     } else if (cmpSeen.k !== k + st.history.length) cmpSeen = { k: k + st.history.length, at: now };   // no clock: count from when this turn reached us
-    cmpCt.textContent = timed ? fmtClk(left) : fmtClk(Math.max(0, now - Math.max(cmpSeen.at, clkAt)));
+    setCt(timed ? fmtClk(left) : fmtClk(Math.max(0, now - Math.max(cmpSeen.at, clkAt))));
     cmpCt.classList.toggle("low", timed && left < 30000);
     cmpCt.classList.toggle("off", !timed);
     const yours = you && timed && clk.left[you] != null ? clk.left[you] - (you === clk.run && !kick ? Math.max(0, now - clkAt) : 0) : null;
