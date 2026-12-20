@@ -112,6 +112,15 @@ const css = (o) => `
   @media (prefers-reduced-motion: reduce) { .f4-board.f4-tpk .f4-sq svg { animation: none; } }
   @container (max-width: 120px) { .f4-thm .w { font-size: 9px; line-height: 12px; letter-spacing: .02em; } .f4-thm .in { flex-direction: column; align-items: flex-end; gap: 4px; } .f4-thm.lk .b { margin-left: 0; max-height: 0; } }
   @media (prefers-reduced-motion: reduce) { .f4-thm .b, .f4-thm .w { transition: none; } }
+  /* phones: the board stays edge to edge, but - / + and the theme picker step in from the screen edge by the page padding (tano) */
+  @media (max-width: ${o.phoneMax}px) {
+    .f4-zoom { left: ${o.sidePad}; top: ${o.sidePad}; }
+    .f4-thm .in { right: ${o.sidePad}; bottom: ${o.sidePad}; }
+  }
+  @media (max-width: 359px) {   /* very narrow phones: less inset, so the theme word stays inside its empty corner */
+    .f4-zoom { left: 12px; top: 12px; }
+    .f4-thm .in { right: 12px; bottom: 12px; }
+  }
   .f4-sq.f4d { background: transparent; }
   .f4-sq.f4v { cursor: pointer; }
   .f4-sq svg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; transition: transform .6s cubic-bezier(.6,0,.2,1); }
