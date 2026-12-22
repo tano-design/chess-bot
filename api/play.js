@@ -14,7 +14,7 @@ export default function handler(req, res) {
   const dest = t ? `${to}#4p=${t}` : to;
   const host = req.headers["x-forwarded-host"] || req.headers.host;
   const proto = req.headers["x-forwarded-proto"] || "https";
-  const img = `${proto}://${host}/chess/share-4p.png`;
+  const img = `${proto}://${host}/chess/share-4p.png?v=2`;   // bump when the picture changes: message apps cache it
   const title = "Join my 4 player chess table · TANOMATE";
   const desc = "You're invited to a game of 4 player chess. Tap to pick a color and take a seat.";
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
