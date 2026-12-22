@@ -90,13 +90,13 @@ const css = (o) => `
   /* board size: - / + under the board, right side. Default = biggest that fits the screen */
   /* - / + sit inside the board's empty bottom-left corner: left and bottom edges flush with the board's edges (tano); + on top */
   /* - / + live in the board's empty top-left corner and move with it; on a mouse they show only while you're over the board (tano, option D) */
-  .f4-info { all: unset; position: absolute; left: 0; bottom: 0; width: 16px; height: 16px; z-index: 7; cursor: var(--tano-cursor, pointer); }
+  .f4-info { all: unset; position: absolute; left: 0; bottom: 0; width: 16px; height: 16px; z-index: 7; box-shadow: inset 0 0 0 1px var(--btn-line); color: var(--fg); cursor: var(--tano-cursor, pointer); }
   .f4-info::before { content: ""; position: absolute; inset: -8px; }   /* bigger tap target, invisible */
   .f4-info svg { display: block; width: 16px; height: 16px; }
-  .f4-info:focus-visible { outline: 1px solid var(--strong); outline-offset: 3px; border-radius: 50%; }
+  .f4-info:focus-visible { outline: 1px solid var(--strong); outline-offset: 3px; }
   .f4-zoom { position: absolute; left: 0; top: 0; display: flex; gap: 6px; z-index: 5; transition: opacity .2s; }
   @media (hover: hover) { .f4-zoom { opacity: 0; } .f4-box:hover .f4-zoom, .f4-zoom:focus-within { opacity: 1; } }
-  .f4-zoom button { position: relative; width: 16px; height: 16px; background: #767776; color: #fff; display: grid; place-items: center; }
+  .f4-zoom button { position: relative; width: 16px; height: 16px; background: none; box-shadow: inset 0 0 0 1px var(--btn-line); color: var(--fg); display: grid; place-items: center; }
   .f4-zoom button::before { content: ""; position: absolute; inset: -6px; }   /* bigger tap target, invisible */
   .f4-zoom button:disabled { opacity: .35; }
   .f4-zoom svg { width: 12px; height: 12px; display: block; }
@@ -106,7 +106,8 @@ const css = (o) => `
   .f4-thm .in { position: absolute; right: 0; bottom: 0; display: flex; align-items: center; gap: 6px; pointer-events: auto; }
   .f4-thm .w { font: 500 ${o.small}/16px ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--fg); white-space: nowrap; transition: color .3s; user-select: none; -webkit-user-select: none; }
   .f4-thm .b { display: flex; gap: 6px; max-width: 40px; overflow: visible; transition: max-width .35s ease, opacity .2s ease, margin .35s ease; }
-  .f4-thm button { position: relative; width: 16px; height: 16px; background: #767776; color: #fff; display: grid; place-items: center; flex: none; }
+  .f4-thm button { position: relative; width: 16px; height: 16px; background: none; box-shadow: inset 0 0 0 1px var(--btn-line); color: var(--fg); display: grid; place-items: center; flex: none; }
+  .f4-zoom button:not(:disabled):hover, .f4-thm button:not(:disabled):hover, .f4-info:hover { box-shadow: inset 0 0 0 1px var(--strong); }
   .f4-thm button::before { content: ""; position: absolute; inset: -6px; }   /* bigger tap target, invisible */
   .f4-thm svg { width: 10px; height: 10px; display: block; }
   .f4-thm.lk .b { max-width: 0; opacity: 0; margin-left: -6px; overflow: hidden; pointer-events: none; }   /* game on: arrows go, the word slides flush right */
@@ -376,7 +377,7 @@ function centreCaps(rows) {
     t.style.top = off.toFixed(1) + "px";
   });
 }
-const INFO_DOT = `<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="#767776"/><rect x="7" y="7" width="2" height="5.5" fill="#fff"/><rect x="7" y="3.5" width="2" height="2" fill="#fff"/></svg>`;   // same grey as the other board buttons
+const INFO_DOT = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="7.25" y="7" width="1.5" height="5" fill="currentColor"/><rect x="7.25" y="4" width="1.5" height="1.6" fill="currentColor"/></svg>`;   // an "i" in the same hairline square as the other board buttons
 const INFO_ICON = `<svg viewBox="0 0 13 13" aria-hidden="true"><circle cx="6.5" cy="6.5" r="5.8" stroke="currentColor" stroke-width="1.2" fill="none"/><rect x="5.9" y="5.8" width="1.2" height="4.2" fill="currentColor"/><rect x="5.9" y="3.4" width="1.2" height="1.3" fill="currentColor"/></svg>`;
 
 export function mount(o) {
