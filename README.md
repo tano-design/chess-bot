@@ -21,26 +21,29 @@ I built it as an easter egg for my portfolio site. It learned from 598 of my own
 The **Mode** bar under the intro switches between three ways to play:
 
 - **Tano**: the bot described above.
-- **2 Player**: two people on one device. The board turns to whoever is up, with an optional chess clock.
+- **2 Player**: two people on one device. The board turns to whoever is up, with an optional chess clock. When it's paused, the first tap on the board only resumes, so nobody moves by accident.
 - **4 Player**: four people on a 14x14 board, online or on one screen. Described below.
 
 ## 4 Player
 
-Four-player chess on the classic cross-shaped board (14x14 with the corners cut off). Pick **Teams** (partners sit across from each other, two kings per team) or **Free for all** (last player standing). The ⓘ by the title sums up the rules, and online the host is seated as soon as the table is made.
+Four-player chess on the classic cross-shaped board (14x14 with the corners cut off). Pick **Teams** (partners sit across from each other, two kings per team) or **Free for all** (last player standing).
+
+**Rules on the board.** A permanent ⓘ in the board's bottom-left corner opens a short rules card right over the board. It only covers what isn't obvious from normal chess (turn order, no en passant, where pawns promote, how players go out), and once you've picked a mode it only shows that one. Before a pick, an ⓘ by the title gives the one-line version.
 
 ### Online: one link, four phones
 
-- **One invite link.** The host creates a table and shares a single `play.tanodsgn.com/play?t=…` link. Message apps show a chess-board preview card, and the link lands people straight on the board.
-- **Lobby.** Everyone picks a free seat and taps **Ready**. When all four are ready there's a 3, 2, 1 countdown, and a random player moves first. Players get random callsigns like `WRAITH-03` instead of typed names, and the host wears a pink crown.
+- **One invite link.** The host creates a table and shares a single `play.tanodsgn.com/play?t=…` link. Message apps show a preview card of the board with the Neon pieces, and the link lands people straight on the board.
+- **Lobby.** The host is seated as soon as the table is made. Everyone else picks a free seat, anyone seated can **Switch** to another open color, and then they tap **Ready**. When all four are ready there's a 3, 2, 1 countdown, and a random player moves first. Players get random callsigns like `WRAITH-03` instead of typed names, and the host wears a pink crown.
 - **Chess clocks.** The host picks Blitz 5+3, Rapid 10+5 (default), Classic 15+10 or no clock. The time shows in a compass ring in the board's corner that drains in the mover's color. Running out of time counts as resigning.
 - **Teams rule.** If a player resigns, times out or gets kicked, only that player is out. Their pieces turn grey and anyone can take them, and their teammate plays on alone. A team loses when both players are out or the last one standing is mated. This is a deliberate change from chess.com's rules, so one dropped connection doesn't end the game for your partner.
 - **Free for all.** A player who is mated, stalemated, resigns or loses their king is out, and their grey pieces stay on the board as blocks anyone can take. Last player left wins.
+- **Draw offers.** Any player still in the game can offer a draw from the **⋯** menu on the seat list. Everyone else still playing has to accept within 20 seconds, with the clocks frozen while they decide. One offer per player per game.
 - **Real life happens.** A player whose page goes quiet shows as Away. The other three can vote to kick (clocks pause during the vote), and after 2 minutes away the host can open the seat so someone else can take it over. Tables close after 4 hours with nobody there, and Rejoin only shows up if your last table is still live.
 - **Game over.** A results card shows the winner and a live Rematch tally that needs all four votes. The host can also send everyone back to the lobby with the same seats and change the rules or clock.
 
 ### Local: one screen
 
-Pass-and-play for four people on one device. The board turns (quick fade) to whoever is up, with an optional clock and a Pause button.
+Pass-and-play for four people on one device. The board turns (quick fade) to whoever is up, with an optional clock and a Pause button. As in 2 Player, tapping the paused board just resumes.
 
 ### Color themes
 
