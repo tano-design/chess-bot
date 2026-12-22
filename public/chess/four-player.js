@@ -197,13 +197,13 @@ const css = (o) => `
   .f4-rules { position: absolute; inset: 0; z-index: 6; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 30px 12px; box-sizing: border-box; background: color-mix(in srgb, var(--bg) 70%, transparent); }
   .f4-rules .card { display: grid; gap: .9rem; box-sizing: border-box; width: 100%; max-width: 440px; max-height: 100%; overflow-y: auto; scrollbar-width: none; background: var(--bg); border: 1px solid var(--btn-line); padding: .9rem 1rem; line-height: 1.35; text-align: left; }
   .f4-rules[hidden], .f4-rules [hidden] { display: none; }
-  .f4-rules h4 { margin: 0 0 .25rem; font: 700 ${o.small}/1.2 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--strong); }
+  .f4-rules h4 { margin: 0 0 .55rem; font: 700 ${o.small}/1.2 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--strong); }
   .f4-rules p { margin: 0; color: var(--mute); font-size: inherit; line-height: inherit; text-wrap: pretty; }
   .f4-rules p + p { margin-top: .35rem; }
   @media (max-width: 759px) {   /* phones: the board is small, so tighter type, and the card stops above the (i) */
     .f4-rules { padding: 6px 10px; z-index: 8; }   /* phones: the card needs the whole board, so it covers the corner button too */
-    .f4-rules .card { max-width: none; gap: .5rem; padding: .7rem .8rem; font-size: 12px; line-height: 1.3; }
-    .f4-rules h4 { font-size: 11px; margin-bottom: .15rem; }
+    .f4-rules .card { max-width: none; gap: .5rem; padding: .5rem .7rem; font-size: 12px; line-height: 1.27; }
+    .f4-rules h4 { font-size: 11px; margin-bottom: .35rem; }
     .f4-rules p + p { margin-top: .25rem; }
   }
   .f4-seats { display: grid; border: 1px solid var(--btn-line); }
