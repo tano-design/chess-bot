@@ -195,8 +195,12 @@ const css = (o) => `
   .f4-i:hover { color: var(--strong); }
   .f4-i:focus-visible { outline: 1px solid var(--strong); outline-offset: 3px; }
   .f4-rules { position: absolute; inset: 0; z-index: 6; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 30px 12px; box-sizing: border-box; background: color-mix(in srgb, var(--bg) 70%, transparent); }
-  .f4-rules .card { display: grid; gap: .9rem; box-sizing: border-box; width: 100%; max-width: 440px; max-height: 100%; overflow-y: auto; scrollbar-width: none; background: var(--bg); border: 1px solid var(--btn-line); padding: .9rem 1rem; line-height: 1.35; text-align: left; }
+  .f4-rules .card { position: relative; display: grid; gap: .9rem; box-sizing: border-box; width: 100%; max-width: 440px; max-height: 100%; overflow-y: auto; scrollbar-width: none; background: var(--bg); border: 1px solid var(--btn-line); padding: .9rem 1rem; line-height: 1.35; text-align: left; }
   .f4-rules[hidden], .f4-rules [hidden] { display: none; }
+  .f4-rules .x { all: unset; position: absolute; top: .65rem; right: .65rem; width: 10px; height: 10px; color: var(--mute); cursor: var(--tano-cursor, pointer); }   /* plain grey x (tano); the whole card still closes on a tap */
+  .f4-rules .x::before { content: ""; position: absolute; inset: -9px; }
+  .f4-rules .x svg { display: block; width: 100%; height: 100%; }
+  .f4-rules .x:hover, .f4-rules .x:active, .f4-rules .x:focus-visible { color: var(--strong); }
   .f4-rules h4 { margin: 0 0 .55rem; font: 700 ${o.small}/1.2 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--strong); }
   .f4-rules p { margin: 0; color: var(--mute); font-size: inherit; line-height: inherit; text-wrap: pretty; }
   .f4-rules p + p { margin-top: .35rem; }
@@ -440,9 +444,10 @@ export function mount(o) {
   rulesEl.className = "f4-rules"; rulesEl.id = "f4-rules"; rulesEl.hidden = true;
   // paragraphs, and only what isn't obvious from normal chess (tano 12-21)
   rulesEl.innerHTML = `<div class="card">
+      <button type="button" class="x" aria-label="Close rules"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 1l8 8M9 1L1 9" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></button>
+      <div><h4>Every game</h4><p>Turns pass clockwise. There is no en passant.</p><p>Pawns become queens on the 8th row from your side in Free for all, and on the 11th in Teams.</p></div>
       <div data-rm="teams"><h4>Teams</h4><p>Partners sit across from each other. Each team has two kings: checkmate either enemy king to win.</p><p>Resign or run out of time and only you're out. Your grey pieces can be taken, and your partner plays on.</p></div>
       <div data-rm="ffa"><h4>Free for all</h4><p>Every player for themselves. Get mated or stalemated, resign or run out of time and you're out. Your grey pieces can be taken.</p><p>Last player standing wins.</p></div>
-      <div><h4>Every game</h4><p>Turns pass clockwise. There is no en passant.</p><p>Pawns become queens on the 8th row from your side in Free for all, and on the 11th in Teams.</p></div>
     </div>`;
   box.appendChild(rulesEl);
   const toggleRules = () => { rulesOpen = !rulesOpen; draw(); };
