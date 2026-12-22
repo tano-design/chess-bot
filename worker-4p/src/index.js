@@ -106,7 +106,7 @@ export class Game extends DurableObject {
     this.mark(now);
     const before = presenceKey(view(this.g, token));
     if (touch(this.g, token, now)) { this.g.v++; await this.save(); this.broadcast(); }
-    else { this.g.active = now; await this.ctx.storage.put("g", this.g); }   // presence alone: no new version
+    else if (seatOf(this.g, token)) { this.g.active = now; await this.ctx.storage.put("g", this.g); }   // presence alone: no new version. Only a seated player keeps a table alive
     const vw = this.out(token);
     if (before !== vw.pv) this.broadcast();
     if (v === this.g.v && pv === vw.pv && !vw.startIn && !vw.kick && !vw.kickRes) return { status: 200, body: { same: true } };

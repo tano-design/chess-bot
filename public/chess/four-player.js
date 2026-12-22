@@ -565,7 +565,7 @@ export function mount(o) {
   const bandEl = q(".f4-band"), hzEl = q(".f4-band .hz");
 
   // ── state ──
-  let pref = {};
+  let pref = {}, lastLive = false;   // lastLive: the last online table is still there to rejoin
   try { pref = JSON.parse(localStorage.getItem(PREF_KEY) || "{}") || {}; } catch (e) {}
   let localCall = null;   // same device game callsigns (saved with the game)
   let themePref = "standard";   // color theme for your next game (local, or a table you create)
@@ -1067,7 +1067,8 @@ export function mount(o) {
     btn("create").setAttribute("aria-disabled", String(!rulePicked));
     btn("create").setAttribute("aria-describedby", "f4-why");
     q(".f4-why").hidden = !(where === "online" && !gid && !rulePicked && needFlash === "online");   // only after a Create tap with nothing picked (tano)
-    btn("rejoin").hidden = !(where === "online" && !gid && pref.game);
+    btn("rejoin").hidden = !(where === "online" && !gid);
+    btn("rejoin").disabled = !(pref.game && lastLive);   // greyed unless there's a game to go back to (tano)
     btn("new").hidden = !loc;
     btn("new").disabled = !st.history.length;   // nothing to restart before the first move (tano): it only redrew the callsigns
     btn("undo").hidden = !loc;
@@ -1328,7 +1329,7 @@ export function mount(o) {
     } catch (e) {}
     if (alive && id === gid) pollT = setTimeout(poll, sockOpen() ? POLL_LIVE_MS : document.hidden ? POLL_HIDDEN_MS : POLL_MS);
   }
-  const onVis = () => { showTitle(); if (!document.hidden && gid) { poll(); if (liveApi && !sock) connect(); } };   // phones drop sockets in the background
+  const onVis = () => { showTitle(); if (!document.hidden && gid) { poll(); if (liveApi && !sock) connect(); } else if (!document.hidden && where === "online") checkLast(); };   // phones drop sockets in the background
   document.addEventListener("visibilitychange", onVis);
   // resync: forget what we think we know and load the whole table again (a full answer, never "same")
   function resync() { ver = 0; pv = ""; poll(); }
@@ -1347,7 +1348,7 @@ export function mount(o) {
   const newToken = () => (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now() + String(Math.random()).slice(2)).replace(/-/g, "");
   function join(id) {
     if (id === kickedFrom) { err("You were kicked from that table.", true); return; }
-    gid = id; where = "online"; pref.game = id; pref.left = false; savePref();
+    gid = id; where = "online"; pref.game = id; lastLive = false; pref.left = false; savePref();
     const k = "tanomate-4p-token-" + id;
     try { token = localStorage.getItem(k); } catch (e) {}
     if (!token) {
@@ -1379,7 +1380,7 @@ export function mount(o) {
       else ffaPref = !!localSt.ffa;
       st = localSt; view = st.turn; savePref(); draw();
     }
-    else { savePref(); if (pref.game && !pref.left) join(pref.game); else { st = R.initial(ffaPref); draw(); } }   // preview board in the rules picked
+    else { savePref(); if (pref.game && !pref.left) join(pref.game); else { st = R.initial(ffaPref); draw(); checkLast(); } }   // preview board in the rules picked
   }
 
   // ── buttons ──
@@ -1488,12 +1489,18 @@ export function mount(o) {
   const themeObs = new MutationObserver(() => { draw(); drawKick(); });
   themeObs.observe(wrap, { attributes: true, attributeFilter: ["class"] });
 
-  // Rejoin last game: only while that table still exists (it closes after a stretch with nobody there)
+  // Rejoin last game: only while that table still exists (it closes after a stretch with nobody there) and someone is
+  // still at it. A table you made and left before anyone sat down has nothing to go back to (tano)
   async function checkLast() {
-    if (!pref.game || gid) return;
+    const id = pref.game;
+    if (!id || gid) return;
     try {
-      const r = await fetch(`${API}?id=${pref.game}&token=x&v=0`, { cache: "no-store" });
-      if (r.status === 404 && !gid) { pref.game = null; savePref(); draw(); }
+      const r = await fetch(`${API}?id=${id}&token=x&v=0`, { cache: "no-store" });
+      const m = r.ok ? await r.json() : null;
+      if (gid || pref.game !== id) return;
+      if (r.status === 404) { pref.game = null; savePref(); }
+      lastLive = !!(m && m.seats && Object.values(m.seats).some((x) => x.taken));
+      draw();
     } catch (e) {}
   }
   if (o.invite) join(o.invite);
