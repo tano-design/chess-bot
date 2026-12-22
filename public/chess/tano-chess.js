@@ -522,7 +522,7 @@ const css = `
   .dc-head:disabled { cursor: default; }
   .dc-sub { display: grid; border-top: 1px solid var(--btn-line); padding: 10px 6px 10px 26px; position: relative; }
   .dc-sub[hidden] { display: none; }
-  .dc-sub::before { content: ""; position: absolute; left: 12px; top: 28px; bottom: 28px; width: 6px; border: 1px solid var(--btn-line); border-right: 0; }
+  .dc-sub::before { content: ""; position: absolute; left: 12px; top: var(--bt, 28px); bottom: var(--bb, 28px); width: 6px; border: 1px solid var(--btn-line); border-right: 0; background: var(--st, none); }
   .dc-sub .dc-opt { display: grid; grid-template-columns: 1fr auto; align-items: center; padding: .6rem .8rem; border: 0 !important; transition: background-color .22s ease; }
   .dc-sub .dc-opt::after { display: none !important; }
   .dc-opt:hover { background-color: color-mix(in srgb, var(--fg) 7%, transparent); }
@@ -718,12 +718,10 @@ const css = `
   .btn > *, .seg button > *, .mode-opt > *, .mv-head.bar > *, .evaltog > *, .move-list .mv-tog svg { position: relative; z-index: 1; }
 
   .moves { font: 400 ${SMALL_SIZE}/1.55 ${NUM_FONT}; color: var(--fg);
-           scrollbar-width: thin; scrollbar-color: var(--thumb) transparent;
+           scrollbar-width: none;
            display: grid; grid-template-columns: 2.4em 5.5em 5.5em; justify-content: start; column-gap: .6em; max-height: 13.5em; overflow-y: auto; }
   .moves .n { color: var(--mute); }
-  .moves::-webkit-scrollbar { width: 4px; }
-  .moves::-webkit-scrollbar-track { background: transparent; }
-  .moves::-webkit-scrollbar-thumb { background: var(--thumb); border-radius: 999px; }
+  .moves::-webkit-scrollbar { display: none; }   /* no visible scroll bar, it still scrolls (tano) */
   .moves .cur { color: var(--pink); }
   .light .moves .cur { color: #a24db5; }
   .moves:empty::before { content: "No moves yet."; grid-column: 1 / -1; color: var(--mute); font-family: ${BRAND_FONT}; font-size: ${BODY_SIZE}; }
@@ -1116,7 +1114,11 @@ function boot(base) {
     { const cur = duoClk ? duoClk.tc : "off", can = !(h > 0 && !over), hd = root.querySelector(".dc-head"), sub = root.querySelector(".dc-sub");
       hd.querySelector(".v").textContent = DUO_CLOCK_NAME[cur];
       hd.disabled = !can; hd.setAttribute("aria-expanded", String(can && dcOpen)); sub.hidden = !(can && dcOpen);
-      sub.querySelectorAll("[data-dtc]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.dtc === cur))); }
+      sub.querySelectorAll("[data-dtc]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.dtc === cur)));
+      if (!sub.hidden) {   // bracket ends on the first and last option, a stem to each one between
+        const os = [...sub.querySelectorAll("[data-dtc]")], mid = (b) => b.offsetTop + b.offsetHeight / 2, f = os[0], l = os[os.length - 1];
+        sub.style.setProperty("--bt", mid(f) + "px"); sub.style.setProperty("--bb", (sub.clientHeight - mid(l)) + "px");
+        sub.style.setProperty("--st", os.slice(1, -1).map((b) => `linear-gradient(var(--btn-line), var(--btn-line)) 0 ${Math.round(mid(b) - mid(f) - 1)}px / 100% 1px no-repeat`).join(",")); } }
     tickDuo();
   }
   // 2 Player clock: ticks the White / Black times; running out loses (a draw if the other side can't mate)
@@ -1395,6 +1397,8 @@ function boot(base) {
   }
   function ownPiece(sq) { const p = sq && chess.get(sq); return p && p.color === me; }
   boardWrap.addEventListener("pointerdown", (e) => {
+    // 2 Player, paused: the first tap only resumes (tano)
+    if (e.button === 0 && mode === "duo" && duoClk && duoClk.paused && !over) { root.querySelector('[data-act="pause"]').click(); return; }
     if (e.button !== 0 || over || botBusy || chess.turn() !== me || !promo.hidden || (mode === "duo" && duoClk && duoClk.paused)) return;
     const sq = sqFromPoint(e.clientX, e.clientY);
     if (!sq) return;
@@ -1511,7 +1515,7 @@ function boot(base) {
     if (act === "pause" && mode === "duo" && duoClk && duoClk.at && !over) {
       const now = Date.now(), c = chess.turn();
       if (duoClk.paused) { duoClk.paused = false; duoClk.at = now; status(`${c === "w" ? "White" : "Black"} to move`, "Clock running."); }
-      else { duoClk.left[c] = Math.max(0, duoClk.left[c] - (now - duoClk.at)); duoClk.at = now; duoClk.paused = true; selected = null; render(false); status("Paused", "Tap ▶ to start the clock again."); }
+      else { duoClk.left[c] = Math.max(0, duoClk.left[c] - (now - duoClk.at)); duoClk.at = now; duoClk.paused = true; selected = null; render(false); status("Paused", "Tap the board to resume."); }
       save(); updateButtons(); return;
     }
     if (act === "flip") { orient = orient === "w" ? "b" : "w"; render(false); save(); }
