@@ -96,7 +96,7 @@ const css = (o) => `
   .f4-info:focus-visible { outline: 1px solid var(--strong); outline-offset: 3px; }
   .f4-zoom { position: absolute; left: 0; top: 0; display: flex; gap: 6px; z-index: 5; transition: opacity .2s; }
   @media (hover: hover) { .f4-zoom { opacity: 0; } .f4-box:hover .f4-zoom, .f4-zoom:focus-within { opacity: 1; } }
-  .f4-zoom button { position: relative; width: 16px; height: 16px; background: none; box-shadow: inset 0 0 0 1px var(--btn-line); color: var(--fg); display: grid; place-items: center; }
+  .f4-zoom button { position: relative; width: 16px; height: 16px; background: #767776; color: #fff; display: grid; place-items: center; }
   .f4-zoom button::before { content: ""; position: absolute; inset: -6px; }   /* bigger tap target, invisible */
   .f4-zoom button:disabled { opacity: .35; }
   .f4-zoom svg { width: 12px; height: 12px; display: block; }
@@ -106,8 +106,8 @@ const css = (o) => `
   .f4-thm .in { position: absolute; right: 0; bottom: 0; display: flex; align-items: center; gap: 6px; pointer-events: auto; }
   .f4-thm .w { font: 500 ${o.small}/16px ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--fg); white-space: nowrap; transition: color .3s; user-select: none; -webkit-user-select: none; }
   .f4-thm .b { display: flex; gap: 6px; max-width: 40px; overflow: visible; transition: max-width .35s ease, opacity .2s ease, margin .35s ease; }
-  .f4-thm button { position: relative; width: 16px; height: 16px; background: none; box-shadow: inset 0 0 0 1px var(--btn-line); color: var(--fg); display: grid; place-items: center; flex: none; }
-  .f4-zoom button:not(:disabled):hover, .f4-thm button:not(:disabled):hover, .f4-info:hover { box-shadow: inset 0 0 0 1px var(--strong); }
+  .f4-thm button { position: relative; width: 16px; height: 16px; background: #767776; color: #fff; display: grid; place-items: center; flex: none; }
+  .f4-info:hover { box-shadow: inset 0 0 0 1px var(--strong); }
   .f4-thm button::before { content: ""; position: absolute; inset: -6px; }   /* bigger tap target, invisible */
   .f4-thm svg { width: 10px; height: 10px; display: block; }
   .f4-thm.lk .b { max-width: 0; opacity: 0; margin-left: -6px; overflow: hidden; pointer-events: none; }   /* game on: arrows go, the word slides flush right */
@@ -741,6 +741,7 @@ export function mount(o) {
   function overPlain(ov) {
     if (ov.result === "ffa") return [`${chip(ov.winner)} ${NAME(ov.winner)} wins${you === ov.winner ? "!" : ""}`, "Last king standing."];
     if (ov.result === "stalemate") return ["Draw", `${chip(ov.loser)} has no legal moves.`];
+    if (ov.result === "draw") return ["Draw", "Agreed by everyone still playing."];
     const winTeam = ov.winners ? R.TEAM[ov.winners[0]] : 1 - R.TEAM[ov.loser];
     const main = `${TEAM_NAME(winTeam)} wins${you && R.TEAM[you] === winTeam ? "!" : ""}`;
     const sub = ov.result === "mate" ? `${chip(ov.loser)} is checkmated.` : ov.result === "resign" ? `${chip(ov.loser)} ${ov.kicked ? "was kicked" : ov.flagged ? "ran out of time" : "resigned"}.` : `${chip(ov.loser)} lost their king.`;
@@ -1014,7 +1015,8 @@ export function mount(o) {
 
           if (mid && t.canOpen) right += `<button class="btn" type="button" data-open="${k}"><span class="t">Open seat</span></button>`;   // host only
           // vote to kick: any seated player, on anyone still in the game, once per player per game, one vote at a time
-          if (mid && you && !counting() && !kick && !spared.includes(k)) right += `<button class="f4-km" type="button" data-kmenu="${k}" aria-label="More" aria-expanded="${kMenu === k}">⋯</button>${kMenu === k ? `<div class="f4-kmenu"><button type="button" data-kick="${k}">Vote to kick</button></div>` : ""}`;
+          const canKick = !spared.includes(k), canDraw = !(st.out && st.out[you]) && !spared.includes("draw:" + you);
+          if (mid && you && !counting() && !kick && (canKick || canDraw)) right += `<button class="f4-km" type="button" data-kmenu="${k}" aria-label="More" aria-expanded="${kMenu === k}">⋯</button>${kMenu === k ? `<div class="f4-kmenu">${canDraw ? `<button type="button" data-draw>Offer draw</button>` : ""}${canKick ? `<button type="button" data-kick="${k}">Vote to kick</button>` : ""}</div>` : ""}`;
         }
       }
       // host, lobby: Swap on two rows trades those players' colors (in Teams, that moves them to the other team) (tano)
@@ -1195,10 +1197,11 @@ export function mount(o) {
   function drawKick() {
     clearTimeout(kickT);
     const now = Date.now();
-    const res = !kick && kickRes && now < kickResEnd ? kickRes : null;
+    const res = !kick && kickRes && now < kickResEnd && kickRes.r !== "drawn" ? kickRes : null;   // an accepted draw goes straight to the game over card
     peekEl.hidden = true;
     if (online() && !kick && !res && st.over && started && you) return drawOver(now);
     if (!online() || (!kick && !res)) { kickEl.hidden = true; kickKey = ""; return; }
+    if ((kick || res).draw) return drawOffer(res);
     const t = kick ? kick.t : res.t;
     const me = you || (banned ? t : null);   // the kicked player has no seat any more, but the card still speaks to them
     const key = kick ? `v${t}${kick.n}${kick.voted}${me}${pal()}` : `r${t}${res.r}${me}${pal()}`;
@@ -1222,6 +1225,24 @@ export function mount(o) {
     const until = kick ? kickEnd : kickResEnd;
     kickT = setTimeout(() => { if (kick) { kick = null; poll(); } drawKick(); draw(); kickedOut(); }, Math.max(50, until - now + 60));
   }
+  // draw offer: the kick card's look. Only the players being asked get buttons
+  function drawOffer(res) {
+    const v = kick || res, by = v.draw, need = v.need, n = kick ? kick.n : res.n || 0;
+    const key = `d${by}${n}${kick ? kick.voted : res.r}${you}${pal()}`;
+    kickEl.hidden = false;
+    if (key !== kickKey) {
+      kickKey = key;
+      const tally = `<span class="tally${res ? " off" : ""}" role="img" aria-label="${n} of ${need} accepted">${Array.from({ length: need }, (_, i) => `<i class="${i < n ? "on" : ""}"></i>`).join("")}</span>`;
+      const who = `<div class="row name"><i class="sq" style="background:${C()[by][0]}" role="img" aria-label="${C()[by][1]}"></i><span class="t">${by === you ? "You" : NAME(by)}</span></div>`;
+      if (res) kcEl.innerHTML = `<div class="row lab"><span class="t">Draw declined</span>${tally}</div>${who}`;
+      else {
+        const btns = !kick.ask ? "" : `<div class="row btns"><button type="button" data-vote="yes" class="${kick.voted ? "on" : ""}" ${kick.voted ? "disabled" : ""}><span class="t">Accept</span></button><button type="button" data-vote="no" ${kick.voted ? "disabled" : ""}><span class="t">Decline</span></button></div>`;
+        const total = 20000, gone = Math.max(0, total - (kickEnd - Date.now()));
+        kcEl.innerHTML = `<div class="row lab"><span class="t">Draw offer</span>${tally}</div>${who}${btns}<div class="bar"><i style="--dur:${total}ms;--delay:-${gone}ms"></i></div>`;
+      }
+    }
+    kickT = setTimeout(() => { if (kick) { kick = null; poll(); } drawKick(); draw(); }, Math.max(50, (kick ? kickEnd : kickResEnd) - Date.now() + 60));
+  }
   // game over card (tano): who won, live rematch tally, Rematch / Close, and Back to lobby for the host. Same look as the kick card
   function drawOver(now) {
     clearTimeout(goT);
@@ -1236,7 +1257,7 @@ export function mount(o) {
     const ov = st.over, side = mySide();
     const sq = (s) => `<i class="sq" style="background:${C()[s][0]}" role="img" aria-label="${C()[s][1]}"></i>`;
     let sqs = "", name = "";
-    if (ov.result === "stalemate") { name = "Draw"; }
+    if (ov.result === "stalemate" || ov.result === "draw") { name = "Draw"; }
     else if (ov.result === "ffa") { sqs = sq(ov.winner); name = you === ov.winner ? "You win" : `${NAME(ov.winner)} wins`; }
     else {
       const winTeam = ov.winners ? R.TEAM[ov.winners[0]] : 1 - R.TEAM[ov.loser];
@@ -1281,7 +1302,7 @@ export function mount(o) {
   function mySide() {
     if (!st.over || !online() || !you) return null;
     const ov = st.over;
-    if (ov.result === "stalemate") return null;
+    if (ov.result === "stalemate" || ov.result === "draw") return null;
     if (ov.result === "ffa") return you === ov.winner;
     const winTeam = ov.winners ? R.TEAM[ov.winners[0]] : 1 - R.TEAM[ov.loser];
     return R.TEAM[you] === winTeam;
@@ -1394,6 +1415,7 @@ export function mount(o) {
     if (km) { kMenu = kMenu === km.dataset.kmenu ? null : km.dataset.kmenu; draw(); return; }
     const kk = e.target.closest("[data-kick]");
     if (kk) { kMenu = null; send("kick", { seat: kk.dataset.kick }); return; }
+    if (e.target.closest("[data-draw]")) { kMenu = null; send("draw", {}); return; }
     if (kMenu) { kMenu = null; draw(); }
     const op = e.target.closest("[data-open]");
     if (op) { send("open", { seat: op.dataset.open }); return; }
