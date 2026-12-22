@@ -90,6 +90,10 @@ const css = (o) => `
   /* board size: - / + under the board, right side. Default = biggest that fits the screen */
   /* - / + sit inside the board's empty bottom-left corner: left and bottom edges flush with the board's edges (tano); + on top */
   /* - / + live in the board's empty top-left corner and move with it; on a mouse they show only while you're over the board (tano, option D) */
+  .f4-info { all: unset; position: absolute; left: 0; bottom: 0; width: 16px; height: 16px; z-index: 7; cursor: var(--tano-cursor, pointer); }
+  .f4-info::before { content: ""; position: absolute; inset: -8px; }   /* bigger tap target, invisible */
+  .f4-info svg { display: block; width: 16px; height: 16px; }
+  .f4-info:focus-visible { outline: 1px solid var(--strong); outline-offset: 3px; border-radius: 50%; }
   .f4-zoom { position: absolute; left: 0; top: 0; display: flex; gap: 6px; z-index: 5; transition: opacity .2s; }
   @media (hover: hover) { .f4-zoom { opacity: 0; } .f4-box:hover .f4-zoom, .f4-zoom:focus-within { opacity: 1; } }
   .f4-zoom button { position: relative; width: 16px; height: 16px; background: #767776; color: #fff; display: grid; place-items: center; }
@@ -115,10 +119,12 @@ const css = (o) => `
   /* phones: the board stays edge to edge, but - / + and the theme picker step in from the screen edge by the page padding (tano) */
   @media (max-width: ${o.phoneMax}px) {
     .f4-zoom { left: ${o.sidePad}; top: ${o.sidePad}; }
+    .f4-info { left: ${o.sidePad}; bottom: ${o.sidePad}; }
     .f4-thm .in { right: ${o.sidePad}; bottom: ${o.sidePad}; }
   }
   @media (max-width: 359px) {   /* very narrow phones: less inset, so the theme word stays inside its empty corner */
     .f4-zoom { left: 12px; top: 12px; }
+    .f4-info { left: 12px; bottom: 12px; }
     .f4-thm .in { right: 12px; bottom: 12px; }
   }
   .f4-sq.f4d { background: transparent; }
@@ -183,13 +189,20 @@ const css = (o) => `
   .status .sub:empty { min-height: 0; }
   .f4-i::before { content: ""; position: absolute; inset: -10px; }   /* bigger tap target */
   .f4-i svg { display: block; width: 14px; height: 14px; }
-  .f4-i:hover, .f4-i[aria-expanded="true"] { color: var(--strong); }
+  .f4-i:hover { color: var(--strong); }
   .f4-i:focus-visible { outline: 1px solid var(--strong); outline-offset: 3px; }
-  .f4-rules { display: grid; gap: .9rem; border: 1px solid var(--btn-line); padding: .9rem 1rem; }
+  .f4-rules { position: absolute; inset: 0; z-index: 6; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 30px 12px; box-sizing: border-box; background: color-mix(in srgb, var(--bg) 70%, transparent); }
+  .f4-rules .card { display: grid; gap: .9rem; box-sizing: border-box; width: 100%; max-width: 320px; max-height: 100%; overflow-y: auto; scrollbar-width: none; background: var(--bg); border: 1px solid var(--btn-line); padding: .9rem 1rem; line-height: 1.35; text-align: left; }
   .f4-rules[hidden], .f4-rules [hidden] { display: none; }
   .f4-rules h4 { margin: 0 0 .25rem; font: 700 ${o.small}/1.2 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--strong); }
-  .f4-rules p { margin: 0; color: var(--mute); }
+  .f4-rules p { margin: 0; color: var(--mute); font-size: inherit; line-height: inherit; }
   .f4-rules p + p { margin-top: .35rem; }
+  @media (max-width: 759px) {   /* phones: the board is small, so tighter type, and the card stops above the (i) */
+    .f4-rules { padding: 8px 12px calc(${o.sidePad} + 24px); }
+    .f4-rules .card { gap: .5rem; padding: .7rem .8rem; font-size: 12px; line-height: 1.3; }
+    .f4-rules h4 { font-size: 11px; margin-bottom: .15rem; }
+    .f4-rules p + p { margin-top: .25rem; }
+  }
   .f4-seats { display: grid; border: 1px solid var(--btn-line); }
   .f4-seat { display: flex; align-items: center; gap: .7rem; padding: .55rem .8rem; min-height: 2.6rem; }
   .f4-seat + .f4-seat { border-top: 1px solid var(--line); }
@@ -363,6 +376,7 @@ function centreCaps(rows) {
     t.style.top = off.toFixed(1) + "px";
   });
 }
+const INFO_DOT = `<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="#767776"/><rect x="7" y="7" width="2" height="5.5" fill="#fff"/><rect x="7" y="3.5" width="2" height="2" fill="#fff"/></svg>`;   // same grey as the other board buttons
 const INFO_ICON = `<svg viewBox="0 0 13 13" aria-hidden="true"><circle cx="6.5" cy="6.5" r="5.8" stroke="currentColor" stroke-width="1.2" fill="none"/><rect x="5.9" y="5.8" width="1.2" height="4.2" fill="currentColor"/><rect x="5.9" y="3.4" width="1.2" height="1.3" fill="currentColor"/></svg>`;
 
 export function mount(o) {
@@ -413,6 +427,23 @@ export function mount(o) {
   const peekEl = document.createElement("button");   // game over card closed: brings it back
   peekEl.type = "button"; peekEl.className = "f4-peek"; peekEl.textContent = "Results"; peekEl.hidden = true;
   box.appendChild(peekEl);
+  // rules: a permanent (i) in the board's empty bottom-left corner; its card opens over the board (tano)
+  const infoEl = document.createElement("button");
+  infoEl.type = "button"; infoEl.className = "f4-info"; infoEl.title = "Rules";
+  infoEl.setAttribute("aria-label", "Rules"); infoEl.setAttribute("aria-controls", "f4-rules"); infoEl.setAttribute("aria-expanded", "false");
+  infoEl.innerHTML = INFO_DOT;
+  box.appendChild(infoEl);
+  const rulesEl = document.createElement("div");
+  rulesEl.className = "f4-rules"; rulesEl.id = "f4-rules"; rulesEl.hidden = true;
+  rulesEl.innerHTML = `<div class="card">
+      <div data-rm="teams"><h4>Teams</h4><p>Partners sit across from each other. Each team has two kings: checkmate either enemy king to win.</p><p>Resign, run out of time or get kicked and only you're out. Your partner plays on.</p></div>
+      <div data-rm="ffa"><h4>Free for all</h4><p>Every player for themselves. Get mated or stalemated, resign or run out of time and you're out. Your grey pieces can be taken.</p><p>Last player standing wins.</p></div>
+      <div><h4>Every game</h4><p>Turns pass clockwise. Pawns become queens: on the middle line in Free for all, three ranks further in Teams.</p></div>
+    </div>`;
+  box.appendChild(rulesEl);
+  const toggleRules = () => { rulesOpen = !rulesOpen; draw(); };
+  infoEl.addEventListener("click", toggleRules);
+  rulesEl.addEventListener("click", toggleRules);   // a tap anywhere on it closes it
   const boardEl = box.firstElementChild;
   boardEl.appendChild(bgEl);
   const cells = [];   // [r*14+c] -> { el, cls, pc }
@@ -496,11 +527,6 @@ export function mount(o) {
     </div>
     <div class="f4-band" hidden><div class="hz"><span class="nm"></span><span class="lb"></span></div><div class="segs">${R.SEATS.map((k) => `<i data-s="${k}"></i>`).join("")}<b></b></div><div class="tms" hidden>${R.SEATS.map((k) => `<span class="clk" data-clk="${k}"></span>`).join("")}</div></div>
     <div class="status" aria-live="polite"><div class="main"></div><div class="sub"></div></div>
-    <div class="f4-rules" id="f4-rules" hidden>
-      <div data-rm="teams"><h4>Teams</h4><p>Partners sit across from each other. Each team has two kings: checkmate either enemy king to win.</p><p>Resign, run out of time or get kicked and only you're out. Your partner plays on.</p></div>
-      <div data-rm="ffa"><h4>Free for all</h4><p>Every player for themselves. Get mated or stalemated, resign or run out of time and you're out. Your grey pieces can be taken.</p><p>Last player standing wins.</p></div>
-      <div><h4>Every game</h4><p>Turns pass clockwise. Pawns become queens: on the middle line in Free for all, three ranks further in Teams.</p></div>
-    </div>
     <div class="f4-err"></div>
     <div class="f4-invite" hidden><input class="lnk" type="text" readonly spellcheck="false" aria-label="Invite link"><button class="btn" type="button" data-act="copy"><span class="t">Copy invite</span></button></div>
     <div class="f4-clock" hidden><div class="mode-list f4-slist"><button type="button" class="mode-opt f4-wopt f4-cw" aria-expanded="false"><span class="nm">Clock<span class="f4-rv"><span class="v"></span><svg class="f4-chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.25L5 6.75L8.5 3.25" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="square"/></svg></span></span></button><div class="f4-sub f4-csub" hidden>${["5+3", "10+5", "15+10", "off"].map((k) => `<button type="button" class="mode-opt f4-ropt f4-copt" data-tc="${k}"><span class="nm">${CLOCK_NAME(k)}</span><span class="ck" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M1.8 5.2L4 7.3L8.3 2.8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="square"/></svg></span></button>`).join("")}</div></div></div>
@@ -524,7 +550,7 @@ export function mount(o) {
   mv.innerHTML = `<div class="mv-head"><div class="label">Moves</div><button class="mv-tog" type="button" aria-expanded="false" aria-label="Show moves"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.75L3.5 3.75L6 6.25L8.5 3.75L9.5 4.75L6 8.25Z" fill="currentColor"/></svg></button></div><div class="moves"></div>`;
   o.panel.append(panel, mv);
   const q = (s) => panel.querySelector(s);
-  const mainEl = q(".status .main"), subEl = q(".status .sub"), rulesEl = q(".f4-rules"), errEl = q(".f4-err"), seatsEl = q(".f4-seats"), clockEl = q(".f4-clock"), capsEl = q(".f4-caps"), feedEl = q(".f4-feed");
+  const mainEl = q(".status .main"), subEl = q(".status .sub"), errEl = q(".f4-err"), seatsEl = q(".f4-seats"), clockEl = q(".f4-clock"), capsEl = q(".f4-caps"), feedEl = q(".f4-feed");
   const invEl = q(".f4-invite"), lnkEl = q(".f4-invite .lnk"), movesEl = mv.querySelector(".moves"), mvTog = mv.querySelector(".mv-tog");
   const btn = (a) => q(`[data-act="${a}"]`);
   const bandEl = q(".f4-band"), hzEl = q(".f4-band .hz");
@@ -890,11 +916,10 @@ export function mount(o) {
     if (mine && !wasMine) { try { navigator.vibrate && navigator.vibrate(60); } catch (e) {} }
     wasMine = mine; showTitle();
     subEl.innerHTML = sub;
-    // rules: an (i) after the title, or after the status line while the hazard band stands in for the title
-    { const inBand = !st.over && ((where === "local" && localPicked) || !!(online() && started && !counting()));
-      (inBand ? subEl : mainEl).insertAdjacentHTML("beforeend", `<button type="button" class="f4-i" aria-label="Rules" title="Rules" aria-expanded="${rulesOpen}" aria-controls="f4-rules">${INFO_ICON}</button>`);
-      const picked = where === "local" ? localPicked : online() || rulePicked, ffa = where === "local" || online() ? !!st.ffa : ffaPref;
-      rulesEl.hidden = !rulesOpen;
+    // rules card (opened from the corner (i)). Beside the title there's a second (i) only until Teams / Free for all is picked (tano)
+    { const picked = where === "local" ? localPicked : online() || rulePicked, ffa = where === "local" || online() ? !!st.ffa : ffaPref;
+      if (!picked) mainEl.insertAdjacentHTML("beforeend", `<button type="button" class="f4-i" aria-label="Rules" title="Rules" aria-controls="f4-rules">${INFO_ICON}</button>`);
+      infoEl.setAttribute("aria-expanded", String(rulesOpen)); rulesEl.hidden = !rulesOpen;
       rulesEl.querySelectorAll("[data-rm]").forEach((e) => { e.hidden = picked && (e.dataset.rm === "ffa") !== ffa; }); }
     // whose move: the hazard band (local + online) replaces the "X to move" line and the pink dot
     const banded = !st.over && ((where === "local" && localPicked) || !!(online() && started && !counting()));
@@ -1329,7 +1354,7 @@ export function mount(o) {
 
   // ── buttons ──
   panel.addEventListener("click", async (e) => {
-    if (e.target.closest(".f4-i")) { rulesOpen = !rulesOpen; draw(); const i = q(".f4-i"); if (i) i.focus({ preventScroll: true }); return; }
+    if (e.target.closest(".f4-i")) { toggleRules(); return; }
     if (e.target.closest(".f4-cw")) { if (!e.target.closest(".f4-cw").disabled) { clkOpen = !clkOpen; draw(); } return; }
     const w = e.target.closest(".f4-wopt:not(.f4-cw)");
     if (w) { const k = w.dataset.w; openW = (k === where && openW === k) ? null : k; setWhere(k); return; }
