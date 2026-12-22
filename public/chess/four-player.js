@@ -440,9 +440,9 @@ export function mount(o) {
   rulesEl.className = "f4-rules"; rulesEl.id = "f4-rules"; rulesEl.hidden = true;
   // paragraphs, and only what isn't obvious from normal chess (tano 12-21)
   rulesEl.innerHTML = `<div class="card">
-      <div data-rm="teams"><h4>Teams</h4><p>Partners sit across from each other. Each team has two kings: checkmate either enemy king to win.</p><p>Resign, run out of time or get kicked and only you're out. Your grey pieces can be taken, and your partner plays on.</p></div>
-      <div data-rm="ffa"><h4>Free for all</h4><p>Every player for themselves. Get mated or stalemated, resign, run out of time or get kicked and you're out. Your grey pieces can be taken.</p><p>Last player standing wins.</p></div>
-      <div><h4>Every game</h4><p>Turns pass clockwise. There is no en passant.</p><p>Pawns become queens on the 8th row from your side in Free for all, and on the 11th in Teams.</p><p>Online, a draw needs everyone still playing to accept.</p></div>
+      <div data-rm="teams"><h4>Teams</h4><p>Partners sit across from each other. Each team has two kings: checkmate either enemy king to win.</p><p>Resign or run out of time and only you're out. Your grey pieces can be taken, and your partner plays on.</p></div>
+      <div data-rm="ffa"><h4>Free for all</h4><p>Every player for themselves. Get mated or stalemated, resign or run out of time and you're out. Your grey pieces can be taken.</p><p>Last player standing wins.</p></div>
+      <div><h4>Every game</h4><p>Turns pass clockwise. There is no en passant.</p><p>Pawns become queens on the 8th row from your side in Free for all, and on the 11th in Teams.</p></div>
     </div>`;
   box.appendChild(rulesEl);
   const toggleRules = () => { rulesOpen = !rulesOpen; draw(); };
