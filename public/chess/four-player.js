@@ -443,8 +443,8 @@ export function mount(o) {
   // fuller rules (tano 12-21): labelled rows, the mode's own block first, then what both modes share
   const rule = (k, v) => `<p><b>${k}</b><span>${v}</span></p>`;
   rulesEl.innerHTML = `<div class="card">
-      <div data-rm="teams"><h4>Teams</h4>${rule("Goal", "Checkmate either enemy king. Partners sit across from each other.")}${rule("Out", "Resign, run out of time or get kicked and your pieces turn grey. Your partner plays on.")}${rule("Pawns", "Become queens three ranks past the middle.")}${rule("Draw", "Stalemate, or a draw offer everyone still playing accepts.")}</div>
-      <div data-rm="ffa"><h4>Free for all</h4>${rule("Goal", "Be the last player standing.")}${rule("Out", "Get mated or stalemated, resign, run out of time or get kicked. Your grey pieces can be taken.")}${rule("Pawns", "Become queens on the middle line.")}${rule("Draw", "A draw offer everyone still playing accepts.")}</div>
+      <div data-rm="teams"><h4>Teams</h4>${rule("Goal", "Checkmate either enemy king. Partners sit across from each other.")}${rule("Out", "Resign, run out of time or get kicked and your pieces turn grey. Your partner plays on.")}${rule("Pawns", "Become queens on the 11th row, counting from your side.")}${rule("Draw", "Stalemate, or a draw offer everyone still playing accepts.")}</div>
+      <div data-rm="ffa"><h4>Free for all</h4>${rule("Goal", "Be the last player standing.")}${rule("Out", "Get mated or stalemated, resign, run out of time or get kicked. Your grey pieces can be taken.")}${rule("Pawns", "Become queens on the 8th row, counting from your side.")}${rule("Draw", "A draw offer everyone still playing accepts.")}</div>
       <div><h4>Every game</h4>${rule("Turns", "Clockwise, one move each.")}${rule("Moves", "Normal chess, with castling. No en passant.")}${rule("Clock", "Runs only on your turn. Each move adds a few seconds.")}${rule("Menu", "Online, ⋯ by a player offers a draw or starts a kick vote.")}</div>
     </div>`;
   box.appendChild(rulesEl);
