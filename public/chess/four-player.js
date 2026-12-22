@@ -195,16 +195,18 @@ const css = (o) => `
   .f4-i:hover { color: var(--strong); }
   .f4-i:focus-visible { outline: 1px solid var(--strong); outline-offset: 3px; }
   .f4-rules { position: absolute; inset: 0; z-index: 6; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 30px 12px; box-sizing: border-box; background: color-mix(in srgb, var(--bg) 70%, transparent); }
-  .f4-rules .card { display: grid; gap: .9rem; box-sizing: border-box; width: 100%; max-width: 320px; max-height: 100%; overflow-y: auto; scrollbar-width: none; background: var(--bg); border: 1px solid var(--btn-line); padding: .9rem 1rem; line-height: 1.35; text-align: left; }
+  .f4-rules .card { display: grid; gap: .9rem; box-sizing: border-box; width: 100%; max-width: 400px; max-height: 100%; overflow-y: auto; scrollbar-width: none; background: var(--bg); border: 1px solid var(--btn-line); padding: .9rem 1rem; line-height: 1.35; text-align: left; }
   .f4-rules[hidden], .f4-rules [hidden] { display: none; }
   .f4-rules h4 { margin: 0 0 .25rem; font: 700 ${o.small}/1.2 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--strong); }
   .f4-rules p { margin: 0; color: var(--mute); font-size: inherit; line-height: inherit; }
+  .f4-rules p { display: grid; grid-template-columns: 4.2em minmax(0, 1fr); column-gap: .5rem; }
+  .f4-rules p b { font-weight: 700; color: var(--strong); }
   .f4-rules p + p { margin-top: .35rem; }
   @media (max-width: 759px) {   /* phones: the board is small, so tighter type, and the card stops above the (i) */
-    .f4-rules { padding: 8px 12px calc(${o.sidePad} + 24px); }
-    .f4-rules .card { gap: .5rem; padding: .7rem .8rem; font-size: 12px; line-height: 1.3; }
+    .f4-rules { padding: 6px 10px; z-index: 8; }   /* phones: the card needs the whole board, so it covers the corner button too */
+    .f4-rules .card { max-width: none; gap: .4rem; padding: .55rem .65rem; font-size: 11.5px; line-height: 1.22; }
     .f4-rules h4 { font-size: 11px; margin-bottom: .15rem; }
-    .f4-rules p + p { margin-top: .25rem; }
+    .f4-rules p + p { margin-top: .15rem; }
   }
   .f4-seats { display: grid; border: 1px solid var(--btn-line); }
   .f4-seat { display: flex; align-items: center; gap: .7rem; padding: .55rem .8rem; min-height: 2.6rem; }
@@ -438,10 +440,12 @@ export function mount(o) {
   box.appendChild(infoEl);
   const rulesEl = document.createElement("div");
   rulesEl.className = "f4-rules"; rulesEl.id = "f4-rules"; rulesEl.hidden = true;
+  // fuller rules (tano 12-21): labelled rows, the mode's own block first, then what both modes share
+  const rule = (k, v) => `<p><b>${k}</b><span>${v}</span></p>`;
   rulesEl.innerHTML = `<div class="card">
-      <div data-rm="teams"><h4>Teams</h4><p>Partners sit across from each other. Each team has two kings: checkmate either enemy king to win.</p><p>Resign, run out of time or get kicked and only you're out. Your partner plays on.</p></div>
-      <div data-rm="ffa"><h4>Free for all</h4><p>Every player for themselves. Get mated or stalemated, resign or run out of time and you're out. Your grey pieces can be taken.</p><p>Last player standing wins.</p></div>
-      <div><h4>Every game</h4><p>Turns pass clockwise. Pawns become queens: on the middle line in Free for all, three ranks further in Teams.</p></div>
+      <div data-rm="teams"><h4>Teams</h4>${rule("Goal", "Checkmate either enemy king. Partners sit across from each other.")}${rule("Out", "Resign, run out of time or get kicked and your pieces turn grey. Your partner plays on.")}${rule("Pawns", "Become queens three ranks past the middle.")}${rule("Draw", "Stalemate, or a draw offer everyone still playing accepts.")}</div>
+      <div data-rm="ffa"><h4>Free for all</h4>${rule("Goal", "Be the last player standing.")}${rule("Out", "Get mated or stalemated, resign, run out of time or get kicked. Your grey pieces can be taken.")}${rule("Pawns", "Become queens on the middle line.")}${rule("Draw", "A draw offer everyone still playing accepts.")}</div>
+      <div><h4>Every game</h4>${rule("Turns", "Clockwise, one move each.")}${rule("Moves", "Normal chess, with castling. No en passant.")}${rule("Clock", "Runs only on your turn. Each move adds a few seconds.")}${rule("Menu", "Online, ⋯ by a player offers a draw or starts a kick vote.")}</div>
     </div>`;
   box.appendChild(rulesEl);
   const toggleRules = () => { rulesOpen = !rulesOpen; draw(); };
