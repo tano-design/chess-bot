@@ -169,13 +169,6 @@ const css = (o) => `
   .f4-ropt .ck svg { width: 10px; height: 10px; display: block; opacity: 0; }
   .f4-ropt[aria-pressed="true"] .ck { background: var(--strong); box-shadow: none; }
   .f4-ropt[aria-pressed="true"] .ck svg { opacity: 1; color: var(--bg); }
-  /* Create game waits for a rule pick; the line under it says why, and the Online row is outlined while it's missing */
-  .f4-why { display: block; font-size: ${o.small}; color: var(--pink); margin-top: -.5rem; }
-  .light .f4-why { color: var(--pink-dark); }
-  .f4-why svg { display: inline-block; width: 12px; height: 12px; margin-right: .45rem; vertical-align: -1px; vertical-align: calc(.5cap - 6px); }   /* circle centered on the cap height of whatever font loads (cap unit; -1px fallback) (tano) */
-  .f4-why[hidden] { display: none; }
-  .f4-panel .btn[aria-disabled="true"] { opacity: .45; cursor: default; }
-  .f4-panel .btn[aria-disabled="true"]::after { animation: none !important; }
   /* host: a small crown after their name (online) */
   .f4-crown { display: inline-block; width: 14px; height: 11px; margin-left: .4rem; vertical-align: .05em; color: var(--pink); }
   .light .f4-crown { color: var(--pink-dark); }
@@ -552,7 +545,6 @@ export function mount(o) {
       <button class="btn" type="button" data-act="resign"><span class="t">Resign</span></button>
       <button class="btn" type="button" data-act="leave"><span class="t">Leave table</span></button>
     </div>
-    <p class="f4-why" id="f4-why" hidden><svg viewBox="0 0 13 13" aria-hidden="true"><circle cx="6.5" cy="6.5" r="5.8" stroke="currentColor" stroke-width="1.2" fill="none"/><rect x="5.9" y="5.8" width="1.2" height="4.2" fill="currentColor"/><rect x="5.9" y="3.4" width="1.2" height="1.3" fill="currentColor"/></svg><span>Pick Teams or Free for all to continue.</span></p>
     <div class="caps f4-caps" aria-label="Captured pieces"></div>`;
   const mv = document.createElement("div");
   mv.className = "move-list f4-mv";
@@ -583,7 +575,7 @@ export function mount(o) {
   const freshClk = () => (TC_MS[tcLocal] ? { tc: tcLocal, left: { S: TC_MS[tcLocal][0], W: TC_MS[tcLocal][0], N: TC_MS[tcLocal][0], E: TC_MS[tcLocal][0] }, at: 0 } : null);
   let clkOpen = false;   // clock menu open; picking a clock closes it (tano)
   let localClk = null;   // { tc, left: ms per seat as of `at`, at: when the mover's time started (0 = no move yet) }
-  let rulePicked = false;     // online: nothing is picked until you pick (tano: no Create game without choosing Teams or Free for all)
+  let rulePicked = false;     // online: nothing is picked until you pick. Creating without a pick opens the lobby on Free for all (tano)
   let needFlash = false, lastHL = -1, hostSeat = null;
   let st = loadLocal() || R.initial(ffaPref);    // shown game (local game, or the online game rebuilt from its moves)
   let localSt = st;
@@ -1064,9 +1056,6 @@ export function mount(o) {
     btn("ready").querySelector(".t").textContent = you && seats[you] && seats[you].ready ? "Not ready" : "Ready";
     btn("rematch").querySelector(".t").textContent = you && seats[you] && seats[you].rematch ? "Cancel rematch" : "Rematch";
     btn("create").hidden = !(where === "online" && !gid);
-    btn("create").setAttribute("aria-disabled", String(!rulePicked));
-    btn("create").setAttribute("aria-describedby", "f4-why");
-    q(".f4-why").hidden = !(where === "online" && !gid && !rulePicked && needFlash === "online");   // only after a Create tap with nothing picked (tano)
     btn("rejoin").hidden = !(where === "online" && !gid);
     btn("rejoin").disabled = !(pref.game && lastLive);   // greyed unless there's a game to go back to (tano)
     btn("new").hidden = !loc;
@@ -1452,13 +1441,12 @@ export function mount(o) {
     if (a === "leave") { if (you) await send("leave", {}); leave(false); }
     if (a === "rejoin" && pref.game) join(pref.game);
     if (a === "create") {
-      if (!rulePicked) { needFlash = "online"; openW = "online"; draw(); return; }   // show what's missing instead of making a game
       b.disabled = true;
       try {
         const tok = newToken();   // the creator's token = the table's host
-        const r = await fetch(`${API}?a=create`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ffa: ffaPref, tc: tcPref, theme: themePref, token: tok }) });
+        const r = await fetch(`${API}?a=create`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ffa: rulePicked ? ffaPref : true, tc: tcPref, theme: themePref, token: tok }) });
         const j = await r.json();
-        if (j.id) { try { localStorage.setItem("tanomate-4p-token-" + j.id, tok); } catch (e3) {} join(j.id); } else err(j.error || "Couldn't create a game.");
+        if (j.id) { try { localStorage.setItem("tanomate-4p-token-" + j.id, tok); } catch (e3) {} if (!rulePicked) openW = "online"; join(j.id); } else err(j.error || "Couldn't create a game.");
       } catch (e2) { err("Couldn't reach the game server."); }
       b.disabled = false;
     }
