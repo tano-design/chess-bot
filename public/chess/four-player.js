@@ -438,10 +438,10 @@ export function mount(o) {
   box.appendChild(infoEl);
   const rulesEl = document.createElement("div");
   rulesEl.className = "f4-rules"; rulesEl.id = "f4-rules"; rulesEl.hidden = true;
-  // paragraphs, and only what isn't obvious from normal chess (tano 12-21)
+  // paragraphs, only what isn't obvious from normal chess, and both modes always shown (tano 12-21)
   rulesEl.innerHTML = `<div class="card">
-      <div data-rm="teams"><h4>Teams</h4><p>Partners sit across from each other. Each team has two kings: checkmate either enemy king to win.</p><p>Resign or run out of time and only you're out. Your grey pieces can be taken, and your partner plays on.</p></div>
-      <div data-rm="ffa"><h4>Free for all</h4><p>Every player for themselves. Get mated or stalemated, resign or run out of time and you're out. Your grey pieces can be taken.</p><p>Last player standing wins.</p></div>
+      <div><h4>Teams</h4><p>Partners sit across from each other. Each team has two kings: checkmate either enemy king to win.</p><p>Resign or run out of time and only you're out. Your grey pieces can be taken, and your partner plays on.</p></div>
+      <div><h4>Free for all</h4><p>Every player for themselves. Get mated or stalemated, resign or run out of time and you're out. Your grey pieces can be taken.</p><p>Last player standing wins.</p></div>
       <div><h4>Every game</h4><p>Turns pass clockwise. There is no en passant.</p><p>Pawns become queens on the 8th row from your side in Free for all, and on the 11th in Teams.</p></div>
     </div>`;
   box.appendChild(rulesEl);
@@ -922,10 +922,9 @@ export function mount(o) {
     wasMine = mine; showTitle();
     subEl.innerHTML = sub;
     // rules card (opened from the corner (i)). Beside the title there's a second (i) only until Teams / Free for all is picked (tano)
-    { const picked = where === "local" ? localPicked : online() || rulePicked, ffa = where === "local" || online() ? !!st.ffa : ffaPref;
+    { const picked = where === "local" ? localPicked : online() || rulePicked;
       if (!picked) mainEl.insertAdjacentHTML("beforeend", `<button type="button" class="f4-i" aria-label="Rules" title="Rules" aria-controls="f4-rules">${INFO_ICON}</button>`);
-      infoEl.setAttribute("aria-expanded", String(rulesOpen)); rulesEl.hidden = !rulesOpen;
-      rulesEl.querySelectorAll("[data-rm]").forEach((e) => { e.hidden = picked && (e.dataset.rm === "ffa") !== ffa; }); }
+      infoEl.setAttribute("aria-expanded", String(rulesOpen)); rulesEl.hidden = !rulesOpen; }
     // whose move: the hazard band (local + online) replaces the "X to move" line and the pink dot
     const banded = !st.over && ((where === "local" && localPicked) || !!(online() && started && !counting()));
     bandEl.hidden = !banded; mainEl.hidden = banded; panel.classList.toggle("f4-banded", banded);
