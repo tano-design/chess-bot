@@ -26,7 +26,7 @@ The **Mode** bar under the intro switches between three ways to play:
 
 ## 4 Player
 
-Four-player chess on the classic cross-shaped board (14x14 with the corners cut off). Pick **2v2** (partners sit across from each other, two kings per team) or **Free for all** (last player standing). The ⓘ by the title sums up the rules, and online the host is seated as soon as the table is made.
+Four-player chess on the classic cross-shaped board (14x14 with the corners cut off). Pick **Teams** (partners sit across from each other, two kings per team) or **Free for all** (last player standing). The ⓘ by the title sums up the rules, and online the host is seated as soon as the table is made.
 
 ### Online: one link, four phones
 

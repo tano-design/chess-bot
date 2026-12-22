@@ -25,6 +25,23 @@ const SMALL_SIZE = "0.85rem";
 // 2 Player chess clock (tano 2026-12-19): minutes each + seconds added per move; starts when the first move is played
 const DUO_CLOCKS = ["5+3", "10+5", "15+10", "off"];
 const DUO_TC_MS = { "5+3": [300000, 3000], "10+5": [600000, 5000], "15+10": [900000, 10000] };
+// move each clock option's text so the middle of its capitals sits on the row's middle, level with the bracket and the circle.
+// Measured, because fonts (Monument Grotesk) don't sit in the middle of their own line box
+const capCv = document.createElement("canvas").getContext("2d");
+function centreCaps(rows) {
+  rows.forEach((row) => {
+    const t = row.querySelector(".nm"); if (!t || !t.offsetHeight) return;
+    t.style.position = "relative"; t.style.top = "0px";
+    let line = t.firstElementChild;   // .nm is a flex row, so the baseline probe needs a plain inline box to sit in
+    if (!line) { line = document.createElement("span"); line.textContent = t.textContent; t.textContent = ""; t.appendChild(line); }
+    const probe = document.createElement("i"); probe.style.cssText = "display:inline-block;width:0;height:0;vertical-align:baseline";
+    line.appendChild(probe);
+    const base = probe.getBoundingClientRect().top; probe.remove();
+    const cs = getComputedStyle(t); capCv.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const r = row.getBoundingClientRect(), off = r.top + r.height / 2 - (base - capCv.measureText("H").actualBoundingBoxAscent / 2);
+    t.style.top = off.toFixed(1) + "px";
+  });
+}
 const DUO_CLOCK_KEY = "tanomate-duo-clock";
 const DUO_CLOCK_NAME = { "5+3": "Blitz 5+3", "10+5": "Rapid 10+5", "15+10": "Classic 15+10", off: "No clock" };   // tano picked option C: same menu as 4 Player's Online / Local
 const HEADER_SIZE = "1.6rem";         // header line under TANOMATE, same size as the TanoLLM greeting
@@ -1115,7 +1132,8 @@ function boot(base) {
       hd.querySelector(".v").textContent = DUO_CLOCK_NAME[cur];
       hd.disabled = !can; hd.setAttribute("aria-expanded", String(can && dcOpen)); sub.hidden = !(can && dcOpen);
       sub.querySelectorAll("[data-dtc]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.dtc === cur)));
-      if (!sub.hidden) {   // bracket ends on the first and last option, a stem to each one between
+      if (!sub.hidden) {
+        centreCaps(sub.querySelectorAll("[data-dtc]"));   // bracket ends on the first and last option, a stem to each one between
         const os = [...sub.querySelectorAll("[data-dtc]")], mid = (b) => b.offsetTop + b.offsetHeight / 2, f = os[0], l = os[os.length - 1];
         sub.style.setProperty("--bt", mid(f) + "px"); sub.style.setProperty("--bb", (sub.clientHeight - mid(l)) + "px");
         sub.style.setProperty("--st", os.slice(1, -1).map((b) => `linear-gradient(var(--btn-line), var(--btn-line)) 0 ${Math.round(mid(b) - mid(f) - 1)}px / 100% 1px no-repeat`).join(",")); } }
