@@ -99,6 +99,8 @@ const css = (o) => `
   .f4-zoom button { position: relative; width: 16px; height: 16px; background: #767776; color: #fff; display: grid; place-items: center; }
   .f4-zoom button::before { content: ""; position: absolute; inset: -6px; }   /* bigger tap target, invisible */
   .f4-zoom button:disabled { opacity: .35; }
+  @media (hover: hover) { .f4-zoom button:not(:disabled):hover, .f4-thm button:not(:disabled):hover { background: #4f504f; } }
+  .f4-zoom button:not(:disabled):active, .f4-thm button:not(:disabled):active { background: #3d3e3d; }   /* darker on press (tano) */
   .f4-zoom svg { width: 12px; height: 12px; display: block; }
   /* color theme: flush bottom-right, the mirror of - / + (top-left). A box the size of the 3x3 empty corner, so it never
      runs into the back rank; when the board is small (phones) the word sits above the arrows */
