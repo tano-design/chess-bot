@@ -179,11 +179,10 @@ const css = (o) => `
   .f4-ropt { transition: background-color .22s ease; }
   .f4-ropt:not(:disabled):hover { background-color: color-mix(in srgb, var(--strong) 7%, transparent); }
   .f4-note { color: var(--mute); }
-  .f4-i { all: unset; position: relative; display: inline-block; height: 14px; white-space: nowrap; margin-left: .55rem; color: var(--mute); cursor: var(--tano-cursor, pointer); vertical-align: -2px; vertical-align: calc(.5cap - 7px); }
+  .f4-i { all: unset; position: relative; display: inline-block; width: 14px; height: 14px; margin-left: .55rem; color: var(--mute); cursor: var(--tano-cursor, pointer); vertical-align: -2px; vertical-align: calc(.5cap - 7px); }
   .status .sub:empty { min-height: 0; }
   .f4-i::before { content: ""; position: absolute; inset: -10px; }   /* bigger tap target */
-  .f4-i svg { display: inline-block; width: 14px; height: 14px; vertical-align: top; }
-  .f4-i span { display: inline-block; vertical-align: top; margin-left: .45rem; font: 500 ${o.small}/14px ${o.mono}; letter-spacing: .04em; text-transform: uppercase; }
+  .f4-i svg { display: block; width: 14px; height: 14px; }
   .f4-i:hover, .f4-i[aria-expanded="true"] { color: var(--strong); }
   .f4-i:focus-visible { outline: 1px solid var(--strong); outline-offset: 3px; }
   .f4-rules { display: grid; gap: .9rem; border: 1px solid var(--btn-line); padding: .9rem 1rem; }
@@ -893,7 +892,7 @@ export function mount(o) {
     subEl.innerHTML = sub;
     // rules: an (i) after the title, or after the status line while the hazard band stands in for the title
     { const inBand = !st.over && ((where === "local" && localPicked) || !!(online() && started && !counting()));
-      (inBand ? subEl : mainEl).insertAdjacentHTML("beforeend", `<button type="button" class="f4-i" aria-label="Rules" title="Rules" aria-expanded="${rulesOpen}" aria-controls="f4-rules">${INFO_ICON}${where === "local" ? "<span>How to play</span>" : ""}</button>`);
+      (inBand ? subEl : mainEl).insertAdjacentHTML("beforeend", `<button type="button" class="f4-i" aria-label="Rules" title="Rules" aria-expanded="${rulesOpen}" aria-controls="f4-rules">${INFO_ICON}</button>`);
       const picked = where === "local" ? localPicked : online() || rulePicked, ffa = where === "local" || online() ? !!st.ffa : ffaPref;
       rulesEl.hidden = !rulesOpen;
       rulesEl.querySelectorAll("[data-rm]").forEach((e) => { e.hidden = picked && (e.dataset.rm === "ffa") !== ffa; }); }
