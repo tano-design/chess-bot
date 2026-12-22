@@ -210,20 +210,12 @@ const css = (o) => `
   .f4-clock { display: block; }
   .f4-copt { padding-block: .6rem !important; }
   .f4-seat .clk { margin-left: auto; }
-  .f4-seat .clks { display: flex; gap: .9rem; margin-left: auto; }
-  .f4-seat .clkp { display: flex; align-items: center; gap: .4rem; }
-  .f4-seat .clkp .clk, .f4-seat .cell .clk { margin-left: 0; }
-  .f4-seat .cell .clk { margin-right: auto; }
   .f4-seat .clk + .st, .f4-seat .clk + .f4-km { margin-left: .2rem; }
   .light .f4-seat .st.you { color: var(--pink-dark); }
   /* whose move: a pink dot on the right, it walks down the list one row per move */
   .f4-seat .td { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--pink); display: none; }   /* takes no room unless it is showing, so the right padding matches the left (tano) */
-  .f4-seat.up .td, .f4-seat .cell.up .td { display: block; }
-  .f4-seat .sws { display: flex; gap: 6px; flex: none; }
+  .f4-seat.up .td { display: block; }
   .f4-seat .sw.out { opacity: .3; }
-  .f4-seats.ffa .f4-seat { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; padding-block: 0; }
-  .f4-seat .cell { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: 0 .8rem 0 0; min-height: 2.6rem; }
-  .f4-seat .cell + .cell { border-left: 1px solid var(--line); padding-left: .8rem; }
   /* a player named in a sentence: their swatch, inline */
   .f4-chip { display: inline-block; width: .72em; height: .72em; margin: 0 .3em; vertical-align: -.02em; box-shadow: 0 0 0 1px var(--mute); }
   .f4-seat .btn { padding: .45rem .7rem; font-size: ${o.small}; white-space: nowrap; flex: none; }
@@ -958,23 +950,12 @@ export function mount(o) {
     invEl.hidden = !(online() && host && you && !full());   // the host only (the role passes on if they leave), once they've picked a color, while a seat is free
     if (online() && lnkEl.value !== inviteUrl()) lnkEl.value = inviteUrl();   // a real text field: drag to select any part, scroll to see it all
     // seats
-    const showSeats = where === "local" || gid;
-    seatsEl.hidden = !showSeats || (where === "local" && !st.over);   // local: the band shows the turn order; the seat row comes back at game over
+    const showSeats = where !== "local" && gid;   // local has no seat rows: the band shows turns and times (tano)
+    seatsEl.hidden = !showSeats;
     const sw = (k) => `<i class="sw${st.out && st.out[k] ? " out" : ""}" style="background:${S[k][0]}" role="img" aria-label="${S[k][1]}${st.out && st.out[k] ? ", out" : ""}"></i>`;
     const dot = (on) => `<b class="td"${on ? ' aria-label="To move"' : ""}></b>`;
-    seatsEl.classList.toggle("ffa", where === "local" && !!st.ffa);
-    // same device: teams = one row per team (both swatches), free for all = one row of four swatches.
-    // A pink dot on the right marks whose move it is, so it swaps rows every move
-    if (showSeats && where === "local") seatsEl.innerHTML = st.ffa
-      ? `<div class="f4-seat">${R.SEATS.map((k) => `<span class="cell${!st.over && k === st.turn ? " up" : ""}">${sw(k)}${localClk ? `<span class="clk" data-clk="${k}"></span>` : ""}${dot(!st.over && k === st.turn)}</span>`).join("")}</div>`
-      : [["S", "N"], ["W", "E"]].map((g, t) => {
-          const up = !st.over && g.includes(st.turn);
-          // with a clock: each player's swatch sits next to their own time
-          if (localClk) return `<div class="f4-seat${up ? " up" : ""}"><span class="nm">${TEAM_NAME(t)}</span><span class="clks">${g.map((k) => `<span class="clkp">${sw(k)}<span class="clk" data-clk="${k}"></span></span>`).join("")}</span>${dot(up)}</div>`;
-          return `<div class="f4-seat${up ? " up" : ""}"><span class="sws">${g.map(sw).join("")}</span><span class="nm">${TEAM_NAME(t)}</span>${dot(up)}</div>`;
-        }).join("");
     // online: one row per seat (take a seat, you, away)
-    else if (showSeats) seatsEl.innerHTML = R.SEATS.map((k) => {
+    if (showSeats) seatsEl.innerHTML = R.SEATS.map((k) => {
       const up = !st.over && k === st.turn && (where === "local" || (started && !counting()));
       const gone = st.out && st.out[k];
       let right = "";
@@ -1050,8 +1031,8 @@ export function mount(o) {
     btn("leave").hidden = !online();
     // captured, per team
     const showGame = loc || gid;
-    capsEl.hidden = !showGame;
-    if (showGame) {
+    capsEl.hidden = !showGame || !st.history.some((x) => x.cap);   // nothing captured yet: no bare color squares
+    if (!capsEl.hidden) {
       // teams: one row per team, +N for the team ahead. free for all: one row per player, + their points taken
       const groups = st.ffa ? R.SEATS.map((k) => [k]) : [["S", "N"], ["W", "E"]];
       const took = groups.map(() => []);
