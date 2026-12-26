@@ -60,6 +60,8 @@ const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const POLL_MS = 1500, POLL_HIDDEN_MS = 6000, POLL_LIVE_MS = 10000;   // with a live socket, polling is only a safety net             // online: how often to check for moves (tab visible / hidden)
 const LOCAL_KEY = "tanomate-4p-local", PREF_KEY = "tanomate-4p";
 const PIECE_PAD = 60;
+// how a game ends (tano 12-26): the beaten king blinks, its team fades to grey, the winners' king squares blink pink, then the card
+const LOSE_BLINK_MS = 280, LOSE_BLINKS = 4, FADE_MS = 800, OVER_PAUSE_MS = 1000;
 
 const css = (o) => `
   .wrap .f4-panel > *, .wrap .f4-mv > * { order: 0; }
@@ -292,8 +294,11 @@ const css = (o) => `
   .f4-feed:empty { display: none; }
   .f4-feed span:nth-child(2) { opacity: .7; } .f4-feed span:nth-child(3) { opacity: .45; }
   /* game over: the winners' kings glitch pink (same flicker as beating Tano), the losers' board goes grey */
+  .f4-sq.f4lose svg { animation: f4-blink ${LOSE_BLINK_MS}ms steps(1, end) ${LOSE_BLINKS}; }
+  @keyframes f4-blink { 0%, 49.99% { opacity: .12; } 50%, 100% { opacity: 1; } }
+  .f4-sq svg.f4-fade { animation: f4-dissolve ${FADE_MS}ms ease-in-out both; }
+  @keyframes f4-dissolve { to { opacity: 0; } }
   .f4-sq.f4win::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; animation: win-glitch ${o.winMs}ms steps(1, end) ${o.winTimes}; }
-  .f4-box.f4lost .f4-board { filter: grayscale(1); opacity: .55; transition: filter 1.2s, opacity 1.2s; }
   .f4-panel .status .main.f4-big { font-size: 1.6em; }
   /* vote to kick (online): a card over the board for all four players (tano's mockup, 2026-12-18) */
   .f4-kick { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 70%, transparent); }
@@ -413,7 +418,7 @@ const css = (o) => `
   .f4-cmp .lock { animation: f4-lock .34s steps(1); }
   @keyframes f4-lock { 0% { opacity: .15; } 25% { opacity: 1; } 45% { opacity: .25; } 65% { opacity: 1; } 80% { opacity: .5; } 100% { opacity: 1; } }
   @media (prefers-reduced-motion: reduce) { .f4-band .hz::before, .f4-band .hz.mine::after, .f4-cmp:has(.ct.low) :is(.ring, .tm), .f4-cmp .cl.hot, .f4-cmp.swap svg { animation: none; } }
-  @media (prefers-reduced-motion: reduce) { .f4-sq.f4win::after { animation: none; background: color-mix(in srgb, var(--pink) 45%, transparent); } }
+  @media (prefers-reduced-motion: reduce) { .f4-sq.f4lose svg { animation: none; } .f4-sq.f4win::after { animation: none; background: color-mix(in srgb, var(--pink) 45%, transparent); } }
 `;
 
 // move each clock option's text so the middle of its capitals sits on the row's middle, level with the bracket and the circle.
@@ -700,7 +705,7 @@ export function mount(o) {
   let banned = false, creator = false, kickedFrom = null, swapPick = null;   // host, lobby: first seat picked for a swap
   let goClosed = null, goT = null;   // game over card: the game it was closed for
   let kick = null, kickEnd = 0, kickRes = null, kickResEnd = 0, spared = [], kMenu = null, kickKey = "", kickT = null;
-  let host = false, started = false, first = "S", startAt = 0, tickT = null, feed = [], seenOver = null, winSqs = [], winUntil = 0;
+  let host = false, started = false, first = "S", startAt = 0, tickT = null, feed = [], seenOver = null, winSqs = [], loseSq = "", landAt = 0, loseEnd = 0, fadeEnd = 0, glitchEnd = 0, winUntil = 0;   // game end: last move lands, beaten king blinks, its team fades, winning kings blink, card
   let liveApi = o.api4p || "";
   try { const t = localStorage.getItem("tanomate-4p-api"); if (t !== null) liveApi = t; } catch (e) {}
   liveApi = liveApi.replace(/\/+$/, "");
@@ -810,6 +815,8 @@ export function mount(o) {
 
   // a player who resigned: their pieces go grey (dead) like a knocked-out player in free for all (tano)
   const gone = (s) => !!(st.out && st.out[s]) || (st.over && st.over.result === "resign" && st.over.loser === s);
+  // Teams, game over: only the beaten team goes grey, so the piece that ended it stays in color (tano 12-26)
+  const beaten = (s) => !st.ffa && !!st.over && Date.now() >= loseEnd && !!st.over.winners && !st.over.winners.includes(s);
   // online, before the game: a color stays grey until a player takes it, so you can see who's at the table (tano)
   // picking a color theme while the pieces are grey (before a table / before rules): show the colors for a moment (tano)
   let tpkT = null;
@@ -829,15 +836,18 @@ export function mount(o) {
       if (last && last.from && (last.from + "" === k || last.to + "" === k)) cls.push("f4last");
       if (sel && sel + "" === k) cls.push("f4sel");
       if (chk.has(k)) cls.push("f4chk");
-      if (winSqs.includes(k) && Date.now() < winUntil) cls.push("f4win");
+      if (winSqs.includes(k) && Date.now() >= fadeEnd && Date.now() < glitchEnd) cls.push("f4win");
+      if (loseSq === k && Date.now() >= landAt && Date.now() < loseEnd) cls.push("f4lose");
       if (targets.some((m) => m.to + "" === k)) cls.push(p ? "f4take" : "f4hint");
       const cell = cells[r * 14 + c], cn = cls.join(" ");
       if (cell.cls !== cn) { cell.el.className = cn; cell.cls = cn; }
-      const dead = p && (p.dead || gone(p.s) || empty(p.s)), pk = p ? `${p.s}${p.t}${dead ? 1 : 0}${rot}${pal()}${st.ffa ? 1 : 0}` : "";
+      const dead = p && (p.dead || gone(p.s) || beaten(p.s) || empty(p.s)), pk = p ? `${p.s}${p.t}${dead ? 1 : 0}${rot}${pal()}${st.ffa ? 1 : 0}` : "";
       if (cell.pc !== pk) {
         let svg = svgCache.get(pk);
         if (svg === undefined) { svg = p ? pieceSvg(p.s, p.t, -rot, dead) : ""; if (svgCache.size > 400) svgCache.clear(); svgCache.set(pk, svg); }
         cell.el.innerHTML = svg; cell.pc = pk;
+        // the beaten team fades to grey: its colored piece dissolves over the grey one
+        if (p && Date.now() < fadeEnd && beaten(p.s)) cell.el.insertAdjacentHTML("beforeend", pieceSvg(p.s, p.t, -rot, false).replace("<svg ", '<svg class="f4-fade" '));
       }
     }
     boardEl.style.transform = `rotate(${rot}deg)`;
@@ -861,7 +871,7 @@ export function mount(o) {
   airEl.innerHTML = Array.from({ length: BOGEY_MAX }, (_, i) => `<span class="bay" role="img"><span aria-hidden="true">${i + 1}</span><span class="pad">${BOGEY_MARK}</span></span>`).join("") + `<span class="way"></span>`;
   box.after(airEl);
   const pads = [...airEl.querySelectorAll(".bay")];
-  const flying = (k) => !!(online() && DESKTOP.matches && !st.over && seats[k] && seats[k].bot && seats[k].picked && !(st.out && st.out[k]));
+  const flying = (k) => !!(online() && DESKTOP.matches && (!st.over || Date.now() < glitchEnd) && seats[k] && seats[k].bot && seats[k].picked && !(st.out && st.out[k]));
   const botSeats = () => R.SEATS.filter((k) => seats[k] && seats[k].bot).sort((a, b) => seats[a].bot - seats[b].bot);
   function drawAir(show) {
     if (airEl.hidden === show) { airEl.hidden = !show; fit(); }
@@ -877,7 +887,7 @@ export function mount(o) {
   // each Bogey has a cursor on the board. It waits on the flight line, flies out to its seat once it has a difficulty, carries its
   // pieces on its turn, and flies home when it is removed, knocked out or the game ends
   function flyBogeys(rot, mv) {
-    const show = online() && DESKTOP.matches, on = show && !st.over;
+    const show = online() && DESKTOP.matches, on = show && (!st.over || Date.now() < glitchEnd);
     const list = on ? R.SEATS.filter((k) => seats[k] && seats[k].bot && seats[k].picked && !(st.out && st.out[k])) : [];
     if (show) Object.assign(bgl.style, { left: boardEl.offsetLeft + "px", top: boardEl.offsetTop + "px", width: boardEl.offsetWidth + "px", height: boardEl.offsetHeight + "px" });
     const turns = ((Math.round(-rot / 90) % 4) + 4) % 4;
@@ -1405,7 +1415,7 @@ export function mount(o) {
         st = localSt = R.move(st, m); localTick(mover); saveLocal(); draw();
         turnTo(st.turn);
       } else {
-        st = R.move(st, m); draw();   // show it right away; the server answer replaces it
+        st = R.move(st, m); gameEnd(false); draw();   // show it right away; the server answer replaces it
         send("move", { from: m.from, to: m.to });
       }
       return;
@@ -1505,7 +1515,7 @@ export function mount(o) {
   function drawOver(now) {
     clearTimeout(goT);
     const okey = gid + ":" + st.history.length + ":" + first;
-    if (now < winUntil) { kickEl.hidden = true; kickKey = ""; goT = setTimeout(drawKick, winUntil - now + 30); return; }   // let the winning kings glitch first
+    if (now < winUntil) { kickEl.hidden = true; kickKey = ""; goT = setTimeout(drawKick, winUntil - now + 30); return; }   // let the ending play out first
     if (goClosed === okey) { kickEl.hidden = true; kickKey = ""; peekEl.hidden = false; return; }
     const here = taken(), n = here.filter((s) => seats[s].rematch).length, tot = here.length, mine = !!(seats[you] && seats[you].rematch);
     const key = `o${okey}${n}${tot}${mine}${host}${pal()}`;
@@ -1538,23 +1548,28 @@ export function mount(o) {
     tickT = setTimeout(countdown, 250);
   }
   const counting = () => startAt && Date.now() < startAt;
-  // the moment a game ends: winners see their kings glitch pink, losers see the board go grey (tano)
+  // the moment a game ends: the last move finishes first (a Bogey flies its piece in), then the steps above, one after another
   function gameEnd(firstLoad) {
     const key = st.over ? gid + ":" + st.history.length + ":" + first : null;
-    if (!st.over) { seenOver = null; box.classList.remove("f4lost"); winSqs = []; return; }
-    if (key === seenOver) return;
-    const fresh = !firstLoad;
-    seenOver = key;
-    const won = mySide();
-    box.classList.toggle("f4lost", won === false);
-    winSqs = []; winUntil = 0;
-    if (fresh) {
-      const ws = st.over.result === "ffa" ? [st.over.winner] : st.over.winners || (st.over.loser ? R.SEATS.filter((s) => R.TEAM[s] !== R.TEAM[st.over.loser]) : []);
-      winSqs = ws.map((s) => R.kingOf(st, s)).filter(Boolean).map((k) => k + "");
-      winUntil = Date.now() + o.winMs * o.winTimes + 100;
-      if (won && o.dot) { o.dot.classList.remove("win-glitch"); void o.dot.offsetWidth; o.dot.classList.add("win-glitch"); setTimeout(() => o.dot.classList.remove("win-glitch"), o.winMs * o.winTimes + 100); }
-      setTimeout(() => { if (Date.now() >= winUntil) { winSqs = []; draw(); } }, o.winMs * o.winTimes + 150);
-    }
+    if (st.over && key === seenOver) return;
+    seenOver = key; winSqs = []; loseSq = ""; landAt = loseEnd = fadeEnd = glitchEnd = winUntil = 0;
+    if (!st.over || firstLoad) return;
+    const ov = st.over, lh = st.history[st.history.length - 1], calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const ws = ov.result === "ffa" ? [ov.winner] : ov.winners || (ov.loser ? R.SEATS.filter((s) => R.TEAM[s] !== R.TEAM[ov.loser]) : []);
+    const king = (s) => { const k = s && R.kingOf(st, s); return k ? k + "" : ""; };
+    winSqs = ws.map(king).filter(Boolean);
+    loseSq = !st.ffa && ws.length ? king(ov.loser) : "";
+    landAt = Date.now() + (calm || !lh || !lh.from ? 0 : (curs[lh.seat] ? 960 : 0) + (lh.cap ? o.killMs + 40 : 0));
+    loseEnd = landAt + (loseSq ? LOSE_BLINK_MS * LOSE_BLINKS : 0);
+    fadeEnd = loseEnd + (!st.ffa && ws.length && !calm ? FADE_MS : 0);
+    glitchEnd = fadeEnd + (winSqs.length ? o.winMs * o.winTimes + 60 : 0);
+    winUntil = glitchEnd + OVER_PAUSE_MS;
+    const at = (t, f) => setTimeout(() => { if (alive && seenOver === key) { draw(); if (f) f(); } }, Math.max(0, t - Date.now()) + 10);
+    at(landAt); at(loseEnd); at(glitchEnd);
+    at(fadeEnd, () => {
+      boardEl.querySelectorAll(".f4-fade").forEach((e) => e.remove());
+      if (mySide() && o.dot) { o.dot.classList.remove("win-glitch"); void o.dot.offsetWidth; o.dot.classList.add("win-glitch"); setTimeout(() => o.dot.classList.remove("win-glitch"), o.winMs * o.winTimes + 100); }
+    });
   }
   // true = you're on the winning side, false = losing side, null = draw / watching / same device
   function mySide() {
@@ -1620,7 +1635,7 @@ export function mount(o) {
     if (gone) pref.game = null;
     pref.left = true;   // you left: Online shows Create game + Rejoin last game, it doesn't drop you back in
     gid = null; you = null; seats = {}; ver = 0; pv = ""; host = false; started = false; startAt = 0; feed = []; seenOver = null; st = R.initial(ffaPref); sel = null; targets = [];
-    clearTimeout(tickT); box.classList.remove("f4lost");
+    clearTimeout(tickT);
     kick = kickRes = null; kMenu = levelPick = null; drawKick();
     savePref(); draw(); checkLast();
   }
