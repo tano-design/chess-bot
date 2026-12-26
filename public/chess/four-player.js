@@ -381,12 +381,12 @@ const css = (o) => `
   .f4-cmp { position: absolute; right: 0; top: 0; width: calc(300% / 14); height: calc(300% / 14); display: grid; place-items: center; z-index: 3; pointer-events: none; }
   .f4-cmp[hidden] { display: none; }
   .f4-cmp svg { width: 78%; height: 78%; overflow: visible; display: block; }   /* ring = 72% of the 3x3 corner, so it has clear room from the board on both sides (tano 12-19; was 90%) */
-  /* compass v2 (tano picked option A, 2026-12-19): the ring is also the clock. A band in the mover's color drains clockwise
-     from 12 as their time runs out (tano 12-26); their time in the middle, one small line under it. No pink on the ring or
+  /* compass v2 (tano picked option A, 2026-12-19): the ring is also the clock. A band in the mover's color, centered on the
+     marker, shrinks as their time runs out; their time in the middle, one small line under it. No pink on the ring or
      marker, ever: on your move they're your own color. Pink is only for text (YOUR MOVE, CHECK, under 30s) */
   .f4-cmp .tm { fill: none; stroke: var(--ac); stroke-width: 3; }
-  .f4-cmp .ct { fill: var(--strong); font-weight: 300; font-size: 24px; font-variant-numeric: tabular-nums; }
-  .f4-cmp .cl { fill: var(--mute); font: 8px/1 ${o.mono}; letter-spacing: .6px; text-transform: uppercase; }
+  .f4-cmp .ct { fill: var(--strong); font-weight: 300; font-size: 22px; font-variant-numeric: tabular-nums; }
+  .f4-cmp .cl { fill: var(--mute); font: 8.6px/1 ${o.mono}; letter-spacing: .6px; text-transform: uppercase; }
   .f4-cmp.mine .cl, .f4-cmp .cl.hot, .f4-cmp .ct.low { fill: var(--pink); }
   .light .f4-cmp.mine .cl, .light .f4-cmp .cl.hot, .light .f4-cmp .ct.low { fill: var(--pink-dark); }
   .f4-cmp .ct.off { fill: var(--mute); }
@@ -455,13 +455,13 @@ export function mount(o) {
   const thmW = thmEl.querySelector(".w");
   const cmpEl = document.createElement("div");
   cmpEl.className = "f4-cmp"; cmpEl.hidden = true; cmpEl.setAttribute("aria-hidden", "true");
-  const MARK = '<path class="mk" d="M50 9 L59 24 L41 24 Z"/>';   // a bit smaller than v1 so it clears the time at the bottom
+  const MARK = '<path class="mk" d="M50 7.5 L56.5 18.5 L43.5 18.5 Z"/>';   // small and tight to the ring, so it clears the time on every side
   cmpEl.innerHTML = `<svg viewBox="0 0 100 100"><circle class="ring" cx="50" cy="50" r="46"/><path class="tm"/><path class="trail"/><g class="gh">${MARK}</g><g class="gh">${MARK}</g><g class="mg">${MARK}</g>`
     + `<text class="ct" x="50" y="58" text-anchor="middle"></text><text class="cl" x="50" y="71" text-anchor="middle"></text></svg>`;
   const cmpTm = cmpEl.querySelector(".tm"), cmpCt = cmpEl.querySelector(".ct"), cmpCl = cmpEl.querySelector(".cl");
   // the site font has proportional digits (tabular-nums does nothing), so a centered "9:59" -> "10:04" or a 1 -> 4 nudged the
   // whole time sideways after a move (tano). Each character gets its own fixed slot, centered in it: the time never shifts
-  const CT_DIGIT = 12.4, CT_COLON = 6;
+  const CT_DIGIT = 11.3, CT_COLON = 5.4;
   let ctLast = "";
   const setCt = (txt) => {
     if (txt === ctLast) return;
@@ -952,7 +952,9 @@ export function mount(o) {
     const loc = where === "local";
     if (loc ? !localClk : !clk || !TC_MS[tc]) { cmpTm.setAttribute("d", ""); return; }
     if (cmpFrac >= 0.9995) { cmpTm.setAttribute("d", "M50 4 A46 46 0 1 1 49.99 4"); return; }
-    cmpTm.setAttribute("d", cmpFrac <= 0 ? "" : cmpArc(360 * (1 - cmpFrac), 360));   // drains clockwise from 12, online and local
+    if (loc) { cmpTm.setAttribute("d", cmpFrac <= 0 ? "" : cmpArc(360 * (1 - cmpFrac), 360)); return; }
+    const h = Math.max(4, 180 * cmpFrac);
+    cmpTm.setAttribute("d", cmpArc(cmpNow - h, cmpNow + h));
   }
   // local clock: time left for seat k right now
   const locLeft = (k) => { const c = localClk, run = c && c.at && !c.paused && !st.over ? st.turn : null; return c.left[k] - (k === run ? Math.max(0, Date.now() - c.at) : 0); };
