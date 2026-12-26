@@ -379,17 +379,17 @@ const css = (o) => `
      a triangle in the mover's color on the ring, facing their side of the board. It glides round with a light trail, then locks in */
   .f4-cmp { position: absolute; right: 0; top: 0; width: calc(300% / 14); height: calc(300% / 14); display: grid; place-items: center; z-index: 3; pointer-events: none; }
   .f4-cmp[hidden] { display: none; }
-  .f4-cmp svg { width: 78%; height: 78%; overflow: visible; display: block; }   /* ring = 72% of the 3x3 corner, so it has clear room from the board on both sides (tano 12-19; was 90%) */
+  .f4-cmp svg { width: 86%; height: 86%; overflow: visible; display: block; }   /* ring = 79% of the 3x3 corner; bigger than 72% so the text has room inside it (tano 12-26) */
   /* compass v2 (tano picked option A, 2026-12-19): the ring is also the clock. A band in the mover's color, centered on the
      marker, shrinks as their time runs out; their time in the middle, one small line under it. No pink on the ring or
      marker, ever: on your move they're your own color. Pink is only for text (YOUR MOVE, CHECK, under 30s) */
   .f4-cmp .tm { fill: none; stroke: var(--ac); stroke-width: 3; }
-  .f4-cmp .ct { fill: var(--strong); font-weight: 700; font-size: 24px; font-variant-numeric: tabular-nums; }
-  .f4-cmp .cl { fill: var(--mute); font: 7.2px/1 ${o.mono}; letter-spacing: .6px; text-transform: uppercase; }
+  .f4-cmp .ct { fill: var(--strong); font-weight: 500; font-size: 22px; font-variant-numeric: tabular-nums; }
+  .f4-cmp .cl { fill: var(--mute); font: 6.6px/1 ${o.mono}; letter-spacing: .6px; text-transform: uppercase; }
   .f4-cmp.mine .cl, .f4-cmp .cl.hot, .f4-cmp .ct.low { fill: var(--pink); }
   .light .f4-cmp.mine .cl, .light .f4-cmp .cl.hot, .light .f4-cmp .ct.low { fill: var(--pink-dark); }
   .f4-cmp .ct.off { fill: var(--mute); }
-  .f4-cmp .ct.inf { font-size: 46px; }
+  .f4-cmp .ct.inf { font-size: 42px; }
   .f4-cmp .cl.hot { animation: f4-turn 0.9s steps(2, jump-none) infinite; }
   .f4-cmp:has(.ct.low) :is(.ring, .tm) { animation: f4-turn 1.3s ease-in-out infinite; }   /* pulse only in the last 30s (tano 12-26) */
   /* local (tano, 2026-12-19): only with a clock. No marker, no turning: the board already turns to the player up, so the
@@ -455,11 +455,11 @@ export function mount(o) {
   cmpEl.className = "f4-cmp"; cmpEl.hidden = true; cmpEl.setAttribute("aria-hidden", "true");
   const MARK = '<path class="mk" d="M50 7.5 L56.5 18.5 L43.5 18.5 Z"/>';   // small and tight to the ring, so it clears the time on every side
   cmpEl.innerHTML = `<svg viewBox="0 0 100 100"><circle class="ring" cx="50" cy="50" r="46"/><path class="tm"/><path class="trail"/><g class="gh">${MARK}</g><g class="gh">${MARK}</g><g class="mg">${MARK}</g>`
-    + `<text class="ct" x="50" y="58" text-anchor="middle"></text><text class="cl" x="50" y="68" text-anchor="middle"></text></svg>`;
+    + `<text class="ct" x="50" y="58" text-anchor="middle"></text><text class="cl" x="50" y="66.5" text-anchor="middle"></text></svg>`;
   const cmpTm = cmpEl.querySelector(".tm"), cmpCt = cmpEl.querySelector(".ct"), cmpCl = cmpEl.querySelector(".cl");
   // the site font has proportional digits (tabular-nums does nothing), so a centered "9:59" -> "10:04" or a 1 -> 4 nudged the
   // whole time sideways after a move (tano). Each character gets its own fixed slot, centered in it: the time never shifts
-  const CT_DIGIT = 13.2, CT_COLON = 6.4;
+  const CT_DIGIT = 12, CT_COLON = 5.8;
   let ctLast = "";
   const setCt = (txt) => {
     if (txt === ctLast) return;
@@ -980,7 +980,7 @@ export function mount(o) {
       cmpCt.classList.remove("off");
       cmpCl.textContent = localClk.paused ? "Paused" : inCheck ? "Check" : "";
       cmpCt.classList.remove("inf");
-      cmpCt.setAttribute("y", cmpCl.textContent ? 55 : 58);
+      cmpCt.setAttribute("y", cmpCl.textContent ? 54.5 : 57.5);
       cmpCl.classList.toggle("hot", inCheck && !localClk.paused);
       if (alive && !st.over) cmpT = setTimeout(cmpText, 250);
       return;
@@ -1001,7 +1001,7 @@ export function mount(o) {
     const yours = you && clk && TC_MS[tc] && clk.left[you] != null ? clk.left[you] - (you === clk.run && !kick ? Math.max(0, now - clkAt) : 0) : null;
     cmpCl.textContent = inCheck ? "Check" : mine ? "Your move" : yours != null && !(st.out && st.out[you]) ? `You ${fmtClk(yours)}` : bot || timed ? "" : "Think";
     cmpCl.classList.toggle("hot", inCheck);
-    cmpCt.setAttribute("y", cmpCl.textContent ? (bot ? 60 : 55) : bot ? 65 : 58);   // ∞ sits higher in its line than digits
+    cmpCt.setAttribute("y", cmpCl.textContent ? (bot ? 59 : 54.5) : bot ? 63.5 : 57.5);   // ∞ sits higher in its line than digits
     if (alive && !st.over) cmpT = setTimeout(cmpText, 250);
   }
 
