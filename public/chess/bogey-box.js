@@ -32,6 +32,9 @@ const css = `
   .pad { display: block; width: 13px; height: 16px; position: relative; }
   .pad svg { position: absolute; left: -1.5px; top: 1.5px; width: 16px; height: 13px; transform: rotate(-90deg); overflow: visible; }
   .pad.out polygon { fill: none; stroke: var(--mute); stroke-width: 1.4; }   /* in use: its slot stays as a grey outline (tano 12-26) */
+  .w.fly { z-index: 2147483640; pointer-events: none; }   /* asteroids: the box sits on the dark screen and counts lives */
+  .fly .box { background: transparent; color: var(--pink); border-color: rgba(230,141,249,.4); }
+  .fly .pad.out polygon { stroke: rgba(230,141,249,.55); }
   .menu { position: absolute; right: 0; bottom: calc(100% + 6px); width: 216px; background: var(--bg); border: 1px solid var(--edge); }
   .menu[hidden] { display: none; }
   .h { padding: 10px 10px 7px; color: var(--mute); letter-spacing: .08em; text-transform: uppercase; font-size: 10px; }
@@ -63,7 +66,7 @@ export function start() {
     <button class="box" type="button" aria-label="Bogeys" aria-haspopup="menu" aria-expanded="false" aria-controls="m">${`<span class="pad">${TRI}</span>`.repeat(3)}</button></div>`;
   const $ = (q) => root.querySelector(q), wrap = $(".w"), menu = $(".menu"), box = $(".box"), sky = $(".sky"), pads = [...root.querySelectorAll(".pad")];
   const landing = [0, 0, 0];   // Bogeys on their way back into each slot
-  let open = false, out = [], timer = 0, path = location.pathname, drawn = "";
+  let open = false, out = [], fly = null, timer = 0, path = location.pathname, drawn = "";
   window.__tanoBogeys = { pad: (i) => pads[i], land };
 
   const chess = () => !!document.querySelector("[data-tano-chess]");
@@ -84,9 +87,10 @@ export function start() {
   function draw() {
     const g = game();
     pads.forEach((p, i) => {
-      p.classList.toggle("out", !!(g && g.out[i]) || landing[i] > 0 || out.some((c) => c.pad === i));
+      p.classList.toggle("out", fly ? fly[i] || landing[i] > 0 : !!(g && g.out[i]) || landing[i] > 0 || out.some((c) => c.pad === i));
     });
-    wrap.classList.toggle("light", document.documentElement.getAttribute("data-theme") === "light");
+    wrap.classList.toggle("light", !fly && document.documentElement.getAttribute("data-theme") === "light");
+    wrap.classList.toggle("fly", !!fly);
     wrap.classList.toggle("open", open);
     box.setAttribute("aria-expanded", String(open));
     menu.hidden = !open;
@@ -170,7 +174,24 @@ export function start() {
     try { sessionStorage.setItem(MATCH_KEY, "1"); } catch (e) {}
     if (chess()) window.dispatchEvent(new Event(MATCH_KEY)); else location.href = CHESS_PAGE;
   }
-  const rocks = () => import(new URL("./bogey-asteroids.js" + VERSION, import.meta.url).href).then((m) => m.play(() => box.focus({ preventScroll: true }))).catch((e) => console.warn("[bogeys] asteroids didn't load", e));
+  // asteroids: fly[i] = Bogey i has left its slot, so the box shows the lives you have left
+  function rocks() {
+    import(new URL("./bogey-asteroids.js" + VERSION, import.meta.url).href).then((m) => {
+      if (out.length) recall();
+      fly = [false, false, false]; draw();
+      m.play({
+        slot: home,
+        used: (i) => { fly[i] = true; draw(); },
+        refill: () => { fly = [false, false, false]; draw(); },
+        onExit: (ship) => {
+          const g = game(); fly = [false, false, false];
+          if (ship && !(g && g.out[ship.pad])) land(ship.pad, ship.x, ship.y, ship.ang); else draw();
+          setTimeout(() => { fly = null; draw(); }, 380);   // once the dark screen has faded
+          box.focus({ preventScroll: true });
+        },
+      });
+    }).catch((e) => { fly = null; draw(); console.warn("[bogeys] asteroids didn't load", e); });
+  }
 
   const shut = () => { if (open) { open = false; draw(); } };
   box.addEventListener("click", () => { open = !open; draw(); });
