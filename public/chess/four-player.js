@@ -293,7 +293,6 @@ const css = (o) => `
   .f4-feed span:nth-child(2) { opacity: .7; } .f4-feed span:nth-child(3) { opacity: .45; }
   /* game over: the winners' kings glitch pink (same flicker as beating Tano), the losers' board goes grey */
   .f4-sq.f4win::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; animation: win-glitch ${o.winMs}ms steps(1, end) ${o.winTimes}; }
-  .f4-box.f4lost .f4-board { filter: grayscale(1); opacity: .55; transition: filter 1.2s, opacity 1.2s; }
   .f4-panel .status .main.f4-big { font-size: 1.6em; }
   /* vote to kick (online): a card over the board for all four players (tano's mockup, 2026-12-18) */
   .f4-kick { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 70%, transparent); }
@@ -810,6 +809,8 @@ export function mount(o) {
 
   // a player who resigned: their pieces go grey (dead) like a knocked-out player in free for all (tano)
   const gone = (s) => !!(st.out && st.out[s]) || (st.over && st.over.result === "resign" && st.over.loser === s);
+  // Teams, game over: only the beaten team goes grey, so the piece that ended it stays in color (tano 12-26)
+  const beaten = (s) => !st.ffa && !!st.over && !!st.over.winners && !st.over.winners.includes(s);
   // online, before the game: a color stays grey until a player takes it, so you can see who's at the table (tano)
   // picking a color theme while the pieces are grey (before a table / before rules): show the colors for a moment (tano)
   let tpkT = null;
@@ -833,7 +834,7 @@ export function mount(o) {
       if (targets.some((m) => m.to + "" === k)) cls.push(p ? "f4take" : "f4hint");
       const cell = cells[r * 14 + c], cn = cls.join(" ");
       if (cell.cls !== cn) { cell.el.className = cn; cell.cls = cn; }
-      const dead = p && (p.dead || gone(p.s) || empty(p.s)), pk = p ? `${p.s}${p.t}${dead ? 1 : 0}${rot}${pal()}${st.ffa ? 1 : 0}` : "";
+      const dead = p && (p.dead || gone(p.s) || beaten(p.s) || empty(p.s)), pk = p ? `${p.s}${p.t}${dead ? 1 : 0}${rot}${pal()}${st.ffa ? 1 : 0}` : "";
       if (cell.pc !== pk) {
         let svg = svgCache.get(pk);
         if (svg === undefined) { svg = p ? pieceSvg(p.s, p.t, -rot, dead) : ""; if (svgCache.size > 400) svgCache.clear(); svgCache.set(pk, svg); }
@@ -1538,15 +1539,14 @@ export function mount(o) {
     tickT = setTimeout(countdown, 250);
   }
   const counting = () => startAt && Date.now() < startAt;
-  // the moment a game ends: winners see their kings glitch pink, losers see the board go grey (tano)
+  // the moment a game ends: winners see their kings glitch pink
   function gameEnd(firstLoad) {
     const key = st.over ? gid + ":" + st.history.length + ":" + first : null;
-    if (!st.over) { seenOver = null; box.classList.remove("f4lost"); winSqs = []; return; }
+    if (!st.over) { seenOver = null; winSqs = []; return; }
     if (key === seenOver) return;
     const fresh = !firstLoad;
     seenOver = key;
     const won = mySide();
-    box.classList.toggle("f4lost", won === false);
     winSqs = []; winUntil = 0;
     if (fresh) {
       const ws = st.over.result === "ffa" ? [st.over.winner] : st.over.winners || (st.over.loser ? R.SEATS.filter((s) => R.TEAM[s] !== R.TEAM[st.over.loser]) : []);
@@ -1620,7 +1620,7 @@ export function mount(o) {
     if (gone) pref.game = null;
     pref.left = true;   // you left: Online shows Create game + Rejoin last game, it doesn't drop you back in
     gid = null; you = null; seats = {}; ver = 0; pv = ""; host = false; started = false; startAt = 0; feed = []; seenOver = null; st = R.initial(ffaPref); sel = null; targets = [];
-    clearTimeout(tickT); box.classList.remove("f4lost");
+    clearTimeout(tickT);
     kick = kickRes = null; kMenu = levelPick = null; drawKick();
     savePref(); draw(); checkLast();
   }
