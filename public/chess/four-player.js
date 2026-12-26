@@ -211,7 +211,7 @@ const css = (o) => `
   .f4-seat { display: flex; align-items: center; gap: .7rem; padding: .55rem .8rem; min-height: 2.6rem; }
   .f4-seat + .f4-seat { border-top: 1px solid var(--line); }
   .f4-seat .sw { width: 12px; height: 12px; flex: none; box-shadow: 0 0 0 1px var(--mute); }
-  .f4-seat > .sw { margin-left: 1px; }   /* its 1px outline sits outside the box: this keeps the visible left gap equal to the right one */
+  .f4-seat > .sw { margin: 0 1px; }   /* its 1px outline sits outside the box: this keeps the visible left gap equal to the right one */
   .f4-seat .nm { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .f4-seat .st { font: 500 ${o.small}/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); white-space: nowrap; }
   .f4-seat .st.you { color: var(--pink); }
@@ -232,9 +232,6 @@ const css = (o) => `
   /* Bogeys (bot players): a pink triangle in the row, and on the board a cursor that carries their pieces (tano 12-25) */
   .f4-seat .nm.bg { color: var(--pink); }
   .light .f4-seat .nm.bg { color: var(--pink-dark); }
-  .f4-seat .nm svg:not(.f4-crown) { color: var(--pink); }
-  .light .f4-seat .nm svg:not(.f4-crown) { color: var(--pink-dark); }
-  .f4-seat .nm svg:not(.f4-crown) { width: 9px; height: 9px; margin-left: .45rem; }
   .f4-seat .clk + .f4-km, .f4-seat .st + .f4-km { margin-left: .2rem; }
   .f4-seat .f4-km { margin-left: auto; }
   .f4-seat .st ~ .f4-km, .f4-seat .clk ~ .f4-km, .f4-seat .btn ~ .f4-km { margin-left: .2rem; }
@@ -326,7 +323,11 @@ const css = (o) => `
   .f4-seat { position: relative; }
   /* a row's ⋯ (tano 12-26): the actions open inside the row itself, as buttons under the name. Tap anywhere else to close */
   .f4-seat { flex-wrap: wrap; }
-  .f4-seat .nm { flex-basis: 0; }
+  .f4-seat .who { flex: 1 1 0; min-width: 0; display: flex; align-items: center; }
+  .f4-seat .who .nm { flex: 0 1 auto; }
+  .f4-seat .f4-crown { flex: none; }   /* outside the name, so a long one is cut and the crown isn't */
+  /* shape says who, color says which side (tano 12-26): square = a person, triangle = a Bogey */
+  .f4-seat > .sw.tri, .f4-kmenu button.w .sw.tri { width: 14px; height: 16px; margin: -2px 0; box-shadow: none; clip-path: polygon(0 0, 100% 50%, 0 100%); }
   .f4-km { all: unset; box-sizing: border-box; flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin: -3px -4px -3px 0; cursor: pointer; color: var(--mute); }
   .f4-km svg { width: 14px; height: 4px; }
   .f4-km:hover, .f4-km[aria-expanded="true"] { color: var(--strong); }
@@ -1087,7 +1088,7 @@ export function mount(o) {
     // seats
     const showSeats = where !== "local" && gid;   // local has no seat rows: the band shows turns and times (tano)
     seatsEl.hidden = !showSeats;
-    const sw = (k) => `<i class="sw${st.out && st.out[k] ? " out" : ""}" style="background:${S[k][0]}" role="img" aria-label="${S[k][1]}${st.out && st.out[k] ? ", out" : ""}"></i>`;
+    const sw = (k) => `<i class="sw${isBot(k) ? " tri" : ""}${st.out && st.out[k] ? " out" : ""}" style="background:${S[k][0]}" role="img" aria-label="${S[k][1]}${isBot(k) ? " Bogey" : ""}${st.out && st.out[k] ? ", out" : ""}"></i>`;
     const dot = (on) => `<b class="td"${on ? ' aria-label="To move"' : ""}></b>`;
     // online: one row per seat (take a seat, you, away)
     if (showSeats) seatsEl.innerHTML = R.SEATS.map((k) => {
@@ -1130,12 +1131,12 @@ export function mount(o) {
         if (k !== you && !seats[k].bot) items.push(`<button type="button" data-boot="${k}">Kick</button>`);
       }
       let drawer = items.join("");
-      if (swapPick === k && kMenu === k) drawer = `<span class="h">Swap with</span>` + taken().filter((x) => x !== k).map((x) => `<button type="button" class="w" data-with="${x}"><i class="sw" style="background:${S[x][0]}" role="img" aria-label="${S[x][1]}"></i><span class="${botNo(x) ? "bg" : ""}">${st.ffa ? NAME(x) : botNo(x) ? NAME(x) : x === you ? "You" : TEAM_NAME(R.TEAM[x])}</span></button>`).join("");
+      if (swapPick === k && kMenu === k) drawer = `<span class="h">Swap with</span>` + taken().filter((x) => x !== k).map((x) => `<button type="button" class="w" data-with="${x}">${sw(x)}<span class="${botNo(x) ? "bg" : ""}">${st.ffa ? NAME(x) : botNo(x) ? NAME(x) : x === you ? "You" : TEAM_NAME(R.TEAM[x])}</span></button>`).join("");
       if (items.length) right += `<button class="f4-km" type="button" data-kmenu="${k}" aria-label="More" aria-expanded="${kMenu === k}">${DOTS}</button>${kMenu === k ? `<div class="f4-kmenu${swapPick === k ? " list" : ""}">${drawer}</div>` : ""}`;
       // swatch, team (teams only), status, then the pink turn dot on the far right
-      const crown = where === "online" && k === hostSeat ? `<svg class="f4-crown" viewBox="0 0 14 11" role="img" aria-label="Host"><path d="M0 2.5L3.6 5.4L7 0L10.4 5.4L14 2.5L12.6 11H1.4Z" fill="currentColor"/></svg>` : "";
+      const crown = where === "online" && !started && k === hostSeat ? `<svg class="f4-crown" viewBox="0 0 14 11" role="img" aria-label="Host"><path d="M0 2.5L3.6 5.4L7 0L10.4 5.4L14 2.5L12.6 11H1.4Z" fill="currentColor"/></svg>` : "";
       const time = where === "online" && clk && started && !isBot(k) ? `<span class="clk" data-clk="${k}"></span>` : "";
-      return `<div class="f4-seat${up ? " up" : ""}${gone ? " gone" : ""}">${sw(k)}<span class="nm${botNo(k) ? " bg" : ""}">${botNo(k) ? NAME(k) + BOGEY_MARK : (st.ffa ? NAME(k) : TEAM_NAME(R.TEAM[k])) + (isBot(k) ? BOGEY_MARK : crown)}</span>${time}${right}${dot(up)}</div>`;
+      return `<div class="f4-seat${up ? " up" : ""}${gone ? " gone" : ""}">${sw(k)}<span class="who"><span class="nm${botNo(k) ? " bg" : ""}">${botNo(k) || st.ffa ? NAME(k) : TEAM_NAME(R.TEAM[k])}</span>${crown}</span>${time}${right}${dot(up)}</div>`;
     }).join("");
     tickClocks();
     // clock picker: before creating a table (your pick) and in the lobby (host picks, everyone else sees it)
