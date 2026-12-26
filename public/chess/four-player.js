@@ -256,19 +256,22 @@ const css = (o) => `
   .f4-cur span { position: absolute; left: 1px; bottom: 19px; white-space: nowrap; font: 700 11px/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--pink); text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg), 0 0 2px var(--bg); }
   .light .f4-cur svg, .light .f4-cur span { color: var(--pink-dark); }
   .f4-sq[data-fly] > svg { visibility: hidden; }
-  /* the flight line: three parked Bogeys above the player list; the host clicks one, then picks its seat */
-  .f4-air { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  /* the runway: a thin strip under the board with three numbered pads; the host clicks a parked Bogey, then picks its seat */
+  .f4-air { position: relative; display: flex; align-items: center; height: 34px; margin-top: 8px; box-sizing: border-box; border: 1px solid var(--btn-line); font: 700 10px/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
   .f4-air[hidden] { display: none; }
-  .f4-air button { all: unset; display: flex; flex-direction: column; align-items: center; gap: 8px; font: 700 11px/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
+  .f4-air button { all: unset; display: flex; align-items: center; gap: 8px; align-self: stretch; padding: 0 12px; font: inherit; letter-spacing: inherit; border-right: 1px solid var(--btn-line); }
   .f4-air button:not(:disabled) { cursor: pointer; }
-  .f4-air button:focus-visible { outline: 1px solid var(--pink); outline-offset: 3px; }
-  .f4-air .pad { display: grid; place-items: center; width: 100%; height: 30px; border-bottom: 1px solid var(--btn-line); }
-  .f4-air .pad svg { width: 21px; height: 17px; transform: rotate(-90deg); transition: opacity .2s .4s; }
+  .f4-air button:focus-visible { outline: 1px solid var(--pink); outline-offset: -3px; }
+  .f4-air .pad { position: relative; display: grid; place-items: center; width: 21px; height: 17px; }
+  .f4-air .pad svg { width: 21px; height: 17px; transition: opacity .2s .9s; }
+  .f4-air .pad i { position: absolute; width: 9px; height: 9px; box-shadow: 0 0 0 1px var(--mute); opacity: 0; transition: opacity .2s; }
   .f4-air .out .pad svg { opacity: 0; transition: opacity .1s; }
-  .f4-air .st { display: flex; align-items: center; height: 10px; }
-  .f4-air .st i { width: 10px; height: 10px; box-shadow: 0 0 0 1px var(--mute); }
-  .f4-air button:not(:disabled):hover, .f4-air .armed { color: var(--pink); }
-  .light .f4-air button:not(:disabled):hover, .light .f4-air .armed { color: var(--pink-dark); }
+  .f4-air .out .pad i { opacity: 1; transition: opacity .2s .5s; }
+  .f4-air .way { flex: 1; margin: 0 14px; border-top: 1px dashed var(--btn-line); }
+  .f4-air .say { padding-right: 12px; }
+  .f4-air .say:empty { display: none; }
+  .f4-air button:not(:disabled):hover, .f4-air .armed, .f4-air .say { color: var(--pink); }
+  .light .f4-air button:not(:disabled):hover, .light .f4-air .armed, .light .f4-air .say { color: var(--pink-dark); }
   .f4-seat .td { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--pink); display: none; }   /* takes no room unless it is showing, so the right padding matches the left (tano) */
   .f4-seat.up .td { display: block; }
   .f4-seat .sw.out { opacity: .3; }
@@ -593,11 +596,11 @@ export function mount(o) {
     const PANEL_MIN = 300, GAP = 24;   // panel never narrower than 300, at least 24px clear of the board and of ABOUT
     const colW = grid ? layout.clientWidth - PANEL_MIN - 2 * GAP : o.boardCol.clientWidth, avail = colW + 2 * pad;
     // height: the whole board in view on load, counting the page space above it (header, nav)
-    const top = box.getBoundingClientRect().top + window.scrollY;
+    const top = box.getBoundingClientRect().top + window.scrollY, strip = airEl.hidden ? 0 : airEl.offsetHeight + 8;
     const room = top < window.innerHeight * 0.4 ? window.innerHeight - top - (phone ? 8 : 16) : window.innerHeight - (phone ? 12 : 32);
-    const base = Math.min(avail, room, 1000);
+    const base = Math.min(avail, room - strip, 1000);
     const size = Math.max(160, Math.floor(base * ZOOMS[zi]));
-    box.style.width = size + "px"; box.style.maxWidth = "none";
+    box.style.width = size + "px"; box.style.maxWidth = "none"; airEl.style.width = size + "px";
     layout.style.gridTemplateColumns = grid ? `${size}px minmax(${PANEL_MIN + 2 * GAP}px, 1fr)` : "";
     layout.style.columnGap = grid ? "0" : "";
     o.panel.style.justifySelf = grid ? "center" : ""; o.panel.style.width = grid ? `min(340px, calc(100% - ${2 * GAP}px))` : "";
@@ -644,7 +647,6 @@ export function mount(o) {
     <div class="f4-err"></div>
     <div class="f4-invite" hidden><input class="lnk" type="text" readonly spellcheck="false" aria-label="Invite link"><button class="btn" type="button" data-act="copy"><span class="t">Copy invite</span></button></div>
     <div class="f4-clock" hidden><div class="mode-list f4-slist"><button type="button" class="mode-opt f4-wopt f4-cw" aria-expanded="false"><span class="nm">Clock<span class="f4-rv"><span class="v"></span><svg class="f4-chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.25L5 6.75L8.5 3.25" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="square"/></svg></span></span></button><div class="f4-sub f4-csub" hidden>${["5+3", "10+5", "15+10", "off"].map((k) => `<button type="button" class="mode-opt f4-ropt f4-copt" data-tc="${k}"><span class="nm">${CLOCK_NAME(k)}</span><span class="ck" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M1.8 5.2L4 7.3L8.3 2.8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="square"/></svg></span></button>`).join("")}</div></div></div>
-    <div class="f4-air" hidden></div>
     <div class="f4-seats"></div>
     <div class="f4-feed" aria-live="polite"></div>
     <div class="row-btns">
@@ -665,7 +667,7 @@ export function mount(o) {
   mv.innerHTML = `<div class="mv-head"><div class="label">Moves</div><button class="mv-tog" type="button" aria-expanded="false" aria-label="Show moves"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.75L3.5 3.75L6 6.25L8.5 3.75L9.5 4.75L6 8.25Z" fill="currentColor"/></svg></button></div><div class="moves"></div>`;
   o.panel.append(panel, mv);
   const q = (s) => panel.querySelector(s);
-  const mainEl = q(".status .main"), subEl = q(".status .sub"), errEl = q(".f4-err"), seatsEl = q(".f4-seats"), airEl = q(".f4-air"), clockEl = q(".f4-clock"), capsEl = q(".f4-caps"), feedEl = q(".f4-feed");
+  const mainEl = q(".status .main"), subEl = q(".status .sub"), errEl = q(".f4-err"), seatsEl = q(".f4-seats"), clockEl = q(".f4-clock"), capsEl = q(".f4-caps"), feedEl = q(".f4-feed");
   const invEl = q(".f4-invite"), lnkEl = q(".f4-invite .lnk"), movesEl = mv.querySelector(".moves"), mvTog = mv.querySelector(".mv-tog");
   const btn = (a) => q(`[data-act="${a}"]`);
   const peekEl = btn("results");   // game over card closed: this brings it back, next to Rematch (tano 12-26)
@@ -862,25 +864,31 @@ export function mount(o) {
     cell.el.appendChild(fx); cell.el.classList.remove("f4flash"); void cell.el.offsetWidth; cell.el.classList.add("f4flash");
     setTimeout(() => { fx.remove(); cell.el.classList.remove("f4flash"); }, o.killMs + 40);
   }
-  // the flight line's three slots are built once; draw() only relabels them, so a returning Bogey can fade back in
-  airEl.innerHTML = `<button type="button" data-air disabled><span class="cs"></span><span class="pad">${BOGEY_MARK}</span><span class="st"></span></button>`.repeat(BOGEY_MAX);
+  // the runway sits under the board. Its pads are built once; draw() only updates them, so a returning Bogey can fade back in
+  const airEl = document.createElement("div"); airEl.className = "f4-air"; airEl.hidden = true;
+  airEl.innerHTML = Array.from({ length: BOGEY_MAX }, (_, i) => `<button type="button" data-air="${i}" disabled><span>${i + 1}</span><span class="pad">${BOGEY_MARK}<i></i></span></button>`).join("") + `<span class="way"></span><span class="say" aria-live="polite"></span>`;
+  box.after(airEl);
+  const pads = [...airEl.querySelectorAll("button")];
+  airEl.addEventListener("click", (e) => { const b = e.target.closest("[data-air]"); if (!b) return; const i = +b.dataset.air; armed = armed === i ? null : i; kMenu = null; draw(); });
   let armed = null;   // the slot the host clicked, waiting for a seat
   const flying = (k) => !!(online() && DESKTOP.matches && !st.over && seats[k] && seats[k].bot && seats[k].picked && !(st.out && st.out[k]));
   const botSeats = () => R.SEATS.filter((k) => seats[k] && seats[k].bot).sort((a, b) => seats[a].bot - seats[b].bot);
   const canDeploy = (k) => !(st.out && st.out[k]) && (!(seats[k] && seats[k].taken) || (started && seats[k].canOpen));
   function drawAir(show) {
-    airEl.hidden = !show;
+    if (airEl.hidden === show) { airEl.hidden = !show; fit(); }
     const bots = show ? botSeats() : [], can = show && host && !st.over && R.SEATS.some(canDeploy);
     if (!can || armed < bots.length) armed = null;
     const foes = bots.filter((k) => !ally(k)).length;
-    [...airEl.children].forEach((b, i) => {
+    airEl.querySelector(".say").textContent = armed === null ? "" : "Pick a seat";
+    pads.forEach((b, i) => {
       const k = bots[i];
       b.disabled = !!k || !can;
       b.classList.toggle("out", !!k && flying(k));
       b.classList.toggle("armed", armed === i);
       b.setAttribute("aria-pressed", String(armed === i));
-      b.querySelector(".cs").textContent = k ? NAME(k) : "Bogey-" + (foes + i - bots.length + 1);
-      b.querySelector(".st").innerHTML = k ? `<i style="background:${C()[k][0]}" role="img" aria-label="${C()[k][1]}"></i>` : armed === i ? "Pick seat" : "Ready";
+      const name = k ? NAME(k) : "Bogey-" + (foes + i - bots.length + 1);
+      b.title = name; b.setAttribute("aria-label", k ? `${name}, ${C()[k][1]}` : `${name}, ready`);
+      b.querySelector(".pad i").style.background = k ? C()[k][0] : "";
     });
   }
   // each Bogey has a cursor on the board. It waits on the flight line, flies out to its seat once it has a difficulty, carries its
@@ -892,19 +900,22 @@ export function mount(o) {
     const turns = ((Math.round(-rot / 90) % 4) + 4) % 4;
     const spot = (r, c) => { for (let i = 0; i < turns; i++) [r, c] = [13 - c, r]; return [r, c]; };
     const put = (el, [r, c]) => { el.style.left = (c + .5) / .14 + "%"; el.style.top = (r + .5) / .14 + "%"; };
-    // a parked Bogey's spot on the flight line, in board squares (off the board, out in the side panel)
-    const dock = (i, home) => {
-      const a = airEl.children[i].querySelector(".pad").getBoundingClientRect(), b = bgl.getBoundingClientRect();
-      return a.width && b.width ? [(a.top + a.height / 2 - b.top) / b.height * 14 - .5, (a.left + a.width / 2 - b.left) / b.width * 14 - .5] : home;
+    // spots on the runway, in board squares (below the board): a Bogey's pad, and the far end it takes off from
+    const at2 = (el, x, home) => {
+      const a = el.getBoundingClientRect(), b = bgl.getBoundingClientRect();
+      return a.width && b.width ? [(a.top + a.height / 2 - b.top) / b.height * 14 - .5, ((x === undefined ? a.left + a.width / 2 : a.right - x) - b.left) / b.width * 14 - .5] : home;
     };
+    const dock = (i, home) => at2(pads[i].querySelector(".pad"), undefined, home), end = (home) => at2(airEl, 24, home);
     const bots = show ? botSeats() : [];
     const HOME = { S: [12.6, 9.6], W: [9.6, .4], N: [.4, 3.4], E: [3.4, 12.6] };   // waiting at its own edge
     for (const k in curs) {
       if (list.includes(k)) continue;
       const cu = curs[k]; delete curs[k]; dropBogey(cu);
       if (!show) { cu.el.remove(); continue; }
-      const to = dock(cu.slot, spot(...HOME[k])); aim(cu, spot(...(cu.at || HOME[k])), to); put(cu.el, to);
-      setTimeout(() => cu.el.remove(), 500);
+      const from = spot(...(cu.at || HOME[k])), off = end(from), to = dock(cu.slot, off);
+      aim(cu, from, off); put(cu.el, off);   // land at the far end, then taxi back to its pad
+      setTimeout(() => { aim(cu, off, to); put(cu.el, to); }, 480);
+      setTimeout(() => cu.el.remove(), 980);
     }
     list.forEach((k) => {
       let cu = curs[k];
@@ -916,14 +927,17 @@ export function mount(o) {
         el.firstChild.style.animationDelay = -R.SEATS.indexOf(k) * .55 + "s";   // out of step with each other
         bgl.appendChild(el);
         cu = curs[k] = { el, at: null, ghost: null, cell: null, t: [] };
-        put(el, dock(i, spot(...HOME[k]))); void el.offsetWidth;
+        put(el, dock(i, spot(...HOME[k]))); void el.offsetWidth; cu.taxi = true;
       }
       cu.el.querySelector("span").textContent = NAME(k);
       const at = spot(...(cu.at || HOME[k]));
       cu.slot = i;
-      if (!(mv && mv.seat === k && mv.from) && !cu.ghost) {
-        if (launch) { aim(cu, dock(i, at), at); cu.t = [setTimeout(() => dropBogey(cu), 500)]; }
-        put(cu.el, at);
+      if (!(mv && mv.seat === k && mv.from) && !cu.ghost && !(cu.taxi && !launch)) {
+        if (launch) {   // taxi down the runway, then take off for its seat
+          const pad = dock(i, at), off = end(at);
+          aim(cu, pad, off); put(cu.el, off);
+          cu.t = [setTimeout(() => { aim(cu, off, at); put(cu.el, at); }, 480), setTimeout(() => dropBogey(cu), 980)];
+        } else put(cu.el, at);
       }
     });
     const cu = mv && mv.from && curs[mv.seat];
@@ -958,7 +972,7 @@ export function mount(o) {
     nose.animate(moves[Math.floor(Math.random() * moves.length)], { duration: 700, easing: "ease-in-out" });
   }
   function dropBogey(cu) {
-    cu.t.forEach(clearTimeout); cu.t = [];
+    cu.t.forEach(clearTimeout); cu.t = []; cu.taxi = false;
     if (cu.ghost) { cu.ghost.remove(); cu.ghost = null; }
     if (cu.victim) { cu.victim.remove(); cu.victim = null; }
     if (cu.cell) { delete cu.cell.dataset.fly; cu.cell = null; }
@@ -1646,8 +1660,6 @@ export function mount(o) {
     if (e.target.closest(".f4-i")) { toggleRules(); return; }
     const rl = e.target.closest("[data-relevel]");
     if (rl) { kMenu = null; levelPick = rl.dataset.relevel; draw(); return; }
-    const fl = e.target.closest("[data-air]");
-    if (fl) { const i = [...airEl.children].indexOf(fl); armed = armed === i ? null : i; kMenu = null; draw(); return; }
     const bt = e.target.closest("[data-bot]");
     if (bt) { armed = null; kMenu = null; levelPick = bt.dataset.on !== "0" ? bt.dataset.bot : null; send("bot", { seat: bt.dataset.bot, on: bt.dataset.on !== "0" }); return; }
     if (e.target.closest(".f4-cw")) { if (!e.target.closest(".f4-cw").disabled) { clkOpen = !clkOpen; draw(); } return; }
@@ -1776,7 +1788,7 @@ export function mount(o) {
       alive = false; clearTimeout(pollT); closeSock(); clearTimeout(clkT); clearTimeout(cmpT); clearTimeout(flipT); clearTimeout(errT); clearTimeout(tickT); clearTimeout(kickT);
       document.removeEventListener("visibilitychange", onVis);
       document.removeEventListener("click", outside); document.removeEventListener("keydown", onEsc); document.removeEventListener("mousemove", onMove); document.removeEventListener("mouseout", onOut); nudge(false);
-      themeObs.disconnect(); fitObs.disconnect(); window.removeEventListener("resize", fit); zoomEl.remove(); o.boardCol.parentElement.style.gridTemplateColumns = o.boardCol.parentElement.style.marginRight = o.panel.style.justifySelf = o.panel.style.width = o.boardCol.parentElement.style.columnGap = ""; restoreTitle();
+      themeObs.disconnect(); fitObs.disconnect(); window.removeEventListener("resize", fit); zoomEl.remove(); airEl.remove(); o.boardCol.parentElement.style.gridTemplateColumns = o.boardCol.parentElement.style.marginRight = o.panel.style.justifySelf = o.panel.style.width = o.boardCol.parentElement.style.columnGap = ""; restoreTitle();
       box.remove(); panel.remove(); mv.remove(); style.remove();
     },
   };
