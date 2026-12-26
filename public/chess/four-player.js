@@ -256,11 +256,19 @@ const css = (o) => `
   .f4-cur span { position: absolute; left: 1px; bottom: 19px; white-space: nowrap; font: 700 11px/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--pink); text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg), 0 0 2px var(--bg); }
   .light .f4-cur svg, .light .f4-cur span { color: var(--pink-dark); }
   .f4-sq[data-fly] > svg { visibility: hidden; }
-  /* the Bogeys' base: three parked side by side in the board's empty top left corner, grey until one is called to a seat */
-  .f4-base { position: absolute; left: 0; top: max(22px, calc(150% / 14 - 24px)); width: min(100px, 20%); height: 48px; box-sizing: border-box; border: 1px solid var(--mute); }
-  .f4-base svg { position: absolute; top: 50%; width: 21px; height: 17px; transform: translate(-50%, -50%) rotate(-90deg); color: var(--mute); opacity: .55; transition: opacity .2s .4s; }
-  .f4-base svg:nth-child(1) { left: 21%; } .f4-base svg:nth-child(2) { left: 50%; } .f4-base svg:nth-child(3) { left: 79%; }
-  .f4-base svg.out { opacity: 0; transition: opacity .1s; }
+  /* the flight line: three parked Bogeys above the player list; the host clicks one, then picks its seat */
+  .f4-air { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .f4-air[hidden] { display: none; }
+  .f4-air button { all: unset; display: flex; flex-direction: column; align-items: center; gap: 8px; font: 700 11px/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
+  .f4-air button:not(:disabled) { cursor: pointer; }
+  .f4-air button:focus-visible { outline: 1px solid var(--pink); outline-offset: 3px; }
+  .f4-air .pad { display: grid; place-items: center; width: 100%; height: 30px; border-bottom: 1px solid var(--btn-line); }
+  .f4-air .pad svg { width: 21px; height: 17px; transform: rotate(-90deg); transition: opacity .2s .4s; }
+  .f4-air .out .pad svg { opacity: 0; transition: opacity .1s; }
+  .f4-air .st { display: flex; align-items: center; height: 10px; }
+  .f4-air .st i { width: 10px; height: 10px; box-shadow: 0 0 0 1px var(--mute); }
+  .f4-air button:not(:disabled):hover, .f4-air .armed { color: var(--pink); }
+  .light .f4-air button:not(:disabled):hover, .light .f4-air .armed { color: var(--pink-dark); }
   .f4-seat .td { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--pink); display: none; }   /* takes no room unless it is showing, so the right padding matches the left (tano) */
   .f4-seat.up .td { display: block; }
   .f4-seat .sw.out { opacity: .3; }
@@ -510,8 +518,6 @@ export function mount(o) {
   rulesEl.addEventListener("click", toggleRules);   // a tap anywhere on it closes it
   const bgl = document.createElement("div");   // Bogey cursors, laid over the board (which turns; this doesn't)
   bgl.className = "f4-bgl"; bgl.setAttribute("aria-hidden", "true");
-  const base = document.createElement("div"); base.className = "f4-base"; base.innerHTML = BOGEY_MARK.repeat(BOGEY_MAX); base.hidden = true;
-  bgl.appendChild(base);
   box.appendChild(bgl);
   const curs = {};
   const boardEl = box.firstElementChild;
@@ -638,6 +644,7 @@ export function mount(o) {
     <div class="f4-err"></div>
     <div class="f4-invite" hidden><input class="lnk" type="text" readonly spellcheck="false" aria-label="Invite link"><button class="btn" type="button" data-act="copy"><span class="t">Copy invite</span></button></div>
     <div class="f4-clock" hidden><div class="mode-list f4-slist"><button type="button" class="mode-opt f4-wopt f4-cw" aria-expanded="false"><span class="nm">Clock<span class="f4-rv"><span class="v"></span><svg class="f4-chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.25L5 6.75L8.5 3.25" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="square"/></svg></span></span></button><div class="f4-sub f4-csub" hidden>${["5+3", "10+5", "15+10", "off"].map((k) => `<button type="button" class="mode-opt f4-ropt f4-copt" data-tc="${k}"><span class="nm">${CLOCK_NAME(k)}</span><span class="ck" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M1.8 5.2L4 7.3L8.3 2.8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="square"/></svg></span></button>`).join("")}</div></div></div>
+    <div class="f4-air" hidden></div>
     <div class="f4-seats"></div>
     <div class="f4-feed" aria-live="polite"></div>
     <div class="row-btns">
@@ -658,7 +665,7 @@ export function mount(o) {
   mv.innerHTML = `<div class="mv-head"><div class="label">Moves</div><button class="mv-tog" type="button" aria-expanded="false" aria-label="Show moves"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.75L3.5 3.75L6 6.25L8.5 3.75L9.5 4.75L6 8.25Z" fill="currentColor"/></svg></button></div><div class="moves"></div>`;
   o.panel.append(panel, mv);
   const q = (s) => panel.querySelector(s);
-  const mainEl = q(".status .main"), subEl = q(".status .sub"), errEl = q(".f4-err"), seatsEl = q(".f4-seats"), clockEl = q(".f4-clock"), capsEl = q(".f4-caps"), feedEl = q(".f4-feed");
+  const mainEl = q(".status .main"), subEl = q(".status .sub"), errEl = q(".f4-err"), seatsEl = q(".f4-seats"), airEl = q(".f4-air"), clockEl = q(".f4-clock"), capsEl = q(".f4-caps"), feedEl = q(".f4-feed");
   const invEl = q(".f4-invite"), lnkEl = q(".f4-invite .lnk"), movesEl = mv.querySelector(".moves"), mvTog = mv.querySelector(".mv-tog");
   const btn = (a) => q(`[data-act="${a}"]`);
   const peekEl = btn("results");   // game over card closed: this brings it back, next to Rematch (tano 12-26)
@@ -842,41 +849,66 @@ export function mount(o) {
     boardEl.style.transform = `rotate(${rot}deg)`;
     // a capture just happened: the taken piece tears apart on its square (same effect as the 2 player board)
     const hl = st.history.length, lh = st.history[hl - 1];
-    if (hl === lastHL + 1 && lh && lh.cap && lh.to && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      const cell = cells[lh.to[0] * 14 + lh.to[1]];
-      const fx = document.createElement("div"); fx.className = "kill";
-      const svg = pieceSvg(lh.cap.s, lh.cap.t, -rot, gone(lh.cap.s));
-      fx.innerHTML = `<div class="pc">${svg}</div>`.repeat(4);
-      cell.el.appendChild(fx); cell.el.classList.remove("f4flash"); void cell.el.offsetWidth; cell.el.classList.add("f4flash");
-      setTimeout(() => { fx.remove(); cell.el.classList.remove("f4flash"); }, o.killMs + 40);
-    }
+    // a flying Bogey hasn't reached its victim yet: flyBogeys plays the take when it lands
+    const onItsWay = lh && lh.from && curs[lh.seat] && flying(lh.seat);
+    if (hl === lastHL + 1 && lh && lh.cap && lh.to && !onItsWay && !matchMedia("(prefers-reduced-motion: reduce)").matches) takeFx(lh.to, lh.cap, rot);
     flyBogeys(rot, hl === lastHL + 1 ? lh : null);
     lastHL = hl;
   }
-  // each Bogey has a cursor on the board. It waits at the base, flies out to its seat once it has a difficulty, carries its
+  function takeFx(to, cap, rot) {
+    const cell = cells[to[0] * 14 + to[1]];
+    const fx = document.createElement("div"); fx.className = "kill";
+    fx.innerHTML = `<div class="pc">${pieceSvg(cap.s, cap.t, -rot, gone(cap.s))}</div>`.repeat(4);
+    cell.el.appendChild(fx); cell.el.classList.remove("f4flash"); void cell.el.offsetWidth; cell.el.classList.add("f4flash");
+    setTimeout(() => { fx.remove(); cell.el.classList.remove("f4flash"); }, o.killMs + 40);
+  }
+  // the flight line's three slots are built once; draw() only relabels them, so a returning Bogey can fade back in
+  airEl.innerHTML = `<button type="button" data-air disabled><span class="cs"></span><span class="pad">${BOGEY_MARK}</span><span class="st"></span></button>`.repeat(BOGEY_MAX);
+  let armed = null;   // the slot the host clicked, waiting for a seat
+  const flying = (k) => !!(online() && DESKTOP.matches && !st.over && seats[k] && seats[k].bot && seats[k].picked && !(st.out && st.out[k]));
+  const botSeats = () => R.SEATS.filter((k) => seats[k] && seats[k].bot).sort((a, b) => seats[a].bot - seats[b].bot);
+  const canDeploy = (k) => !(st.out && st.out[k]) && (!(seats[k] && seats[k].taken) || (started && seats[k].canOpen));
+  function drawAir(show) {
+    airEl.hidden = !show;
+    const bots = show ? botSeats() : [], can = show && host && !st.over && R.SEATS.some(canDeploy);
+    if (!can || armed < bots.length) armed = null;
+    const foes = bots.filter((k) => !ally(k)).length;
+    [...airEl.children].forEach((b, i) => {
+      const k = bots[i];
+      b.disabled = !!k || !can;
+      b.classList.toggle("out", !!k && flying(k));
+      b.classList.toggle("armed", armed === i);
+      b.setAttribute("aria-pressed", String(armed === i));
+      b.querySelector(".cs").textContent = k ? NAME(k) : "Bogey-" + (foes + i - bots.length + 1);
+      b.querySelector(".st").innerHTML = k ? `<i style="background:${C()[k][0]}" role="img" aria-label="${C()[k][1]}"></i>` : armed === i ? "Pick seat" : "Ready";
+    });
+  }
+  // each Bogey has a cursor on the board. It waits on the flight line, flies out to its seat once it has a difficulty, carries its
   // pieces on its turn, and flies home when it is removed, knocked out or the game ends
   function flyBogeys(rot, mv) {
     const show = online() && DESKTOP.matches, on = show && !st.over;
     const list = on ? R.SEATS.filter((k) => seats[k] && seats[k].bot && seats[k].picked && !(st.out && st.out[k])) : [];
-    base.hidden = !show;
     if (show) Object.assign(bgl.style, { left: boardEl.offsetLeft + "px", top: boardEl.offsetTop + "px", width: boardEl.offsetWidth + "px", height: boardEl.offsetHeight + "px" });
     const turns = ((Math.round(-rot / 90) % 4) + 4) % 4;
     const spot = (r, c) => { for (let i = 0; i < turns; i++) [r, c] = [13 - c, r]; return [r, c]; };
     const put = (el, [r, c]) => { el.style.left = (c + .5) / .14 + "%"; el.style.top = (r + .5) / .14 + "%"; };
-    // a parked triangle's spot, read off the box in the empty corner (which never turns), in board squares
-    const dock = (i) => [(base.offsetTop + base.offsetHeight / 2) / bgl.offsetHeight * 14 - .5, (base.offsetLeft + base.offsetWidth * [.21, .5, .79][i]) / bgl.offsetWidth * 14 - .5];
-    [...base.children].forEach((el, i) => el.classList.toggle("out", i < list.length));
+    // a parked Bogey's spot on the flight line, in board squares (off the board, out in the side panel)
+    const dock = (i, home) => {
+      const a = airEl.children[i].querySelector(".pad").getBoundingClientRect(), b = bgl.getBoundingClientRect();
+      return a.width && b.width ? [(a.top + a.height / 2 - b.top) / b.height * 14 - .5, (a.left + a.width / 2 - b.left) / b.width * 14 - .5] : home;
+    };
+    const bots = show ? botSeats() : [];
     const HOME = { S: [12.6, 9.6], W: [9.6, .4], N: [.4, 3.4], E: [3.4, 12.6] };   // waiting at its own edge
-    let docked = list.length;
     for (const k in curs) {
       if (list.includes(k)) continue;
       const cu = curs[k]; delete curs[k]; dropBogey(cu);
       if (!show) { cu.el.remove(); continue; }
-      const to = dock(docked++); aim(cu, spot(...(cu.at || HOME[k])), to); put(cu.el, to);
+      const to = dock(cu.slot, spot(...HOME[k])); aim(cu, spot(...(cu.at || HOME[k])), to); put(cu.el, to);
       setTimeout(() => cu.el.remove(), 500);
     }
-    list.forEach((k, i) => {
+    list.forEach((k) => {
       let cu = curs[k];
+      const i = bots.indexOf(k);
       const launch = !cu;
       if (launch) {
         const el = document.createElement("div"); el.className = "f4-cur";
@@ -884,12 +916,13 @@ export function mount(o) {
         el.firstChild.style.animationDelay = -R.SEATS.indexOf(k) * .55 + "s";   // out of step with each other
         bgl.appendChild(el);
         cu = curs[k] = { el, at: null, ghost: null, cell: null, t: [] };
-        put(el, dock(i)); void el.offsetWidth;
+        put(el, dock(i, spot(...HOME[k]))); void el.offsetWidth;
       }
       cu.el.querySelector("span").textContent = NAME(k);
       const at = spot(...(cu.at || HOME[k]));
+      cu.slot = i;
       if (!(mv && mv.seat === k && mv.from) && !cu.ghost) {
-        if (launch) { aim(cu, dock(i), at); cu.t = [setTimeout(() => dropBogey(cu), 500)]; }
+        if (launch) { aim(cu, dock(i, at), at); cu.t = [setTimeout(() => dropBogey(cu), 500)]; }
         put(cu.el, at);
       }
     });
@@ -899,13 +932,17 @@ export function mount(o) {
     const cell = cells[mv.to[0] * 14 + mv.to[1]].el, ghost = document.createElement("div");
     ghost.className = "f4-ghost"; ghost.innerHTML = pieceSvg(mv.seat, mv.piece, 0, false);
     put(ghost, spot(...mv.from)); bgl.insertBefore(ghost, cu.el);
+    if (mv.cap) {
+      const v = document.createElement("div"); v.className = "f4-ghost"; v.innerHTML = pieceSvg(mv.cap.s, mv.cap.t, 0, gone(mv.cap.s));
+      put(v, spot(...mv.to)); bgl.insertBefore(v, ghost); cu.victim = v;
+    }
     const prev = cu.at;
     cell.dataset.fly = "1"; cu.ghost = ghost; cu.cell = cell; cu.at = mv.to;
     put(cu.el, spot(...mv.from));
     // nose toward where it's headed, jet on; it levels out on arrival and now and then shows off
     aim(cu, spot(...(prev || HOME[mv.seat])), spot(...mv.from));
     cu.t = [setTimeout(() => { aim(cu, spot(...mv.from), spot(...mv.to)); put(ghost, spot(...mv.to)); put(cu.el, spot(...mv.to)); }, 480),
-      setTimeout(() => { dropBogey(cu); trick(cu.el); }, 960)];
+      setTimeout(() => { dropBogey(cu); trick(cu.el); if (mv.cap) takeFx(mv.to, mv.cap, rot); }, 960)];
   }
   function aim(cu, from, to) {
     cu.el.classList.add("thrust");
@@ -923,6 +960,7 @@ export function mount(o) {
   function dropBogey(cu) {
     cu.t.forEach(clearTimeout); cu.t = [];
     if (cu.ghost) { cu.ghost.remove(); cu.ghost = null; }
+    if (cu.victim) { cu.victim.remove(); cu.victim = null; }
     if (cu.cell) { delete cu.cell.dataset.fly; cu.cell = null; }
     cu.el.classList.remove("thrust"); cu.el.querySelector(".nose").style.transform = "";
   }
@@ -1199,6 +1237,7 @@ export function mount(o) {
     // seats
     const showSeats = where !== "local" && gid;   // local has no seat rows: the band shows turns and times (tano)
     seatsEl.hidden = !showSeats;
+    drawAir(!!(showSeats && where === "online" && DESKTOP.matches));
     const sw = (k) => `<i class="sw${isBot(k) ? " tri" : ""}${st.out && st.out[k] ? " out" : ""}" style="background:${S[k][0]}" role="img" aria-label="${S[k][1]}${isBot(k) ? " Bogey" : ""}${st.out && st.out[k] ? ", out" : ""}"></i>`;
     const dot = (on) => `<b class="td"${on ? ' aria-label="To move"' : ""}></b>`;
     // online: one row per seat (take a seat, you, away)
@@ -1210,13 +1249,10 @@ export function mount(o) {
       if (gone) right = `<span class="st">${OUT_WORD[gone] || "Out"}</span>`;
       else if (where === "online") {
         const t = seats[k] || {}, mid = started && !st.over;
-        const bots = R.SEATS.filter((x) => seats[x] && seats[x].bot).length;
-        const addBogey = host && DESKTOP.matches && bots < BOGEY_MAX && !st.over;
         const mark = !started ? (t.ready ? "Ready" : full() ? "Not ready" : "") : st.over ? (t.rematch ? "Rematch" : "") : "";
         if (!t.taken) {   // free color: newcomers get a button; anyone seated (or hosting) uses the menu
           if (!you) right = `<button class="btn" type="button" data-seat="${k}"><span class="t">${mid ? "Take over" : "Take seat"}</span></button>`;
           else { right = `<span class="st">Open</span>`; if (!started) items.push(`<button type="button" data-seat="${k}">Switch</button>`); }
-          if (addBogey) items.push(`<button type="button" data-bot="${k}">Add Bogey</button>`);
         }
         else if (t.bot) {
           if (!started && !you) right = `<button class="btn" type="button" data-seat="${k}"><span class="t">Take seat</span></button>`;
@@ -1228,7 +1264,7 @@ export function mount(o) {
           const word = t.left ? "Left" : !t.online ? "Away" : mark || (mid && clk ? "" : "Taken");   // never blank before the game: newcomers need to see the color is taken (tano); mid-game with a clock, the time says it
           right = word ? `<span class="st">${word}</span>` : "";
 
-          if (mid && t.canOpen) { right += `<button class="btn" type="button" data-open="${k}"><span class="t">Open seat</span></button>`; if (addBogey) items.push(`<button type="button" data-bot="${k}">Add Bogey</button>`); }   // host only
+          if (mid && t.canOpen) { right += `<button class="btn" type="button" data-open="${k}"><span class="t">Open seat</span></button>`; }   // host only
           // vote to kick: any seated player, on anyone still in the game, once per player per game, one vote at a time.
           // no draw offers while a Bogey is still playing
           if (mid && you && !counting() && !kick) {
@@ -1237,6 +1273,7 @@ export function mount(o) {
           }
         }
       }
+      if (armed !== null && where === "online" && canDeploy(k)) right = `<button class="btn" type="button" data-bot="${k}"><span class="t">Deploy</span></button>`;
       // host, lobby: ⋯ → Swap seat lists the other players inside this row; one tap trades colors (in Teams, teams too) (tano 12-26)
       if (where === "online" && host && !started && seats[k] && seats[k].taken) {
         if (taken().length > 1) items.push(`<button type="button" data-swap="${k}">Swap seat</button>`);
@@ -1545,8 +1582,11 @@ export function mount(o) {
   const onVis = () => { showTitle(); if (!document.hidden && gid) { poll(); if (liveApi && !sock) connect(); } else if (!document.hidden && where === "online") checkLast(); };   // phones drop sockets in the background
   document.addEventListener("visibilitychange", onVis);
   // a tap anywhere outside an open row menu closes it (composedPath: the panel may sit in a shadow root)
-  const outside = (e) => { if (kMenu && !e.composedPath().some((n) => n.classList && (n.classList.contains("f4-kmenu") || n.classList.contains("f4-km")))) { kMenu = null; draw(); } };
-  const onEsc = (e) => { if (e.key === "Escape" && (kMenu || levelPick)) { kMenu = levelPick = null; draw(); } };
+  const outside = (e) => {
+    if (armed !== null && !e.composedPath().some((n) => n.classList && (n.classList.contains("f4-air") || n.classList.contains("f4-seats")))) { armed = null; draw(); }
+    if (kMenu && !e.composedPath().some((n) => n.classList && (n.classList.contains("f4-kmenu") || n.classList.contains("f4-km")))) { kMenu = null; draw(); }
+  };
+  const onEsc = (e) => { if (e.key === "Escape" && (kMenu || levelPick || armed !== null)) { kMenu = levelPick = armed = null; draw(); } };
   document.addEventListener("click", outside);
   document.addEventListener("keydown", onEsc);
   // resync: forget what we think we know and load the whole table again (a full answer, never "same")
@@ -1606,8 +1646,10 @@ export function mount(o) {
     if (e.target.closest(".f4-i")) { toggleRules(); return; }
     const rl = e.target.closest("[data-relevel]");
     if (rl) { kMenu = null; levelPick = rl.dataset.relevel; draw(); return; }
+    const fl = e.target.closest("[data-air]");
+    if (fl) { const i = [...airEl.children].indexOf(fl); armed = armed === i ? null : i; kMenu = null; draw(); return; }
     const bt = e.target.closest("[data-bot]");
-    if (bt) { kMenu = null; levelPick = bt.dataset.on !== "0" ? bt.dataset.bot : null; send("bot", { seat: bt.dataset.bot, on: bt.dataset.on !== "0" }); return; }
+    if (bt) { armed = null; kMenu = null; levelPick = bt.dataset.on !== "0" ? bt.dataset.bot : null; send("bot", { seat: bt.dataset.bot, on: bt.dataset.on !== "0" }); return; }
     if (e.target.closest(".f4-cw")) { if (!e.target.closest(".f4-cw").disabled) { clkOpen = !clkOpen; draw(); } return; }
     const w = e.target.closest(".f4-wopt:not(.f4-cw)");
     if (w) { const k = w.dataset.w; openW = (k === where && openW === k) ? null : k; setWhere(k); return; }
