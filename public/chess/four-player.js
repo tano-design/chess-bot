@@ -11,37 +11,50 @@ const R = globalThis.FourRules;
 // colors per theme: [color, name]. The names are for screen readers only: on screen a player is just their color swatch
 // (tano: no color names, keep the interface as simple as possible). Free for all: four different colors
 const SEAT_COLORS = {
-  dark:  { S: ["#c4bfb3", "Bone"],  N: ["#7f9bb3", "Steel blue"], W: ["#d9822b", "Orange"], E: ["#7d8656", "Olive"] },
-  light: { S: ["#ffffff", "White"], N: ["#9cbad2", "Steel blue"], W: ["#f29a45", "Orange"], E: ["#a3ad78", "Olive"] },
+  dark:  { S: ["#d3cdc0", "Bone"],  N: ["#6d9fca", "Steel blue"], W: ["#e0822a", "Orange"], E: ["#80903f", "Olive"] },
+  light: { S: ["#ffffff", "White"], N: ["#74a9d4", "Steel blue"], W: ["#ee8c30", "Orange"], E: ["#7f9139", "Olive"] },
 };
 // teams: two shades per team so partners read as a pair (tano): oranges (South + North) vs olives (West + East)
 const TEAM_COLORS = {
-  dark:  { S: ["#eba965", "Light orange"], N: ["#b9631d", "Dark orange"], W: ["#adb874", "Light olive"], E: ["#6c7545", "Dark olive"] },
-  light: { S: ["#f7b878", "Light orange"], N: ["#d06f22", "Dark orange"], W: ["#c3cc8f", "Light olive"], E: ["#858f55", "Dark olive"] },
+  dark:  { S: ["#efa65c", "Light orange"], N: ["#bd611a", "Dark orange"], W: ["#a4c05e", "Light olive"], E: ["#64793a", "Dark olive"] },
+  light: { S: ["#f3a050", "Light orange"], N: ["#c05a12", "Dark orange"], W: ["#a6bd52", "Light olive"], E: ["#66792e", "Dark olive"] },
 };
 // color themes (tano 2026-12-19): one word each, and every word has a Teams set and a Free for all set. Cosmetic only.
 // Picked with the word + arrows flush in the board's bottom-right corner (the mirror of - / + in the top-left); once the
 // game starts the arrows fade and the word stays as a grey label. Online the host picks for the whole table.
-// Colors are the dark site's; the light site gets the same hues a step brighter so they still pop on the pale board.
+// Order: Teams names, Teams on the dark site, Teams on the light site, then the same three for Free for all.
+// The light site has its own richer colors: lightening the dark ones washed them out on the pale board (tano 12-26).
+// Checked for every set: each color clear of the board and of knocked-out grey, and no two seats too close to tell apart.
 // Standard keeps the hand-tuned colors above. Never a neutral grey: grey means knocked out. Same keys as lib/four-table.js
 const THEME_SETS = [
   ["standard", "Standard"],
-  ["signal", "Signal", ["#f2a65a", "#c4601a", "#a3c0d8", "#55799a"], ["Light orange", "Dark orange", "Light steel", "Dark steel"],
-    ["#ece7dc", "#e2533f", "#45b58a", "#f0b13a"], ["White", "Red", "Green", "Amber"]],
-  ["hazard", "Hazard", ["#ecc84e", "#a98a1e", "#ddd6c6", "#958d7c"], ["Light yellow", "Dark yellow", "Light bone", "Dark bone"],
-    ["#eccb4c", "#e8692e", "#f1f1f1", "#3e9ea6"], ["Yellow", "Orange", "White", "Teal"]],
-  ["arctic", "Arctic", ["#a8dbe8", "#4d97ae", "#d6d2f2", "#8a80c8"], ["Light ice", "Dark ice", "Light frost", "Dark frost"],
-    ["#f3f3ee", "#9fd4e6", "#5b7fd6", "#a597e0"], ["White", "Ice", "Cobalt", "Frost"]],
-  ["neon", "Neon", ["#80ecd0", "#2ea88a", "#bda4ff", "#7752d8"], ["Light green", "Dark green", "Light violet", "Dark violet"],
-    ["#62e1ef", "#b385ff", "#b9e04c", "#ff8a66"], ["Cyan", "Violet", "Lime", "Coral"]],
-  ["ember", "Ember", ["#f2c24f", "#b08a22", "#ec7a5c", "#a9402a"], ["Light gold", "Dark gold", "Light red", "Dark red"],
-    ["#f2c24f", "#e47b2c", "#c9432f", "#e2dbcb"], ["Gold", "Orange", "Red", "Bone"]],
+  ["signal", "Signal", ["Light orange", "Dark orange", "Light steel", "Dark steel"], ["#f2a65a", "#c4601a", "#a3c0d8", "#55799a"], ["#f0a04e", "#b9560f", "#79b1e4", "#416d97"],
+    ["White", "Red", "Green", "Amber"], ["#ece7dc", "#e2533f", "#45b58a", "#f0b13a"], ["#ffffff", "#d94a38", "#36a67c", "#eda52a"]],
+  ["hazard", "Hazard", ["Light yellow", "Dark yellow", "Light bone", "Dark bone"], ["#f2c71e", "#947000", "#e8e3da", "#b09c90"], ["#f0c010", "#a87e00", "#fffaf0", "#6f5a50"],
+    ["Yellow", "Orange", "White", "Teal"], ["#eccb4c", "#e8692e", "#f1f1f1", "#3e9ea6"], ["#edbd14", "#df5c1c", "#ffffff", "#2b8e97"]],
+  ["arctic", "Arctic", ["Light ice", "Dark ice", "Light frost", "Dark frost"], ["#86e0f4", "#2c92b4", "#c8b8fa", "#7f6bd0"], ["#6fd0ea", "#1c7a99", "#b7a3f2", "#6d58c4"],
+    ["White", "Ice", "Cobalt", "Frost"], ["#f6f6f0", "#74d6ee", "#4a78e2", "#b794ee"], ["#ffffff", "#54c4e0", "#3a63cc", "#a67ee4"]],
+  ["neon", "Neon", ["Light green", "Dark green", "Light violet", "Dark violet"], ["#80ecd0", "#2ea88a", "#bda4ff", "#8560e6"], ["#58dbb9", "#1d8c70", "#b592ff", "#7350d8"],
+    ["Cyan", "Violet", "Lime", "Coral"], ["#62e1ef", "#b385ff", "#b9e04c", "#ff8a66"], ["#38cde0", "#a068f2", "#9cca2c", "#ff7a52"]],
+  ["ember", "Ember", ["Light gold", "Dark gold", "Light red", "Dark red"], ["#f5c542", "#ab8412", "#f07c62", "#c24a34"], ["#f0b92e", "#957010", "#ec7459", "#b43f2a"],
+    ["Gold", "Orange", "Red", "Bone"], ["#f5cb52", "#ea7f24", "#d03e3a", "#e8e4dc"], ["#f0be34", "#e2701a", "#bf2f30", "#fffaf0"]],
 ];
-const lighter = (hex, t) => { const n = parseInt(hex.slice(1), 16); return "#" + [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v + (255 - v) * t).toString(16).padStart(2, "0")).join(""); };
-const set4 = (cols, names, light) => Object.fromEntries(["S", "N", "W", "E"].map((s, i) => [s, [light ? lighter(cols[i], 0.18) : cols[i], names[i]]]));
+// a piece color used as text (the move list): pushed toward black or white until it reads on the page (4.5:1)
+const lum = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)).reduce((n, v, i) => n + v * [.2126, .7152, .0722][i], 0);
+const INK = new Map();
+function inkOn(hex, light) {
+  const key = hex + light; if (INK.has(key)) return INK.get(key);
+  const bg = lum(light ? "#d9d9d9" : "#191919"), to = light ? 0 : 255; let c = hex;
+  for (let t = 0; t <= 1; t += .05) {
+    c = "#" + [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16); return Math.round(v + (to - v) * t).toString(16).padStart(2, "0"); }).join("");
+    const l = lum(c); if ((Math.max(l, bg) + .05) / (Math.min(l, bg) + .05) >= 4.5) break;
+  }
+  INK.set(key, c); return c;
+}
+const set4 = (cols, names) => Object.fromEntries(["S", "N", "W", "E"].map((s, i) => [s, [cols[i], names[i]]]));
 const THEMES = {};
-for (const [k, name, tc, tn, fc, fn] of THEME_SETS) THEMES[k] = k === "standard" ? { name, teams: TEAM_COLORS, ffa: SEAT_COLORS }
-  : { name, teams: { dark: set4(tc, tn), light: set4(tc, tn, true) }, ffa: { dark: set4(fc, fn), light: set4(fc, fn, true) } };
+for (const [k, name, tn, td, tl, fn, fd, fl] of THEME_SETS) THEMES[k] = k === "standard" ? { name, teams: TEAM_COLORS, ffa: SEAT_COLORS }
+  : { name, teams: { dark: set4(td, tn), light: set4(tl, tn) }, ffa: { dark: set4(fd, fn), light: set4(fl, fn) } };
 const THEME_KEYS = THEME_SETS.map((t) => t[0]), THEME_KEY = "tanomate-4p-theme";
 const OUTLINE = { dark: "#0e0e0e", light: "#191919" };
 const KING_CROSS = { light: "#191919" };   // light mode: every king's cross is solid black, same as the 2 player board (tano). Dark: cross = body color
@@ -51,6 +64,7 @@ const PAUSE_ICON = '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden=
 const PLAY_ICON = '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 1 L11 6 L3 11 Z" fill="currentColor"/></svg>';
 const LEVEL_NAMES = { rookie: "Rookie", veteran: "Veteran", ace: "Ace" };   // Bogey difficulty (same keys as lib/four-table.js)
 const BOGEY_MAX = 3;
+const FLY_MS = 960;   // how long a Bogey takes to carry a piece to its square (same as BOGEY_FLY_MS in lib/four-table.js)
 const BOGEY_MARK = '<svg viewBox="-8 -9 22 18" aria-hidden="true"><polygon points="-7,-8 13,0 -7,8" fill="currentColor"/></svg>';   // the Bogey: the pink triangle from the site's Bogeys
 const DOTS = '<svg viewBox="0 0 14 4" aria-hidden="true"><circle cx="2" cy="2" r="1.6" fill="currentColor"/><circle cx="7" cy="2" r="1.6" fill="currentColor"/><circle cx="12" cy="2" r="1.6" fill="currentColor"/></svg>';
 const OUT_WORD = { mate: "Mated", stalemate: "Stuck", resign: "Resigned", kingtaken: "King taken", kicked: "Kicked", time: "Time" };   // piece outline, same as the 2 player board
@@ -95,18 +109,17 @@ const css = (o) => `
   .light .status .main.f4-you { color: var(--pink-dark); }
   /* board size: - / + under the board, right side. Default = biggest that fits the screen */
   /* - / + sit inside the board's empty bottom-left corner: left and bottom edges flush with the board's edges (tano); + on top */
-  /* - / + live in the board's empty top-left corner and move with it; on a mouse they show only while you're over the board (tano, option D) */
+  /* - / + live in the board's empty top-left corner and move with it. Always on show, hairline and no fill like the (i) (tano 12-26) */
   .f4-info { all: unset; position: absolute; left: 0; bottom: 0; width: 16px; height: 16px; z-index: 7; box-shadow: inset 0 0 0 1px var(--btn-line); color: var(--fg); cursor: var(--tano-cursor, pointer); }
   .f4-info::before { content: ""; position: absolute; inset: -8px; }   /* bigger tap target, invisible */
   .f4-info svg { display: block; width: 16px; height: 16px; }
   .f4-info:focus-visible { outline: 1px solid var(--strong); outline-offset: 3px; }
   .f4-zoom { position: absolute; left: 0; top: 0; display: flex; gap: 6px; z-index: 5; transition: opacity .2s; }
-  @media (hover: hover) { .f4-zoom { opacity: 0; } .f4-box:hover .f4-zoom, .f4-zoom:focus-within { opacity: 1; } }
-  .f4-zoom button { position: relative; width: 16px; height: 16px; background: #767776; color: #fff; display: grid; place-items: center; }
+  .f4-zoom button { position: relative; width: 16px; height: 16px; background: none; box-shadow: inset 0 0 0 1px var(--btn-line); color: var(--fg); display: grid; place-items: center; }
   .f4-zoom button::before { content: ""; position: absolute; inset: -6px; }   /* bigger tap target, invisible */
   .f4-zoom button:disabled { opacity: .35; }
-  @media (hover: hover) { .f4-zoom button:not(:disabled):hover, .f4-thm button:not(:disabled):hover { background: #4f504f; } }
-  .f4-zoom button:not(:disabled):active, .f4-thm button:not(:disabled):active { background: #3d3e3d; }   /* darker on press (tano) */
+  @media (hover: hover) { .f4-zoom button:not(:disabled):hover, .f4-thm button:not(:disabled):hover { box-shadow: inset 0 0 0 1px var(--strong); color: var(--strong); } }
+  .f4-zoom button:not(:disabled):active, .f4-thm button:not(:disabled):active { background: var(--field); }
   .f4-zoom svg { width: 12px; height: 12px; display: block; }
   /* color theme: flush bottom-right, the mirror of - / + (top-left). A box the size of the 3x3 empty corner, so it never
      runs into the back rank; when the board is small (phones) the word sits above the arrows */
@@ -114,7 +127,7 @@ const css = (o) => `
   .f4-thm .in { position: absolute; right: 0; bottom: 0; display: flex; align-items: center; gap: 6px; pointer-events: auto; }
   .f4-thm .w { font: 500 ${o.small}/16px ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--fg); white-space: nowrap; transition: color .3s; user-select: none; -webkit-user-select: none; }
   .f4-thm .b { display: flex; gap: 6px; max-width: 40px; overflow: visible; transition: max-width .35s ease, opacity .2s ease, margin .35s ease; }
-  .f4-thm button { position: relative; width: 16px; height: 16px; background: #767776; color: #fff; display: grid; place-items: center; flex: none; }
+  .f4-thm button { position: relative; width: 16px; height: 16px; background: none; box-shadow: inset 0 0 0 1px var(--btn-line); color: var(--fg); display: grid; place-items: center; flex: none; }
   .f4-info:hover { box-shadow: inset 0 0 0 1px var(--strong); }
   .f4-thm button::before { content: ""; position: absolute; inset: -6px; }   /* bigger tap target, invisible */
   .f4-thm svg { width: 10px; height: 10px; display: block; }
@@ -212,8 +225,7 @@ const css = (o) => `
   .f4-seats { display: grid; border: 1px solid var(--btn-line); }
   .f4-seat { display: flex; align-items: center; gap: .7rem; padding: .55rem .8rem; min-height: 2.6rem; }
   .f4-seat + .f4-seat { border-top: 1px solid var(--line); }
-  .f4-seat .sw { width: 12px; height: 12px; flex: none; box-shadow: 0 0 0 1px var(--mute); }
-  .f4-seat > .sw { margin: 0 1px; }   /* its 1px outline sits outside the box: this keeps the visible left gap equal to the right one */
+  .f4-seat .sw { width: 12px; height: 12px; flex: none; }
   .f4-seat .nm { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* Monument carries tall space above its capitals, so trim each label to cap height and it centres on the icon and row (tano 12-26).
      The matching padding / margin keeps descenders inside the ellipsis clip */
@@ -258,19 +270,26 @@ const css = (o) => `
   .f4-cur span { position: absolute; left: 1px; bottom: 19px; white-space: nowrap; font: 700 11px/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--pink); text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg), 0 0 2px var(--bg); }
   .light .f4-cur svg, .light .f4-cur span { color: var(--pink-dark); }
   .f4-sq[data-fly] > svg { visibility: hidden; }
-  /* the runway: a thin strip under the board where the Bogeys wait on three numbered pads until one is added to a seat */
-  .f4-air { position: relative; display: flex; align-items: center; height: 34px; margin-top: 8px; box-sizing: border-box; border: 1px solid var(--btn-line); font: 700 10px/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
-  .f4-air[hidden] { display: none; }
-  .f4-air .bay { display: flex; align-items: center; gap: 8px; align-self: stretch; padding: 0 12px; border-right: 1px solid var(--btn-line); }
-  .f4-air .pad { position: relative; display: grid; place-items: center; width: 21px; height: 17px; }
-  .f4-air .pad svg { width: 21px; height: 17px; transition: opacity .2s .9s; }
+  /* the runway: the last row of the player list (tano 12-26). The Bogeys wait on the right, nose to the board; click one to add it */
+  .f4-air { position: relative; display: flex; align-items: center; gap: .55rem; height: 2.6rem; padding: 0 .8rem; box-sizing: border-box; border: 1px solid var(--btn-line); border-top: 0; font: 500 ${o.small}/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
+  .f4-air .lb { text-box: trim-both cap alphabetic; }
+  .f4-air .f4-i { margin: 0; vertical-align: 0; flex: none; }
+  .f4-air .way { flex: 1; margin: 0 .3rem; border-top: 1px dashed var(--btn-line); }
+  .f4-air .bay { all: unset; box-sizing: border-box; position: relative; display: grid; place-items: center; width: 25px; height: 21px; }
+  .f4-air .bay:not(:disabled) { cursor: var(--tano-cursor, pointer); color: var(--fg); }
+  .f4-air .bay:not(:disabled)::before { content: ""; position: absolute; inset: -9px -3px; }   /* bigger target */
+  .f4-air .bay:not(:disabled):hover { color: var(--pink); }
+  .light .f4-air .bay:not(:disabled):hover { color: var(--pink-dark); }
+  .f4-air .bay:focus-visible { outline: 1px solid var(--strong); }
+  .f4-air .pad { position: relative; display: block; width: 21px; height: 17px; transform: scaleX(-1); }
+  .f4-air .pad svg { display: block; width: 21px; height: 17px; transition: opacity .2s .9s; }
   .f4-air .out .pad svg { opacity: 0; transition: opacity .1s; }
-  .f4-air .way { flex: 1; margin: 0 14px; border-top: 1px dashed var(--btn-line); }
+  .f4-tip { position: absolute; left: -1px; right: -1px; bottom: calc(100% + 4px); z-index: 8; padding: .7rem .8rem; background: var(--bg); border: 1px solid var(--btn-line); font: 400 ${o.small}/1.4 inherit; font-family: inherit; letter-spacing: 0; text-transform: none; color: var(--fg); }
   .f4-seat .td { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--pink); display: none; }   /* takes no room unless it is showing, so the right padding matches the left (tano) */
   .f4-seat.up .td { display: block; }
   .f4-seat .sw.out { opacity: .3; }
   /* a player named in a sentence: their swatch, inline */
-  .f4-chip { display: inline-block; width: .72em; height: .72em; margin: 0 .3em; vertical-align: -.02em; box-shadow: 0 0 0 1px var(--mute); }
+  .f4-chip { display: inline-block; width: .72em; height: .72em; margin: 0 .3em; vertical-align: -.02em; }
   .f4-seat .btn { padding: .45rem .7rem; font-size: ${o.small}; white-space: nowrap; flex: none; }
   .f4-invite { display: flex; gap: 6px; align-items: stretch; min-width: 0; }
   .f4-invite .lnk { all: unset; box-sizing: border-box; flex: 1 1 auto; min-width: 0; border: 1px solid var(--btn-line); padding: .6rem .7rem; cursor: text;
@@ -280,12 +299,25 @@ const css = (o) => `
   .f4-err { color: var(--pink); min-height: 0; }
   .light .f4-err { color: var(--pink-dark); }
   .f4-err:empty { display: none; }
+  /* stepping through a finished game */
+  .f4-rv2 { display: flex; align-items: stretch; border: 1px solid var(--btn-line); height: 2.4rem; }
+  .f4-rv2 .n { flex: 1; display: grid; place-items: center; font: 500 ${o.small}/1 ${o.num || o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
+  .f4-rv2 button { all: unset; box-sizing: border-box; width: 2.8rem; display: grid; place-items: center; cursor: var(--tano-cursor, pointer); color: var(--fg); }
+  .f4-rv2 button:first-child { border-right: 1px solid var(--btn-line); } .f4-rv2 button:last-child { border-left: 1px solid var(--btn-line); }
+  .f4-rv2 button svg { width: 11px; height: 11px; }
+  .f4-rv2 button:not(:disabled):hover { background: var(--field); color: var(--strong); }
+  .f4-rv2 button:disabled { opacity: .3; cursor: default; }
+  .f4-rv2 button:focus-visible { outline: 1px solid var(--strong); outline-offset: -3px; }
+  .f4-mv .moves span.cur { text-decoration: underline; text-underline-offset: 3px; }
   .f4-panel .row-btns { display: flex; flex-wrap: wrap; gap: 6px; }
   .f4-panel .row-btns .btn { flex: none; }
   .f4-panel .row-btns .btn[data-act="leave"] { background: transparent; box-shadow: inset 0 0 0 1px var(--mute); color: var(--fg); }   /* leaving is the quiet choice: hairline, no fill (tano 12-26) */
   .f4-panel .row-btns .btn[hidden] { display: none; }
   .f4-panel .caps .who { width: 8.6em; white-space: nowrap; }   /* fits the longest designation, "Wintermute-00" */
   .f4-panel .caps.ffa .who { width: 1.2em; }
+  .f4-panel .caps .row { gap: 9px; }
+  .f4-panel .caps .grp { align-items: center; gap: 3px; }
+  .f4-panel .caps .grp b { font: 400 10px/1 ${o.num || o.mono}; color: var(--mute); }
   .f4-mv .moves { grid-template-columns: 2em repeat(4, minmax(0, 6.2em)); max-width: 30rem; }
   .f4-mv .moves span { overflow: hidden; white-space: nowrap; }
   .f4-seat .btn + .st, .f4-seat .st + .btn { margin-left: .2rem; }
@@ -347,7 +379,10 @@ const css = (o) => `
   .f4-seat .who .nm { flex: 0 1 auto; }
   .f4-seat .f4-crown { flex: none; }   /* outside the name, so a long one is cut and the crown isn't */
   /* shape says who, color says which side (tano 12-26): square = a person, triangle = a Bogey */
-  .f4-seat > .sw.tri, .f4-kmenu button.w .sw.tri { width: 14px; height: 16px; margin: -2px 0; box-shadow: none; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+  .f4-seat > .sw.tri, .f4-kmenu button.w .sw.tri { width: 14px; height: 16px; margin: -2px -1px -2px 0; overflow: visible; }
+  /* Friendly: the same triangle as an outline, no fill (tano 12-26) */
+  .sw.tri polygon { fill: currentColor; }
+  .sw.tri.ally polygon, .f4-cur.ally .nose polygon, .f4-air .ally .pad polygon { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: miter; }
   .f4-km { all: unset; box-sizing: border-box; flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin: -3px -4px -3px 0; cursor: pointer; color: var(--mute); }
   .f4-km svg { width: 14px; height: 4px; }
   .f4-km:hover, .f4-km[aria-expanded="true"] { color: var(--strong); }
@@ -361,7 +396,7 @@ const css = (o) => `
   .f4-kmenu button:hover { background: var(--field); }
   .f4-kmenu .h { font: 500 ${o.small}/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); padding: .65rem .8rem .5rem; }
   .f4-kmenu button.w { display: flex; align-items: center; gap: .7rem; }
-  .f4-kmenu button.w .sw { width: 12px; height: 12px; flex: none; box-shadow: 0 0 0 1px var(--mute); }
+  .f4-kmenu button.w .sw { width: 12px; height: 12px; flex: none; }
   .f4-kmenu button.w .bg { color: var(--pink); }
   .light .f4-kmenu button.w .bg { color: var(--pink-dark); }
   .f4-kmenu button:focus-visible { outline: 2px solid var(--pink); }
@@ -593,11 +628,11 @@ export function mount(o) {
     const PANEL_MIN = 300, GAP = 24;   // panel never narrower than 300, at least 24px clear of the board and of ABOUT
     const colW = grid ? layout.clientWidth - PANEL_MIN - 2 * GAP : o.boardCol.clientWidth, avail = colW + 2 * pad;
     // height: the whole board in view on load, counting the page space above it (header, nav)
-    const top = box.getBoundingClientRect().top + window.scrollY, strip = airEl.hidden ? 0 : airEl.offsetHeight + 8;
+    const top = box.getBoundingClientRect().top + window.scrollY;
     const room = top < window.innerHeight * 0.4 ? window.innerHeight - top - (phone ? 8 : 16) : window.innerHeight - (phone ? 12 : 32);
-    const base = Math.min(avail, room - strip, 1000);
+    const base = Math.min(avail, room, 1000);
     const size = Math.max(160, Math.floor(base * ZOOMS[zi]));
-    box.style.width = size + "px"; box.style.maxWidth = "none"; airEl.style.width = size + "px";
+    box.style.width = size + "px"; box.style.maxWidth = "none";
     layout.style.gridTemplateColumns = grid ? `${size}px minmax(${PANEL_MIN + 2 * GAP}px, 1fr)` : "";
     layout.style.columnGap = grid ? "0" : "";
     o.panel.style.justifySelf = grid ? "center" : ""; o.panel.style.width = grid ? `min(340px, calc(100% - ${2 * GAP}px))` : "";
@@ -644,8 +679,9 @@ export function mount(o) {
     <div class="f4-err"></div>
     <div class="f4-invite" hidden><input class="lnk" type="text" readonly spellcheck="false" aria-label="Invite link"><button class="btn" type="button" data-act="copy"><span class="t">Copy invite</span></button></div>
     <div class="f4-clock" hidden><div class="mode-list f4-slist"><button type="button" class="mode-opt f4-wopt f4-cw" aria-expanded="false"><span class="nm">Clock<span class="f4-rv"><span class="v"></span><svg class="f4-chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.25L5 6.75L8.5 3.25" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="square"/></svg></span></span></button><div class="f4-sub f4-csub" hidden>${["5+3", "10+5", "15+10", "off"].map((k) => `<button type="button" class="mode-opt f4-ropt f4-copt" data-tc="${k}"><span class="nm">${CLOCK_NAME(k)}</span><span class="ck" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M1.8 5.2L4 7.3L8.3 2.8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="square"/></svg></span></button>`).join("")}</div></div></div>
-    <div class="f4-seats"></div>
+    <div class="f4-tbl"><div class="f4-seats"></div></div>
     <div class="f4-feed" aria-live="polite"></div>
+    <div class="f4-rv2" hidden><button type="button" data-step="-1" aria-label="Previous move"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M6.5 1.5L3 5l3.5 3.5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="square"/></svg></button><span class="n" aria-live="polite"></span><button type="button" data-step="1" aria-label="Next move"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M3.5 1.5L7 5l-3.5 3.5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="square"/></svg></button></div>
     <div class="row-btns">
       <button class="btn primary" type="button" data-act="create"><span class="t">Create game</span></button>
       <button class="btn" type="button" data-act="rejoin"><span class="t">Rejoin last game</span></button>
@@ -668,6 +704,7 @@ export function mount(o) {
   const invEl = q(".f4-invite"), lnkEl = q(".f4-invite .lnk"), movesEl = mv.querySelector(".moves"), mvTog = mv.querySelector(".mv-tog");
   const btn = (a) => q(`[data-act="${a}"]`);
   const peekEl = btn("results");   // game over card closed: this brings it back, next to Rematch (tano 12-26)
+  const rvEl = q(".f4-rv2");
   const bandEl = q(".f4-band"), hzEl = q(".f4-band .hz");
 
   // ── state ──
@@ -703,6 +740,7 @@ export function mount(o) {
   let level = "veteran";   // the table's Bogey level
   const DESKTOP = matchMedia("(min-width: 760px) and (pointer: fine)");   // Bogeys are added and drawn on desktop only for now (tano)
   let banned = false, creator = false, kickedFrom = null, swapPick = null;   // host, lobby: first seat picked for a swap
+  let rv = null;   // looking back through a finished game: how many moves are on the board (null = the final position)
   let goClosed = null, goT = null;   // game over card: the game it was closed for
   let kick = null, kickEnd = 0, kickRes = null, kickResEnd = 0, spared = [], kMenu = null, kickKey = "", kickT = null;
   let host = false, started = false, first = "S", startAt = 0, tickT = null, feed = [], seenOver = null, winSqs = [], loseSq = "", landAt = 0, loseEnd = 0, fadeEnd = 0, glitchEnd = 0, winUntil = 0;   // game end: last move lands, beaten king blinks, its team fades, winning kings blink, card
@@ -736,6 +774,7 @@ export function mount(o) {
   // which color theme is showing: the table's online, the game's own once a local game is underway, else your pick
   const themeKey = () => (where === "online" && gid ? tblTheme : where === "local" && localSt.history.length && localTheme ? localTheme : themePref);
   const C = () => (THEMES[themeKey()] || THEMES.standard)[st.ffa ? "ffa" : "teams"][theme()];
+  const ink = (c) => inkOn(c, theme() === "light");
   const pal = () => theme() + themeKey();   // cache key part: light/dark + color theme
   // the theme can change before the game only: local until the first move, online by the host in the lobby (or before a table)
   const canTheme = () => (where === "local" ? !localSt.history.length : !gid);   // online: only before the table exists, never in the lobby (tano 12-19)
@@ -821,18 +860,30 @@ export function mount(o) {
   // picking a color theme while the pieces are grey (before a table / before rules): show the colors for a moment (tano)
   let tpkT = null;
   const empty = (s) => where === "online" && gid && !started && !(seats[s] && seats[s].taken);   // grey only for empty lobby seats. Local always shows the theme colors, picked or not (tano 12-19)   // grey until there's a player (online lobby) or rules (local). Before a table: full colors, so you can see the theme (tano 12-19)
+  // a finished game can be stepped through once its card is closed (tano 12-26). The board is drawn from that point's own state
+  const canReview = () => !!st.over && st.history.length > 0 && Date.now() >= winUntil && (where === "local" || !you || goClosed === gid + ":" + st.history.length + ":" + first);
+  function step(d) {
+    if (!canReview()) return;
+    const n = st.history.length, at = Math.max(0, Math.min(n, (rv === null ? n : rv) + d));
+    rv = at === n ? null : at; draw();
+  }
   function drawBoard() {
+    if (rv === null) return drawBoardNow();
+    const live = st; st = live.history[rv].prev;
+    try { drawBoardNow(); } finally { st = live; }
+  }
+  function drawBoardNow() {
     const face = where === "local" ? view : (you || "S");
     let rot = ROT[face];
     while (rot - ang > 180) rot -= 360;
     while (ang - rot > 180) rot += 360;
     ang = rot;
     const last = st.history[st.history.length - 1], chk = new Set();
-    if (!st.over) for (const s of R.SEATS) if (R.inCheck(st, s)) { const k = R.kingOf(st, s); if (k) chk.add(k + ""); }
+    if (!st.over && !holding()) for (const s of R.SEATS) if (R.inCheck(st, s)) { const k = R.kingOf(st, s); if (k) chk.add(k + ""); }
     for (let r = 0; r < 14; r++) for (let c = 0; c < 14; c++) {
       if (!R.onBoard(r, c)) continue;
       const p = st.board[r][c], k = r + "," + c, cls = ["f4-sq", (r + c) % 2 ? "f4d" : "f4l"];   // f4 prefix: the main game styles .dot, .sel etc.
-      if (canMove()) cls.push("f4v");
+      if (rv === null && canMove()) cls.push("f4v");
       if (last && last.from && (last.from + "" === k || last.to + "" === k)) cls.push("f4last");
       if (sel && sel + "" === k) cls.push("f4sel");
       if (chk.has(k)) cls.push("f4chk");
@@ -856,7 +907,7 @@ export function mount(o) {
     // a flying Bogey hasn't reached its victim yet: flyBogeys plays the take when it lands
     const onItsWay = lh && lh.from && curs[lh.seat] && flying(lh.seat);
     if (hl === lastHL + 1 && lh && lh.cap && lh.to && !onItsWay && !matchMedia("(prefers-reduced-motion: reduce)").matches) takeFx(lh.to, lh.cap, rot);
-    flyBogeys(rot, hl === lastHL + 1 ? lh : null);
+    if (rv === null) flyBogeys(rot, hl === lastHL + 1 ? lh : null);
     lastHL = hl;
   }
   function takeFx(to, cap, rot) {
@@ -866,23 +917,37 @@ export function mount(o) {
     cell.el.appendChild(fx); cell.el.classList.remove("f4flash"); void cell.el.offsetWidth; cell.el.classList.add("f4flash");
     setTimeout(() => { fx.remove(); cell.el.classList.remove("f4flash"); }, o.killMs + 40);
   }
-  // the runway sits under the board. Its pads are built once; draw() only updates them, so a returning Bogey can fade back in
+  // the runway: last row of the player list. Its pads are built once; draw() only updates them, so a returning Bogey can fade back in
   const airEl = document.createElement("div"); airEl.className = "f4-air"; airEl.hidden = true;
-  airEl.innerHTML = Array.from({ length: BOGEY_MAX }, (_, i) => `<span class="bay" role="img"><span aria-hidden="true">${i + 1}</span><span class="pad">${BOGEY_MARK}</span></span>`).join("") + `<span class="way"></span>`;
-  box.after(airEl);
-  const pads = [...airEl.querySelectorAll(".bay")];
+  airEl.innerHTML = `<span class="lb">Bogeys</span><button type="button" class="f4-i" data-tip aria-label="About Bogeys" aria-expanded="false">${INFO_ICON}</button><span class="way"></span>`
+    + Array.from({ length: BOGEY_MAX }, () => `<button type="button" class="bay" data-launch><span class="pad">${BOGEY_MARK}</span></button>`).join("")
+    + `<div class="f4-tip" hidden></div>`;
+  panel.querySelector(".f4-tbl").appendChild(airEl);
+  const pads = [...airEl.querySelectorAll(".bay")], tipEl = airEl.querySelector(".f4-tip");
+  let tipOpen = false;
+  // the seat a click on the runway fills: the next free one after yours, going round (null = nothing to add right now)
+  const nextSeat = () => {
+    if (!online() || !host || !DESKTOP.matches || st.over || botSeats().length >= BOGEY_MAX) return null;
+    const i0 = you ? R.SEATS.indexOf(you) + 1 : 0;
+    return [0, 1, 2, 3].map((i) => R.SEATS[(i0 + i) % 4]).find((k) => seats[k] && !seats[k].taken && !(st.out && st.out[k])) || null;
+  };
   const flying = (k) => !!(online() && DESKTOP.matches && (!st.over || Date.now() < glitchEnd) && seats[k] && seats[k].bot && seats[k].picked && !(st.out && st.out[k]));
   const botSeats = () => R.SEATS.filter((k) => seats[k] && seats[k].bot).sort((a, b) => seats[a].bot - seats[b].bot);
   function drawAir(show) {
-    if (airEl.hidden === show) { airEl.hidden = !show; fit(); }
-    const bots = show ? botSeats() : [];
-    const foes = bots.filter((k) => !ally(k)).length;
+    airEl.hidden = !show;
+    if (!show) tipOpen = false;
+    const bots = show ? botSeats() : [], next = nextSeat();
     pads.forEach((b, i) => {
       const k = bots[i];
       b.classList.toggle("out", !!k && flying(k));
-      const name = k ? NAME(k) : "Bogey-" + (foes + i - bots.length + 1);
-      b.title = name; b.setAttribute("aria-label", k ? `${name}, ${C()[k][1]}` : `${name}, ready`);
+      b.classList.toggle("ally", !!k && ally(k));
+      b.disabled = !!k || !next;
+      b.title = k ? NAME(k) : next ? "Add a Bogey" : "Bogey, ready";
+      b.setAttribute("aria-label", k ? `${NAME(k)}, ${C()[k][1]}` : b.title);
     });
+    tipEl.hidden = !tipOpen;
+    airEl.querySelector("[data-tip]").setAttribute("aria-expanded", String(tipOpen));
+    tipEl.textContent = host ? "Bogeys are computer players. Click one to fill the next open seat, or pick the seat yourself from its \u22ef menu." : "Bogeys are computer players. The host can add up to three.";
   }
   // each Bogey has a cursor on the board. It waits on the flight line, flies out to its seat once it has a difficulty, carries its
   // pieces on its turn, and flies home when it is removed, knocked out or the game ends
@@ -893,19 +958,19 @@ export function mount(o) {
     const turns = ((Math.round(-rot / 90) % 4) + 4) % 4;
     const spot = (r, c) => { for (let i = 0; i < turns; i++) [r, c] = [13 - c, r]; return [r, c]; };
     const put = (el, [r, c]) => { el.style.left = (c + .5) / .14 + "%"; el.style.top = (r + .5) / .14 + "%"; };
-    // spots on the runway, in board squares (below the board): a Bogey's pad, and the far end it takes off from
-    const at2 = (el, x, home) => {
+    // spots on the runway, in board squares (it sits right of the board): a Bogey's pad, and the end nearest the board, where it takes off
+    const at2 = (el, left, home) => {
       const a = el.getBoundingClientRect(), b = bgl.getBoundingClientRect();
-      return a.width && b.width ? [(a.top + a.height / 2 - b.top) / b.height * 14 - .5, ((x === undefined ? a.left + a.width / 2 : a.right - x) - b.left) / b.width * 14 - .5] : home;
+      return a.width && b.width ? [(a.top + a.height / 2 - b.top) / b.height * 14 - .5, ((left ? a.left : a.left + a.width / 2) - b.left) / b.width * 14 - .5] : home;
     };
-    const dock = (i, home) => at2(pads[i].querySelector(".pad"), undefined, home), end = (home) => at2(airEl, 24, home);
+    const dock = (i, home) => at2(pads[i].querySelector(".pad"), false, home), end = (home) => at2(airEl.querySelector(".way"), true, home);
     const bots = show ? botSeats() : [];
-    const HOME = { S: [12.6, 9.6], W: [9.6, .4], N: [.4, 3.4], E: [3.4, 12.6] };   // waiting at its own edge
+    flySpot = spot;
     for (const k in curs) {
       if (list.includes(k)) continue;
-      const cu = curs[k]; delete curs[k]; dropBogey(cu);
+      const cu = curs[k]; delete curs[k]; clearTimeout(cu.wT); dropBogey(cu);
       if (!show) { cu.el.remove(); continue; }
-      const from = spot(...(cu.at || HOME[k])), off = end(from), to = dock(cu.slot, off);
+      const from = spot(...(cu.at || cu.home)), off = end(from), to = dock(cu.slot, off);
       aim(cu, from, off); put(cu.el, off);   // land at the far end, then taxi back to its pad
       setTimeout(() => { aim(cu, off, to); put(cu.el, to); }, 480);
       setTimeout(() => cu.el.remove(), 980);
@@ -917,13 +982,13 @@ export function mount(o) {
       if (launch) {
         const el = document.createElement("div"); el.className = "f4-cur";
         el.innerHTML = `<div class="bob"><div class="nose"><i class="jet"></i>${BOGEY_MARK}</div><span></span></div>`;
-        el.firstChild.style.animationDelay = -R.SEATS.indexOf(k) * .55 + "s";   // out of step with each other
+        Object.assign(el.firstChild.style, { animationDelay: (-3 * Math.random()).toFixed(2) + "s", animationDuration: (1.2 + Math.random() * 1.1).toFixed(2) + "s" });   // each hovers at its own pace
         bgl.appendChild(el);
-        cu = curs[k] = { el, at: null, ghost: null, cell: null, t: [] };
-        put(el, dock(i, spot(...HOME[k]))); void el.offsetWidth; cu.taxi = true;
+        cu = curs[k] = { el, home: roam(k), wT: 0, at: null, ghost: null, cell: null, t: [] };
+        put(el, dock(i, spot(...cu.home))); void el.offsetWidth; cu.taxi = true; patrol(k, 1300 + Math.random() * 1500);
       }
-      cu.el.querySelector("span").textContent = NAME(k);
-      const at = spot(...(cu.at || HOME[k]));
+      cu.el.querySelector("span").textContent = NAME(k); cu.el.classList.toggle("ally", ally(k));
+      const at = spot(...(cu.at || cu.home));
       cu.slot = i;
       if (!(mv && mv.seat === k && mv.from) && !cu.ghost && !(cu.taxi && !launch)) {
         if (launch) {   // taxi down the runway, then take off for its seat
@@ -944,12 +1009,12 @@ export function mount(o) {
       put(v, spot(...mv.to)); bgl.insertBefore(v, ghost); cu.victim = v;
     }
     const prev = cu.at;
-    cell.dataset.fly = "1"; cu.ghost = ghost; cu.cell = cell; cu.at = mv.to;
+    cell.dataset.fly = "1"; cu.ghost = ghost; cu.cell = cell; cu.at = mv.to; clearTimeout(cu.wT);
     put(cu.el, spot(...mv.from));
     // nose toward where it's headed, jet on; it levels out on arrival and now and then shows off
-    aim(cu, spot(...(prev || HOME[mv.seat])), spot(...mv.from));
+    aim(cu, spot(...(prev || cu.home)), spot(...mv.from));
     cu.t = [setTimeout(() => { aim(cu, spot(...mv.from), spot(...mv.to)); put(ghost, spot(...mv.to)); put(cu.el, spot(...mv.to)); }, 480),
-      setTimeout(() => { dropBogey(cu); trick(cu.el); if (mv.cap) takeFx(mv.to, mv.cap, rot); }, 960)];
+      setTimeout(() => { dropBogey(cu); trick(cu.el); if (mv.cap) takeFx(mv.to, mv.cap, rot); }, FLY_MS)];
   }
   function aim(cu, from, to) {
     cu.el.classList.add("thrust");
@@ -964,7 +1029,26 @@ export function mount(o) {
       [{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }], loop];
     nose.animate(moves[Math.floor(Math.random() * moves.length)], { duration: 700, easing: "ease-in-out" });
   }
+  // before its first move a Bogey patrols its own side: a random start, then it keeps drifting to new spots at its own pace (tano 12-26)
+  let flySpot = null;
+  const roam = (k) => { const along = 3 + Math.random() * 7, deep = -.2 + Math.random() * 2.4; return { S: [13 - deep, along], N: [deep, along], W: [along, deep], E: [along, 13 - deep] }[k]; };
+  function patrol(k, wait) {
+    const cu = curs[k]; clearTimeout(cu.wT);
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    cu.wT = setTimeout(() => {
+      if (!alive || curs[k] !== cu || cu.at) return;   // it has a piece to follow now
+      if (!cu.ghost && !cu.taxi && !document.hidden) {
+        const from = flySpot(...cu.home); cu.home = roam(k);
+        const to = flySpot(...cu.home), far = Math.hypot(to[0] - from[0], to[1] - from[1]), ms = Math.round(500 + far * 170);
+        cu.el.style.transitionDuration = `${ms}ms, ${ms}ms, .3s`;
+        aim(cu, from, to); cu.el.style.left = (to[1] + .5) / .14 + "%"; cu.el.style.top = (to[0] + .5) / .14 + "%";
+        cu.t.push(setTimeout(() => { dropBogey(cu); trick(cu.el); }, ms));
+      }
+      patrol(k, 1800 + Math.random() * 3400);
+    }, wait);
+  }
   function dropBogey(cu) {
+    cu.el.style.transitionDuration = "";
     cu.t.forEach(clearTimeout); cu.t = []; cu.taxi = false;
     if (cu.ghost) { cu.ghost.remove(); cu.ghost = null; }
     if (cu.victim) { cu.victim.remove(); cu.victim = null; }
@@ -996,7 +1080,7 @@ export function mount(o) {
 
   // heading ring: glide the short way round, trail + two ghosts behind, then a stepped lock-in flicker
   const CMP_BASE = { N: 0, E: 90, S: 180, W: 270 };   // each seat's side on the unturned board, clockwise from the top
-  let cmpA = null, cmpRaf = 0, cmpNow = 0, cmpFrac = 1, cmpSeen = { k: "", at: 0 }, cmpT = 0, cmpLastK = "";   // cmpNow: angle drawn right now
+  let cmpA = null, cmpRaf = 0, cmpNow = 0, cmpFrac = 1, cmpT = 0, cmpLastK = "";   // cmpNow: angle drawn right now
   const cmpPt = (a) => { const t = a * Math.PI / 180; return [(50 + 46 * Math.sin(t)).toFixed(2), (50 - 46 * Math.cos(t)).toFixed(2)]; };
   const cmpArc = (a0, a1) => { const [x0, y0] = cmpPt(a0), [x1, y1] = cmpPt(a1), d = a1 - a0; return `M${x0} ${y0} A46 46 0 ${Math.abs(d) > 180 ? 1 : 0} ${d > 0 ? 1 : 0} ${x1} ${y1}`; };
   const cmpEase = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -1036,8 +1120,8 @@ export function mount(o) {
   function cmpText() {
     clearTimeout(cmpT);
     if (cmpEl.hidden) return;
-    const now = Date.now(), k = st.turn, mine = cmpEl.classList.contains("mine");
-    const inCheck = !st.over && R.inCheck(st, k);
+    const now = Date.now(), k = up4(), mine = cmpEl.classList.contains("mine");
+    const inCheck = !st.over && !holding() && R.inCheck(st, k);
     if (where === "local") {
       if (!localClk) return;
       const left = locLeft(k);
@@ -1061,15 +1145,15 @@ export function mount(o) {
       left = clk.left[k] - (k === run ? Math.max(0, now - clkAt) : 0);
       cmpFrac = Math.min(1, Math.max(0, left / TC_MS[tc][0]));
       cmpBand();
-    } else if (cmpSeen.k !== k + st.history.length) cmpSeen = { k: k + st.history.length, at: now };   // no clock: count from when this turn reached us
-    setCt(bot ? "\u221e" : timed ? fmtClk(left) : fmtClk(Math.max(0, now - Math.max(cmpSeen.at, clkAt))));
-    cmpCt.classList.toggle("inf", bot);
+    }
+    setCt(timed ? fmtClk(left) : "\u221e");   // no time limit, person or Bogey: \u221e, never a count up (tano 12-26)
+    cmpCt.classList.toggle("inf", !timed);
     cmpCt.classList.toggle("low", timed && left < 30000);
     cmpCt.classList.toggle("off", !timed);
     const yours = you && clk && TC_MS[tc] && clk.left[you] != null ? clk.left[you] - (you === clk.run && !kick ? Math.max(0, now - clkAt) : 0) : null;
-    cmpCl.textContent = inCheck ? "Check" : mine ? "Your move" : yours != null && !(st.out && st.out[you]) ? `You ${fmtClk(yours)}` : bot || timed ? "" : "Think";
+    cmpCl.textContent = inCheck ? "Check" : mine ? "Your move" : yours != null && !(st.out && st.out[you]) ? `You ${fmtClk(yours)}` : "";
     cmpCl.classList.toggle("hot", inCheck);
-    cmpCt.setAttribute("y", cmpCl.textContent ? (bot ? 59 : 54.5) : bot ? 63.5 : 57.5);   // ∞ sits higher in its line than digits
+    cmpCt.setAttribute("y", cmpCl.textContent ? (timed ? 54.5 : 59) : timed ? 57.5 : 63.5);   // ∞ sits higher in its line than digits
     if (alive && !st.over) cmpT = setTimeout(cmpText, 250);
   }
 
@@ -1081,7 +1165,7 @@ export function mount(o) {
     const c = loc ? localClk : clk;
     if (!c) return;
     const now = Date.now(), at = loc ? c.at : clkAt;
-    const run = st.over || (!loc && kick) || (loc && (!at || c.paused)) ? null : loc ? st.turn : c.run;
+    const run = st.over || (!loc && kick) || (loc && (!at || c.paused)) || holding() ? null : loc ? st.turn : c.run;
     // local: the player up runs out of time = out, like resigning (Teams: their teammate plays on)
     if (loc && run && c.left[run] - (now - at) <= 0) {
       const was = st.turn;
@@ -1110,6 +1194,21 @@ export function mount(o) {
     localClk.at = now;
   }
 
+  // a Bogey's move reaches the page before its cursor has carried the piece across. Until it lands, the clock, the ring and the
+  // band stay on the Bogey (tano 12-26); the server starts the next player's time at the same moment
+  let holdUntil = 0, holdSeat = null, holdT = 0;
+  const holding = () => !!holdSeat && Date.now() < holdUntil;
+  const up4 = () => (holding() ? holdSeat : st.turn);   // whose turn the page shows
+  function holdFor(seat) {
+    clearTimeout(holdT); holdSeat = seat; holdUntil = seat ? Date.now() + FLY_MS : 0;
+    if (seat) holdT = setTimeout(() => { holdSeat = null; if (alive) draw(); }, FLY_MS + 10);
+  }
+  function drawReview() {
+    const up = canReview(), n = st.history.length, at = rv === null ? n : rv;
+    rvEl.hidden = !up; if (!up) return;
+    rvEl.querySelector(".n").textContent = `Move ${at} / ${n}`;
+    rvEl.querySelector('[data-step="-1"]').disabled = at === 0; rvEl.querySelector('[data-step="1"]').disabled = at === n;
+  }
   // a stem from the bracket to each option between the first and last (those two have the bracket's own ends)
   function stems(d, os) {
     const top = parseFloat(d.style.getPropertyValue("--bt")) + 1;
@@ -1117,7 +1216,9 @@ export function mount(o) {
   }
   if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", () => centreCaps(panel.querySelectorAll(".f4-copt")));
   function draw() {
+    if (rv !== null && !canReview()) rv = null;
     drawBoard();
+    drawReview();
     { const k = themeKey(), lk = !canTheme(), nm = (THEMES[k] || THEMES.standard).name;
       if (thmW.textContent !== nm) thmW.textContent = nm;
       thmEl.classList.toggle("lk", lk);
@@ -1162,7 +1263,7 @@ export function mount(o) {
     mainEl.innerHTML = main;
     mainEl.classList.toggle("f4-big", mySide() !== null);
     // your move (online): pink frame around the board + pink status; a buzz on phones that support it; the tab title says so
-    const mine = !!(online() && you && started && !counting() && !st.over && st.turn === you);
+    const mine = !!(online() && you && started && !counting() && !st.over && up4() === you);
     box.classList.toggle("f4-yours", mine);
     mainEl.classList.toggle("f4-you", mine);
     if (mine && !wasMine) { try { navigator.vibrate && navigator.vibrate(60); } catch (e) {} }
@@ -1178,21 +1279,21 @@ export function mount(o) {
     bandEl.hidden = !banded; mainEl.hidden = banded; panel.classList.toggle("f4-banded", banded);
     bandEl.querySelector(".tms").hidden = !(where === "local" && localClk);   // local clock: each player's time under their stroke
     if (banded) {
-      hzEl.style.setProperty("--hc", S[st.turn][0]);   // always the mover's piece color, yours too (tano: no pink band)
+      hzEl.style.setProperty("--hc", S[up4()][0]);   // always the mover's piece color, yours too (tano: no pink band)
       hzEl.classList.toggle("mine", mine);
-      const who = st.ffa ? NAME(st.turn) : TEAM_NAME(R.TEAM[st.turn]);
+      const who = st.ffa ? NAME(up4()) : TEAM_NAME(R.TEAM[up4()]);
       hzEl.firstElementChild.textContent = mine ? "Your move" : who;
       const paused = where === "local" && localClk && localClk.paused;
       hzEl.lastElementChild.textContent = paused ? "Paused" : mine ? who : "To move";
       hzEl.classList.toggle("paused", !!paused);
-      hzEl.setAttribute("aria-label", mine ? "Your move" : `${S[st.turn][1]}, ${who}, to move`);
+      hzEl.setAttribute("aria-label", mine ? "Your move" : `${S[up4()][1]}, ${who}, to move`);
       bandEl.querySelectorAll(".segs i").forEach((e) => {
         const k = e.dataset.s;
         e.style.setProperty("--sc", S[k][0]);
-        e.className = (k === st.turn ? "up" : "") + (st.out && st.out[k] ? " out" : "") + (online() && k === you ? " me" : "");
+        e.className = (k === up4() ? "up" : "") + (st.out && st.out[k] ? " out" : "") + (online() && k === you ? " me" : "");
       });
       const beam = bandEl.querySelector(".segs b");
-      beam.style.setProperty("--at", R.SEATS.indexOf(st.turn)); beam.style.setProperty("--sc", S[st.turn][0]);
+      beam.style.setProperty("--at", R.SEATS.indexOf(up4())); beam.style.setProperty("--sc", S[up4()][0]);
     }
     // online: the heading ring points at the mover's side. Local (only with a clock): no marker, no turning, just the
     // player up's color + time, since the board already turns to them
@@ -1201,11 +1302,11 @@ export function mount(o) {
     cmpEl.hidden = !showCmp;
     cmpEl.classList.toggle("loc", cmpLoc);
     if (showCmp) {
-      if (cmpLoc && cmpLastK && cmpLastK !== st.turn && !matchMedia("(prefers-reduced-motion: reduce)").matches) { cmpEl.classList.remove("swap"); void cmpEl.offsetWidth; cmpEl.classList.add("swap"); }
-      cmpLastK = st.turn;
-      cmpEl.style.setProperty("--ac", S[st.turn][0]);
+      if (cmpLoc && cmpLastK && cmpLastK !== up4() && !matchMedia("(prefers-reduced-motion: reduce)").matches) { cmpEl.classList.remove("swap"); void cmpEl.offsetWidth; cmpEl.classList.add("swap"); }
+      cmpLastK = up4();
+      cmpEl.style.setProperty("--ac", S[up4()][0]);
       cmpEl.classList.toggle("mine", mine);
-      if (!cmpLoc) heading(CMP_BASE[st.turn] + ROT[you || "S"]);
+      if (!cmpLoc) heading(CMP_BASE[up4()] + ROT[you || "S"]);
       else cmpA = null;
       cmpText();
     } else { cmpA = null; cmpLastK = ""; clearTimeout(cmpT); }
@@ -1245,11 +1346,14 @@ export function mount(o) {
     const showSeats = where !== "local" && gid;   // local has no seat rows: the band shows turns and times (tano)
     seatsEl.hidden = !showSeats;
     drawAir(!!(showSeats && where === "online" && DESKTOP.matches));
-    const sw = (k) => `<i class="sw${isBot(k) ? " tri" : ""}${st.out && st.out[k] ? " out" : ""}" style="background:${S[k][0]}" role="img" aria-label="${S[k][1]}${isBot(k) ? " Bogey" : ""}${st.out && st.out[k] ? ", out" : ""}"></i>`;
+    const sw = (k) => {
+      const out = st.out && st.out[k] ? " out" : "", label = `role="img" aria-label="${S[k][1]}${isBot(k) ? (ally(k) ? " Friendly" : " Bogey") : ""}${out ? ", out" : ""}"`;
+      return isBot(k) ? `<svg class="sw tri${ally(k) ? " ally" : ""}${out}" viewBox="0 0 14 16" style="color:${S[k][0]}" ${label}><polygon points="${ally(k) ? "1.2,2.2 12,8 1.2,13.8" : "0,0 14,8 0,16"}"/></svg>` : `<i class="sw${out}" style="background:${S[k][0]}" ${label}></i>`;
+    };
     const dot = (on) => `<b class="td"${on ? ' aria-label="To move"' : ""}></b>`;
     // online: one row per seat (take a seat, you, away)
     if (showSeats) seatsEl.innerHTML = R.SEATS.map((k) => {
-      const up = !st.over && k === st.turn && (where === "local" || (started && !counting()));
+      const up = !st.over && k === up4() && (where === "local" || (started && !counting()));
       const gone = st.out && st.out[k];
       let right = "";
       const items = [];   // what this row's ⋯ menu offers (tano 12-26: seat actions live in the menu)
@@ -1352,8 +1456,10 @@ export function mount(o) {
       capsEl.innerHTML = groups.map((g, t) => {
         const a = took[t].slice().sort((x, y) => VAL[x.t] - VAL[y.t] || (x.s < y.s ? -1 : 1));
         const d = st.ffa ? score[t] : score[t] - score[1 - t];
-        let row = "", prev = null, i = 0;
-        for (const p of a) { const same = prev && prev.t === p.t && prev.s === p.s; i = same ? i + 1 : 0; row += `<span class="grp" style="fill:${S[p.s][0]}">${o.capIcon(p.t, "x", i)}</span>`; prev = p; }
+        // one small icon per kind and how many of it, so a long game never runs past the panel (tano 12-26). Teams: in the beaten
+        // team's color. Free for all: grey, since they can come from three players
+        const row = ["p", "n", "b", "r", "q", "k"].map((k) => [k, a.filter((p) => p.t === k).length]).filter((x) => x[1])
+          .map(([k, n]) => `<span class="grp" style="fill:${st.ffa ? "var(--mute)" : S[groups[1 - t][0]][0]}">${o.capIcon(k, "x", 0)}${n > 1 ? `<b>${n}</b>` : ""}</span>`).join("");
         return `<div class="side"><span class="who">${st.ffa ? chip(g[0]) : TEAM_NAME(t)}</span><span class="row">${row}</span><span class="adv">${d > 0 ? "+" + d : ""}</span></div>`;
       }).join("");
     }
@@ -1361,11 +1467,12 @@ export function mount(o) {
     mv.hidden = !showGame;
     let mh = "", row = [];
     st.history.forEach((x, i) => {
-      row.push(`<span style="color:${S[x.seat][0]}">${x.resign ? (x.kick ? "Kicked" : "Resigns") : R.san(x)}</span>`);
+      row.push(`<span${rv === i + 1 ? ' class="cur"' : ""} style="color:${ink(S[x.seat][0])}">${x.resign ? (x.kick ? "Kicked" : "Resigns") : R.san(x)}</span>`);
       if (row.length === 4 || i === st.history.length - 1) { mh += `<span class="n">${Math.floor(i / 4) + 1}.</span>${row.join("")}${"<span></span>".repeat(4 - row.length)}`; row = []; }
     });
     movesEl.innerHTML = mh;
-    movesEl.scrollTop = movesEl.scrollHeight;
+    const cur = movesEl.querySelector(".cur");
+    movesEl.scrollTop = cur ? cur.offsetTop - movesEl.offsetTop - movesEl.clientHeight / 2 : movesEl.scrollHeight;
   }
 
   // ── moves list dropdown (shares the 2 player setting) ──
@@ -1415,7 +1522,7 @@ export function mount(o) {
         st = localSt = R.move(st, m); localTick(mover); saveLocal(); draw();
         turnTo(st.turn);
       } else {
-        st = R.move(st, m); gameEnd(false); draw();   // show it right away; the server answer replaces it
+        st = R.move(st, m); holdFor(null); gameEnd(false); draw();   // show it right away; the server answer replaces it
         send("move", { from: m.from, to: m.to });
       }
       return;
@@ -1444,12 +1551,15 @@ export function mount(o) {
     kick = m.kick || null; kickEnd = kick ? Date.now() + kick.left : 0; spared = m.spared || [];
     tblTheme = THEME_KEYS.includes(m.theme) ? m.theme : "standard";
     level = LEVEL_NAMES[m.level] ? m.level : "veteran";
-    tc = m.tc || "off"; clk = m.clock || null; clkAt = Math.max(Date.now(), m.startIn ? Date.now() + m.startIn : 0);   // the mover's time starts after the countdown
+    tc = m.tc || "off"; clk = m.clock || null; clkAt = Date.now() + Math.max(m.startIn || 0, (clk && clk.wait) || 0);   // the mover's time starts after the countdown
     if (m.kickRes) { kickRes = m.kickRes; kickResEnd = Date.now() + m.kickRes.left; }
     if (kick) kMenu = null;
     const before = st.history.length, wasFirst = st.history.length ? null : st.turn;
     st = replay(m.moves, m.over, m.ffa, first);
     if (st.history.length !== before || wasFirst !== st.turn) { sel = null; targets = []; }
+    { const lm = st.history[st.history.length - 1];
+      if (!firstLoad && !st.over && st.history.length === before + 1 && lm.from && curs[lm.seat] && !matchMedia("(prefers-reduced-motion: reduce)").matches) holdFor(lm.seat);
+      else if (st.over || st.history.length !== before) holdFor(null); }
     gameEnd(firstLoad);
     draw();
     drawKick();
@@ -1559,7 +1669,7 @@ export function mount(o) {
     const king = (s) => { const k = s && R.kingOf(st, s); return k ? k + "" : ""; };
     winSqs = ws.map(king).filter(Boolean);
     loseSq = !st.ffa && ws.length ? king(ov.loser) : "";
-    landAt = Date.now() + (calm || !lh || !lh.from ? 0 : (curs[lh.seat] ? 960 : 0) + (lh.cap ? o.killMs + 40 : 0));
+    landAt = Date.now() + (calm || !lh || !lh.from ? 0 : (curs[lh.seat] ? FLY_MS : 0) + (lh.cap ? o.killMs + 40 : 0));
     loseEnd = landAt + (loseSq ? LOSE_BLINK_MS * LOSE_BLINKS : 0);
     fadeEnd = loseEnd + (!st.ffa && ws.length && !calm ? FADE_MS : 0);
     glitchEnd = fadeEnd + (winSqs.length ? o.winMs * o.winTimes + 60 : 0);
@@ -1597,7 +1707,8 @@ export function mount(o) {
   document.addEventListener("visibilitychange", onVis);
   // a tap anywhere outside an open row menu closes it (composedPath: the panel may sit in a shadow root)
   const outside = (e) => { if (kMenu && !e.composedPath().some((n) => n.classList && (n.classList.contains("f4-kmenu") || n.classList.contains("f4-km")))) { kMenu = null; draw(); } };
-  const onEsc = (e) => { if (e.key === "Escape" && (kMenu || levelPick)) { kMenu = levelPick = null; draw(); } };
+  const onEsc = (e) => {
+    if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && canReview() && showing() && !e.target.closest?.("input, textarea, select, [contenteditable]")) { step(e.key === "ArrowLeft" ? -1 : 1); e.preventDefault(); return; } if (e.key === "Escape" && (kMenu || levelPick || tipOpen)) { kMenu = levelPick = null; tipOpen = false; draw(); } };
   document.addEventListener("click", outside);
   document.addEventListener("keydown", onEsc);
   // resync: forget what we think we know and load the whole table again (a full answer, never "same")
@@ -1654,6 +1765,12 @@ export function mount(o) {
 
   // ── buttons ──
   panel.addEventListener("click", async (e) => {
+    const stp = e.target.closest("[data-step]");
+    if (stp) { if (!stp.disabled) step(+stp.dataset.step); return; }
+    if (e.target.closest("[data-tip]")) { tipOpen = !tipOpen; draw(); return; }
+    if (tipOpen) { tipOpen = false; draw(); }
+    const ln = e.target.closest("[data-launch]");
+    if (ln) { const k = !ln.disabled && nextSeat(); if (k) { kMenu = null; levelPick = k; send("bot", { seat: k, on: true }); } return; }
     if (e.target.closest(".f4-i")) { toggleRules(); return; }
     const rl = e.target.closest("[data-relevel]");
     if (rl) { kMenu = null; levelPick = rl.dataset.relevel; draw(); return; }
@@ -1748,7 +1865,7 @@ export function mount(o) {
     if (g && !g.disabled) {
       const k = g.dataset.go;
       if (k === "rematch") send("rematch", { on: !(you && seats[you] && seats[you].rematch) });
-      if (k === "close") { goClosed = gid + ":" + st.history.length + ":" + first; drawKick(); }
+      if (k === "close") { goClosed = gid + ":" + st.history.length + ":" + first; drawKick(); draw(); }
       if (k === "lobby") send("lobby", {});
       return;
     }
@@ -1756,7 +1873,7 @@ export function mount(o) {
     send("vote", { on: v.dataset.vote === "yes" });
   });
 
-  peekEl.addEventListener("click", () => { goClosed = null; drawKick(); });
+  peekEl.addEventListener("click", () => { goClosed = null; rv = null; draw(); drawKick(); });
   // theme follows the site toggle (the main game flips the .light class on .wrap)
   const themeObs = new MutationObserver(() => { draw(); drawKick(); });
   themeObs.observe(wrap, { attributes: true, attributeFilter: ["class"] });
