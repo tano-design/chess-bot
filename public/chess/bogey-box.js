@@ -32,10 +32,16 @@ const css = `
   .pad { display: block; width: 13px; height: 16px; position: relative; }
   .pad svg { position: absolute; left: -1.5px; top: 1.5px; width: 16px; height: 13px; transform: rotate(-90deg); overflow: visible; }
   .pad.out polygon { fill: none; stroke: var(--mute); stroke-width: 1.4; }   /* in use: its slot stays as a grey outline (tano 12-26) */
-  .menu { position: absolute; right: 0; bottom: calc(100% + 6px); width: 216px; background: var(--bg); border: 1px solid var(--edge); }
+  .w.fly { z-index: 2147483640; pointer-events: none; }   /* asteroids: the box sits on the dark screen and counts lives */
+  .fly .box { background: transparent; color: var(--pink); border-color: rgba(230,141,249,.4); }
+  .fly .pad.out polygon { stroke: rgba(230,141,249,.55); }
+  .menu { position: absolute; right: 0; bottom: calc(100% + 6px); width: 232px; background: var(--bg); border: 1px solid var(--edge); }
   .menu[hidden] { display: none; }
-  .h { padding: 10px 10px 7px; color: var(--mute); letter-spacing: .08em; text-transform: uppercase; font-size: 10px; }
-  .g + .g { border-top: 1px solid var(--line); }
+  .it.top { min-height: 60px; }
+  .it.top b { display: block; font: 500 15px/1 ${FONT}; margin-bottom: 7px; }
+  .row { display: flex; border-top: 1px solid var(--line); }
+  .row .it { width: auto; flex: 1 1 auto; white-space: nowrap; }
+  .row .it + .it { border-left: 1px solid var(--line); }
   .it { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 32px; padding: 0 10px; font-size: 12px; }
   .it:not(:disabled):hover, .it:focus-visible { background: var(--hover); color: var(--hot); }
   .it:disabled { cursor: default; color: var(--mute); }
@@ -63,7 +69,7 @@ export function start() {
     <button class="box" type="button" aria-label="Bogeys" aria-haspopup="menu" aria-expanded="false" aria-controls="m">${`<span class="pad">${TRI}</span>`.repeat(3)}</button></div>`;
   const $ = (q) => root.querySelector(q), wrap = $(".w"), menu = $(".menu"), box = $(".box"), sky = $(".sky"), pads = [...root.querySelectorAll(".pad")];
   const landing = [0, 0, 0];   // Bogeys on their way back into each slot
-  let open = false, out = [], timer = 0, path = location.pathname, drawn = "";
+  let open = false, out = [], fly = null, timer = 0, path = location.pathname, drawn = "";
   window.__tanoBogeys = { pad: (i) => pads[i], land };
 
   const chess = () => !!document.querySelector("[data-tano-chess]");
@@ -84,20 +90,28 @@ export function start() {
   function draw() {
     const g = game();
     pads.forEach((p, i) => {
-      p.classList.toggle("out", !!(g && g.out[i]) || landing[i] > 0 || out.some((c) => c.pad === i));
+      p.classList.toggle("out", fly ? fly[i] || landing[i] > 0 : !!(g && g.out[i]) || landing[i] > 0 || out.some((c) => c.pad === i));
     });
-    wrap.classList.toggle("light", document.documentElement.getAttribute("data-theme") === "light");
+    wrap.classList.toggle("light", !fly && document.documentElement.getAttribute("data-theme") === "light");
+    wrap.classList.toggle("fly", !!fly);
     wrap.classList.toggle("open", open);
     box.setAttribute("aria-expanded", String(open));
     menu.hidden = !open;
     if (!open) { drawn = ""; return; }
-    const item = (act, name, on, note) => `<button class="it" type="button" role="menuitem" data-act="${act}"${on ? "" : " disabled"}><span>${name}</span>${note ? `<small>${note}</small>` : ""}</button>`;
+    // "This page first" (tano 12-26): the most useful action for this page is large on top, the others share the row below
     const free = pads.some((p) => !p.classList.contains("out")), can = free && routes().length > 0;
-    const match = (g && g.match) || { on: true, note: "Teams" };
-    const add = (g && g.add) || { on: false, note: "4 Player online" };
-    const html = `<div class="g"><div class="h">Site</div>${out.length ? item("home", "Call them back", true) : item("guide", "Guide me", can, can ? "" : free ? "No links in view" : "All flying")}</div>`
-      + `<div class="g"><div class="h">Play</div>${item("match", "Chess vs Bogeys", match.on, match.note)}${item("rocks", "Asteroids", true)}</div>`
-      + (chess() ? `<div class="g"><div class="h">Chess</div>${item("add", "Add Bogey", add.on, add.note)}</div>` : "");
+    const match = (g && g.match) || { on: true }, add = (g && g.add) || { on: false, note: "4 Player online" };
+    const all = {
+      guide: out.length ? { act: "home", name: "Call them back", on: true, say: "They're out guiding you" } : { act: "guide", name: "Guide me", on: can, say: can ? "See where to start on this page" : free ? "No links in view" : "All flying" },
+      add: chess() && { act: "add", name: "Add Bogey", on: add.on, say: add.on ? "Takes the next open seat" : add.note },
+      match: { act: "match", name: "Chess vs Bogeys", short: "Chess", on: match.on, say: match.on ? "You and one Bogey against two" : match.note },
+      rocks: { act: "rocks", name: "Asteroids", on: true, say: "Three Bogeys, three lives" },
+    };
+    const order = (chess() ? ["add", "match", "guide", "rocks"] : ["guide", "match", "rocks"]).map((k) => all[k]);
+    const top = order.find((x) => x.on);
+    const rest = order.filter((x) => x !== top && (x.on || x === all.guide));   // off items stay out of the way, except Guide me, which every page has
+    const btn = (x, cls, inner) => `<button class="it ${cls}" type="button" role="menuitem" data-act="${x.act}"${x.on ? "" : ` disabled title="${x.say}"`}>${inner}</button>`;
+    const html = btn(top, "top", `<span><b>${top.name}</b><small>${top.say}</small></span>`) + `<div class="row">${rest.map((x) => btn(x, "", `<span>${x.short || x.name}</span>`)).join("")}</div>`;
     if (html !== drawn) { drawn = html; menu.innerHTML = html; }   // rebuilt only on a change, so a click never lands on a replaced button
   }
 
@@ -170,7 +184,24 @@ export function start() {
     try { sessionStorage.setItem(MATCH_KEY, "1"); } catch (e) {}
     if (chess()) window.dispatchEvent(new Event(MATCH_KEY)); else location.href = CHESS_PAGE;
   }
-  const rocks = () => import(new URL("./bogey-asteroids.js" + VERSION, import.meta.url).href).then((m) => m.play(() => box.focus({ preventScroll: true }))).catch((e) => console.warn("[bogeys] asteroids didn't load", e));
+  // asteroids: fly[i] = Bogey i has left its slot, so the box shows the lives you have left
+  function rocks() {
+    import(new URL("./bogey-asteroids.js" + VERSION, import.meta.url).href).then((m) => {
+      if (out.length) recall();
+      fly = [false, false, false]; draw();
+      m.play({
+        slot: home,
+        used: (i) => { fly[i] = true; draw(); },
+        refill: () => { fly = [false, false, false]; draw(); },
+        onExit: (ship) => {
+          const g = game(); fly = [false, false, false];
+          if (ship && !(g && g.out[ship.pad])) land(ship.pad, ship.x, ship.y, ship.ang); else draw();
+          setTimeout(() => { fly = null; draw(); }, 380);   // once the dark screen has faded
+          box.focus({ preventScroll: true });
+        },
+      });
+    }).catch((e) => { fly = null; draw(); console.warn("[bogeys] asteroids didn't load", e); });
+  }
 
   const shut = () => { if (open) { open = false; draw(); } };
   box.addEventListener("click", () => { open = !open; draw(); });
