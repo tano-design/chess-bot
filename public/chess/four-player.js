@@ -253,7 +253,7 @@ const css = (o) => `
   @keyframes f4-jet { to { transform: scaleX(.6); } }
   @media (prefers-reduced-motion: reduce) { .f4-cur .bob, .f4-cur .jet { animation: none; } }
   .f4-cur svg { display: block; width: 17px; height: 17px; color: var(--pink); }
-  .f4-cur span { position: absolute; left: 1px; top: 19px; white-space: nowrap; font: 700 11px/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--pink); text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg), 0 0 2px var(--bg); }
+  .f4-cur span { position: absolute; left: 18px; top: 0; white-space: nowrap; font: 700 11px/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--pink); text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg), 0 0 2px var(--bg); }
   .light .f4-cur svg, .light .f4-cur span { color: var(--pink-dark); }
   .f4-sq[data-fly] > svg { visibility: hidden; }
   .f4-seat .td { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--pink); display: none; }   /* takes no room unless it is showing, so the right padding matches the left (tano) */
