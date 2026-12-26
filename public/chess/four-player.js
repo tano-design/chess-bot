@@ -262,9 +262,7 @@ const css = (o) => `
   .f4-air .bay { display: flex; align-items: center; gap: 8px; align-self: stretch; padding: 0 12px; border-right: 1px solid var(--btn-line); }
   .f4-air .pad { position: relative; display: grid; place-items: center; width: 21px; height: 17px; }
   .f4-air .pad svg { width: 21px; height: 17px; transition: opacity .2s .9s; }
-  .f4-air .pad i { position: absolute; width: 9px; height: 9px; box-shadow: 0 0 0 1px var(--mute); opacity: 0; transition: opacity .2s; }
   .f4-air .out .pad svg { opacity: 0; transition: opacity .1s; }
-  .f4-air .out .pad i { opacity: 1; transition: opacity .2s .5s; }
   .f4-air .way { flex: 1; margin: 0 14px; border-top: 1px dashed var(--btn-line); }
   .f4-seat .td { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--pink); display: none; }   /* takes no room unless it is showing, so the right padding matches the left (tano) */
   .f4-seat.up .td { display: block; }
@@ -860,7 +858,7 @@ export function mount(o) {
   }
   // the runway sits under the board. Its pads are built once; draw() only updates them, so a returning Bogey can fade back in
   const airEl = document.createElement("div"); airEl.className = "f4-air"; airEl.hidden = true;
-  airEl.innerHTML = Array.from({ length: BOGEY_MAX }, (_, i) => `<span class="bay" role="img"><span aria-hidden="true">${i + 1}</span><span class="pad">${BOGEY_MARK}<i></i></span></span>`).join("") + `<span class="way"></span>`;
+  airEl.innerHTML = Array.from({ length: BOGEY_MAX }, (_, i) => `<span class="bay" role="img"><span aria-hidden="true">${i + 1}</span><span class="pad">${BOGEY_MARK}</span></span>`).join("") + `<span class="way"></span>`;
   box.after(airEl);
   const pads = [...airEl.querySelectorAll(".bay")];
   const flying = (k) => !!(online() && DESKTOP.matches && !st.over && seats[k] && seats[k].bot && seats[k].picked && !(st.out && st.out[k]));
@@ -874,7 +872,6 @@ export function mount(o) {
       b.classList.toggle("out", !!k && flying(k));
       const name = k ? NAME(k) : "Bogey-" + (foes + i - bots.length + 1);
       b.title = name; b.setAttribute("aria-label", k ? `${name}, ${C()[k][1]}` : `${name}, ready`);
-      b.querySelector(".pad i").style.background = k ? C()[k][0] : "";
     });
   }
   // each Bogey has a cursor on the board. It waits on the flight line, flies out to its seat once it has a difficulty, carries its
