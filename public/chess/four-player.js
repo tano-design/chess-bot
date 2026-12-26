@@ -241,10 +241,6 @@ const css = (o) => `
   .f4-seat .st ~ .f4-km, .f4-seat .clk ~ .f4-km, .f4-seat .btn ~ .f4-km { margin-left: .2rem; }
   /* Bogey difficulty: three buttons in a row, blinking a few times when the first Bogey sits down */
   .f4-bgl { position: absolute; pointer-events: none; z-index: 5; }
-  /* Ready, while the table waits on you: a slow grey pulse (tano 12-26) */
-  .btn.f4-pulse { animation: f4-pulse 1.3s ease-out infinite; }
-  @keyframes f4-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--strong) 55%, transparent); background-color: #a3a4a3; } 70%, 100% { box-shadow: 0 0 0 7px transparent; } }
-  @media (prefers-reduced-motion: reduce) { .btn.f4-pulse { animation: none; box-shadow: 0 0 0 2px var(--strong); } }
   .f4-cur, .f4-ghost { position: absolute; transition: left .45s cubic-bezier(.6,0,.2,1), top .45s cubic-bezier(.6,0,.2,1), opacity .3s; }
   .f4-ghost { width: calc(100% / 14); height: calc(100% / 14); transform: translate(-50%, -50%); }
   .f4-ghost svg { display: block; width: 100%; height: 100%; }
@@ -277,7 +273,7 @@ const css = (o) => `
   .f4-err:empty { display: none; }
   .f4-panel .row-btns { display: flex; flex-wrap: wrap; gap: 6px; }
   .f4-panel .row-btns .btn { flex: none; }
-  .f4-panel .row-btns .btn[data-act="leave"] { background: color-mix(in srgb, #767776 30%, transparent); color: var(--fg); }   /* leaving is the quiet choice */
+  .f4-panel .row-btns .btn[data-act="leave"] { background: transparent; box-shadow: inset 0 0 0 1px var(--mute); color: var(--fg); }   /* leaving is the quiet choice: hairline, no fill (tano 12-26) */
   .f4-panel .row-btns .btn[hidden] { display: none; }
   .f4-panel .caps .who { width: 8.6em; white-space: nowrap; }   /* fits the longest designation, "Wintermute-00" */
   .f4-panel .caps.ffa .who { width: 1.2em; }
@@ -544,7 +540,6 @@ export function mount(o) {
     tag.style.transform = `translate(${x}px, ${(mouse[1] - mid).toFixed(1)}px)`;
   };
   function nudge(on) {
-    btn("ready").classList.toggle("f4-pulse", on);
     if (on === !!nudgeT) return;
     clearInterval(nudgeT); nudgeT = null; nudgeOn = false;
     if (!on) { if (tag) { tag.remove(); mute.remove(); tag = mute = null; } return; }
