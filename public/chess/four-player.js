@@ -213,6 +213,9 @@ const css = (o) => `
   .f4-seat .sw { width: 12px; height: 12px; flex: none; box-shadow: 0 0 0 1px var(--mute); }
   .f4-seat > .sw { margin: 0 1px; }   /* its 1px outline sits outside the box: this keeps the visible left gap equal to the right one */
   .f4-seat .nm { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Monument carries tall space above its capitals, so trim each label to cap height and it centres on the icon and row (tano 12-26).
+     The matching padding / margin keeps descenders inside the ellipsis clip */
+  .f4-seat .nm, .f4-seat .st, .f4-seat .clk { line-height: 1.2; text-box: trim-both cap alphabetic; padding: .35em 0; margin-top: -.35em; margin-bottom: -.35em; }
   .f4-seat .st { font: 500 ${o.small}/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); white-space: nowrap; }
   .f4-seat .st.you { color: var(--pink); }
   /* chess clock: time left in each seat row; the ticking one is bright, yours goes pink under 30s */
