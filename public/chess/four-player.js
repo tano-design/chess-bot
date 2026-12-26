@@ -392,6 +392,7 @@ const css = (o) => `
   .f4-cmp .ct.off { fill: var(--mute); }
   .f4-cmp .ct.inf { font-size: 34px; }
   .f4-cmp .cl.hot { animation: f4-turn 0.9s steps(2, jump-none) infinite; }
+  .f4-cmp:has(.ct.low) :is(.ring, .tm) { animation: f4-turn 1.3s ease-in-out infinite; }   /* pulse only in the last 30s (tano 12-26) */
   /* local (tano, 2026-12-19): only with a clock. No marker, no turning: the board already turns to the player up, so the
      ring is just their color + time. It drains clockwise from 12 like a timer and fades over to the next player each turn */
   .f4-cmp.loc .gh, .f4-cmp.loc .mg, .f4-cmp.loc .trail { display: none; }
@@ -406,7 +407,7 @@ const css = (o) => `
   .f4-cmp .lock { animation: f4-lock .34s steps(1); }
   @keyframes f4-lock { 0% { opacity: .15; } 25% { opacity: 1; } 45% { opacity: .25; } 65% { opacity: 1; } 80% { opacity: .5; } 100% { opacity: 1; } }
   .f4-cmp.mine .ring { stroke: var(--ac); opacity: 1; }
-  @media (prefers-reduced-motion: reduce) { .f4-band .hz::before, .f4-band .hz.mine::after, .f4-cmp .cl.hot, .f4-cmp.swap svg { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .f4-band .hz::before, .f4-band .hz.mine::after, .f4-cmp:has(.ct.low) :is(.ring, .tm), .f4-cmp .cl.hot, .f4-cmp.swap svg { animation: none; } }
   @media (prefers-reduced-motion: reduce) { .f4-sq.f4win::after { animation: none; background: color-mix(in srgb, var(--pink) 45%, transparent); } }
 `;
 
