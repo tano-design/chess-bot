@@ -520,7 +520,7 @@ export function mount(o) {
   }
   // full table and you haven't tapped Ready: "Ready up" blinks beside the cursor anywhere on the page, in place of the square
   // names (tano 12-26). It goes on <body> so it isn't boxed into the board; it stops with the lobby, or when chess isn't on screen
-  let nudgeT = null, nudgeOn = false, mouse = null, tag = null, mute = null;
+  let nudgeT = null, nudgeOn = false, mouse = null, tag = null, mute = null, mid = null;
   const showing = () => box.isConnected && box.getClientRects().length > 0;
   const placeTag = () => {
     if (!tag) return;
@@ -530,18 +530,27 @@ export function mount(o) {
     mute.disabled = !up;   // the site cursor's own label (square names) is off only while ours is up
     if (!up) return;
     const w = tag.offsetWidth, x = mouse[0] + 18 + w > innerWidth ? mouse[0] - 18 - w : mouse[0] + 18;
-    tag.style.transform = `translate(${x}px, ${mouse[1]}px) translateY(-50%)`;
+    if (mid === null) {   // Monument doesn't sit mid-line, so centre the capitals themselves on the pointer
+      const probe = document.createElement("i"); probe.style.cssText = "display:inline-block;width:0;height:0;vertical-align:baseline";
+      tag.appendChild(probe);
+      const base = probe.getBoundingClientRect().top - tag.getBoundingClientRect().top; probe.remove();
+      const cs = getComputedStyle(tag), c = document.createElement("canvas").getContext("2d");
+      c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      mid = base - c.measureText("H").actualBoundingBoxAscent / 2;
+    }
+    tag.style.transform = `translate(${x}px, ${(mouse[1] - mid).toFixed(1)}px)`;
   };
   function nudge(on) {
     btn("ready").classList.toggle("f4-pulse", on);
     if (on === !!nudgeT) return;
     clearInterval(nudgeT); nudgeT = null; nudgeOn = false;
     if (!on) { if (tag) { tag.remove(); mute.remove(); tag = mute = null; } return; }
-    tag = document.createElement("div"); tag.textContent = "Ready up"; tag.setAttribute("aria-hidden", "true"); tag.setAttribute("data-f4-nudge", "");
-    tag.style.cssText = `position:fixed;left:0;top:0;z-index:2147483646;pointer-events:none;white-space:nowrap;text-transform:uppercase;letter-spacing:.04em;line-height:1;font-size:1.1rem;font-family:"ocr-a-std","OCR A Std","OCR-A","OCR A",ui-monospace,monospace;color:${getComputedStyle(pickEl).getPropertyValue("--pink").trim() || "#e58ff5"}`;
+    tag = document.createElement("div"); tag.textContent = "\u25b8 Ready up";   // styled like the site cursor's "\u25b8 VIEW" (tano 12-26)
+    mid = null; tag.setAttribute("aria-hidden", "true"); tag.setAttribute("data-f4-nudge", "");
+    tag.style.cssText = `position:fixed;left:0;top:0;z-index:2147483646;pointer-events:none;white-space:nowrap;text-transform:uppercase;line-height:1;font-size:1.1rem;font-family:"Monument Grotesk","Monument Grotesk Variable","ABC Monument Grotesk","Helvetica Neue",Helvetica,Arial,sans-serif;color:${getComputedStyle(pickEl).getPropertyValue("--pink").trim() || "#e58ff5"}`;
     mute = document.createElement("style"); mute.textContent = "#xh3 .xh-label { display: none !important; }";
     document.head.appendChild(mute); document.body.appendChild(tag);
-    nudgeT = setInterval(() => { nudgeOn = !nudgeOn; placeTag(); }, 600);
+    nudgeT = setInterval(() => { nudgeOn = !nudgeOn; placeTag(); }, 500);
     nudgeOn = true; placeTag();
   }
   const onMove = (e) => { mouse = [e.clientX, e.clientY]; placeTag(); };
@@ -1238,7 +1247,8 @@ export function mount(o) {
         sub.style.setProperty("--bt", (f.offsetTop + f.offsetHeight / 2) + "px"); sub.style.setProperty("--bb", (sub.clientHeight - l.offsetTop - l.offsetHeight / 2) + "px"); stems(sub, os); centreCaps(os); }
     }
     drawLevel();
-    nudge(!!(where === "online" && gid && !started && you && full() && seats[you] && !seats[you].ready));
+    nudge(!!(where === "online" && gid && !started && you && full() && seats[you] && !seats[you].ready
+      && !R.SEATS.some((k) => isBot(k) && !seats[k].picked)));   // not while a Bogey still needs a difficulty (tano 12-26)
     // activity: who joined, left or is ready (online only), newest first
     const WORD = { join: "joined", left: "left the table", gone: "dropped out, color is free", opened: "seat opened by the host", takeover: "took over", switch: "switched color", ready: "is ready", unready: "isn't ready", ffa: "switched to free for all", swapped: "traded colors (host)", teams: "switched to teams", kicked: "was kicked", clock: "changed the clock (host)", lobby: "took the table back to the lobby", bot: "is now a Bogey", botout: "Bogey removed" };
     feedEl.innerHTML = online() ? feed.slice().reverse().map((x) => `<span>${chip(x.s)} ${WORD[x.e] || ""}</span>`).join("") : "";
