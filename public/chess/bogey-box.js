@@ -37,8 +37,8 @@ const css = `
   .fly .pad.out polygon { stroke: rgba(230,141,249,.55); }
   .menu { position: absolute; right: 0; bottom: calc(100% + 6px); width: 232px; background: var(--bg); border: 1px solid var(--edge); }
   .menu[hidden] { display: none; }
-  .top { min-height: 60px; }
-  .top b { display: block; font: 500 15px/1 ${FONT}; margin-bottom: 7px; }
+  .it.top { min-height: 60px; }
+  .it.top b { display: block; font: 500 15px/1 ${FONT}; margin-bottom: 7px; }
   .row { display: flex; border-top: 1px solid var(--line); }
   .row .it { width: auto; flex: 1 1 auto; white-space: nowrap; }
   .row .it + .it { border-left: 1px solid var(--line); }
