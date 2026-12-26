@@ -51,7 +51,7 @@ const PAUSE_ICON = '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden=
 const PLAY_ICON = '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 1 L11 6 L3 11 Z" fill="currentColor"/></svg>';
 const LEVEL_NAMES = { rookie: "Rookie", veteran: "Veteran", ace: "Ace" };   // Bogey difficulty (same keys as lib/four-table.js)
 const BOGEY_MAX = 3;
-const BOGEY_MARK = '<svg viewBox="-8 -9 18 18" aria-hidden="true"><polygon points="-7,-8 9,0 -7,8" fill="currentColor"/></svg>';   // the Bogey: the pink triangle from the site's Bogeys
+const BOGEY_MARK = '<svg viewBox="-8 -9 22 18" aria-hidden="true"><polygon points="-7,-8 13,0 -7,8" fill="currentColor"/></svg>';   // the Bogey: the pink triangle from the site's Bogeys
 const DOTS = '<svg viewBox="0 0 14 4" aria-hidden="true"><circle cx="2" cy="2" r="1.6" fill="currentColor"/><circle cx="7" cy="2" r="1.6" fill="currentColor"/><circle cx="12" cy="2" r="1.6" fill="currentColor"/></svg>';
 const OUT_WORD = { mate: "Mated", stalemate: "Stuck", resign: "Resigned", kingtaken: "King taken", kicked: "Kicked", time: "Time" };   // piece outline, same as the 2 player board
 // names: random callsigns per table (R.CALLSIGNS, tano). Teams: call[0] = S + N, call[1] = W + E. Free for all: call[i] = seat SEATS[i]
@@ -243,17 +243,17 @@ const css = (o) => `
   .f4-cur, .f4-ghost { position: absolute; transition: left .45s cubic-bezier(.6,0,.2,1), top .45s cubic-bezier(.6,0,.2,1), opacity .3s; }
   .f4-ghost { width: calc(100% / 14); height: calc(100% / 14); transform: translate(-50%, -50%); }
   .f4-ghost svg { display: block; width: 100%; height: 100%; }
-  .f4-cur { width: 17px; height: 17px; transform: translate(-6px, -8.5px); }   /* the middle of the triangle sits on the point */
+  .f4-cur { width: 21px; height: 17px; transform: translate(-7.2px, -8.5px); }   /* the middle of the triangle sits on the point */
   .f4-cur .bob { animation: f4-bob 1.7s ease-in-out infinite alternate; }
   .f4-cur.thrust .bob { animation-play-state: paused; }
   @keyframes f4-bob { from { transform: translate(0, 2px); } to { transform: translate(1px, -3px); } }
-  .f4-cur .nose { position: relative; width: 17px; height: 17px; transform-origin: 6px 8.5px; transition: transform .22s ease-out; }
-  .f4-cur .jet { position: absolute; right: 15px; top: 6px; width: 18px; height: 5px; opacity: 0; transform-origin: right; background: linear-gradient(to left, var(--pink), transparent); clip-path: polygon(0 50%, 100% 0, 100% 100%); }
+  .f4-cur .nose { position: relative; width: 21px; height: 17px; transform-origin: 7.2px 8.5px; transition: transform .22s ease-out; }
+  .f4-cur .jet { position: absolute; right: 19px; top: 6px; width: 18px; height: 5px; opacity: 0; transform-origin: right; background: linear-gradient(to left, var(--pink), transparent); clip-path: polygon(0 50%, 100% 0, 100% 100%); }
   .f4-cur.thrust .jet { opacity: 1; animation: f4-jet .11s steps(2) infinite; }
   @keyframes f4-jet { to { transform: scaleX(.6); } }
   @media (prefers-reduced-motion: reduce) { .f4-cur .bob, .f4-cur .jet { animation: none; } }
-  .f4-cur svg { display: block; width: 17px; height: 17px; color: var(--pink); }
-  .f4-cur span { position: absolute; left: 1px; top: 19px; white-space: nowrap; font: 700 11px/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--pink); text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg), 0 0 2px var(--bg); }
+  .f4-cur svg { display: block; width: 21px; height: 17px; color: var(--pink); }
+  .f4-cur span { position: absolute; left: 1px; bottom: 19px; white-space: nowrap; font: 700 11px/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--pink); text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg), 0 0 2px var(--bg); }
   .light .f4-cur svg, .light .f4-cur span { color: var(--pink-dark); }
   .f4-sq[data-fly] > svg { visibility: hidden; }
   .f4-seat .td { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--pink); display: none; }   /* takes no room unless it is showing, so the right padding matches the left (tano) */
