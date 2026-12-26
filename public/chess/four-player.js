@@ -241,16 +241,10 @@ const css = (o) => `
   /* Bogey difficulty: three buttons in a row, blinking a few times when the first Bogey sits down */
   .f4-lvl { border: 1px solid var(--btn-line); }
   .f4-lvl[hidden] { display: none; }
-  .f4-lvl .h { padding: .7rem .8rem .55rem; font-size: 1rem; font-weight: 500; line-height: 1.1; color: var(--strong); }   /* same type as the Clock row */
-  .f4-lvl .r { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 0 6px 6px; }
-  .f4-lvl .r button { all: unset; box-sizing: border-box; text-align: center; padding: .45rem 0; font-size: ${o.small}; font-weight: 500; line-height: 1.1; cursor: pointer; box-shadow: inset 0 0 0 1px var(--btn-line); color: var(--mute); }   /* seat button size */
-  .f4-lvl .r button[aria-pressed="true"] { color: var(--pink); box-shadow: inset 0 0 0 1.5px var(--pink); }
-  .light .f4-lvl .r button[aria-pressed="true"] { color: var(--pink-dark); box-shadow: inset 0 0 0 1.5px var(--pink-dark); }
-  .f4-lvl .r button:disabled { cursor: default; }
-  .f4-lvl .r button:focus-visible { outline: 2px solid var(--pink); }
-  .f4-lvl.new { animation: f4-lvl .5s steps(1, end) 5; }
-  @keyframes f4-lvl { 50% { border-color: var(--pink); background: color-mix(in srgb, var(--pink) 22%, transparent); } }
-  @media (prefers-reduced-motion: reduce) { .f4-lvl.new { animation: none; border-color: var(--pink); } }
+  .f4-lvl .h { padding: .7rem .8rem .8rem; font-size: 1rem; font-weight: 500; line-height: 1.1; color: var(--strong); }   /* same type as the Clock row */
+  .f4-lvl .seg { width: auto; padding: 0 6px 6px; }
+  .f4-lvl .seg button { flex: 1; }
+  .f4-lvl .seg button:disabled[aria-pressed="true"] { opacity: 1; }
   .f4-bgl { position: absolute; pointer-events: none; z-index: 5; }
   .f4-cur, .f4-ghost { position: absolute; transition: left .45s cubic-bezier(.6,0,.2,1), top .45s cubic-bezier(.6,0,.2,1), opacity .3s; }
   .f4-ghost { width: calc(100% / 14); height: calc(100% / 14); transform: translate(-50%, -50%); }
@@ -578,7 +572,7 @@ export function mount(o) {
     <div class="f4-err"></div>
     <div class="f4-invite" hidden><input class="lnk" type="text" readonly spellcheck="false" aria-label="Invite link"><button class="btn" type="button" data-act="copy"><span class="t">Copy invite</span></button></div>
     <div class="f4-clock" hidden><div class="mode-list f4-slist"><button type="button" class="mode-opt f4-wopt f4-cw" aria-expanded="false"><span class="nm">Clock<span class="f4-rv"><span class="v"></span><svg class="f4-chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.25L5 6.75L8.5 3.25" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="square"/></svg></span></span></button><div class="f4-sub f4-csub" hidden>${["5+3", "10+5", "15+10", "off"].map((k) => `<button type="button" class="mode-opt f4-ropt f4-copt" data-tc="${k}"><span class="nm">${CLOCK_NAME(k)}</span><span class="ck" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M1.8 5.2L4 7.3L8.3 2.8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="square"/></svg></span></button>`).join("")}</div></div></div>
-    <div class="f4-lvl" hidden><div class="h" id="f4-lvl-h">Bogey difficulty</div><div class="r" role="group" aria-labelledby="f4-lvl-h">${Object.keys(LEVEL_NAMES).map((k) => `<button type="button" data-level="${k}">${LEVEL_NAMES[k]}</button>`).join("")}</div></div>
+    <div class="f4-lvl" hidden><div class="h" id="f4-lvl-h">Bogey difficulty</div><div class="seg" role="group" aria-labelledby="f4-lvl-h">${Object.keys(LEVEL_NAMES).map((k) => `<button type="button" data-level="${k}"><span class="t">${LEVEL_NAMES[k]}</span></button>`).join("")}</div></div>
     <div class="f4-seats"></div>
     <div class="f4-feed" aria-live="polite"></div>
     <div class="row-btns">
@@ -1162,7 +1156,6 @@ export function mount(o) {
     }
     // Bogey difficulty: shows in the lobby once one is seated; the host picks, everyone sees it
     const lvlEl = panel.querySelector(".f4-lvl"), showLvl = !!(where === "online" && gid && !started && R.SEATS.some((k) => seats[k] && seats[k].bot));
-    if (showLvl && lvlEl.hidden) { lvlEl.classList.remove("new"); void lvlEl.offsetWidth; lvlEl.classList.add("new"); }
     lvlEl.hidden = !showLvl;
     lvlEl.querySelectorAll("[data-level]").forEach((b) => { b.setAttribute("aria-pressed", String(b.dataset.level === level)); b.disabled = !host; });
     // activity: who joined, left or is ready (online only), newest first
