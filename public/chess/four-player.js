@@ -76,6 +76,8 @@ const LOCAL_KEY = "tanomate-4p-local", PREF_KEY = "tanomate-4p";
 const PIECE_PAD = 60;
 // how a game ends (tano 12-26): the beaten king blinks, its team fades to grey, the winners' king squares blink pink, then the card
 const LOSE_BLINK_MS = 280, LOSE_BLINKS = 4, FADE_MS = 800, OVER_PAUSE_MS = 1000;
+const PASS_MS = 1500;   // the winning Bogeys' flyover, after the kings blink
+const BINGO_AT = 4;   // a Bogey down to this many pieces (king included) flies on its last fuel
 
 const css = (o) => `
   .wrap .f4-panel > *, .wrap .f4-mv > * { order: 0; }
@@ -269,6 +271,26 @@ const css = (o) => `
   .f4-cur svg { display: block; width: 21px; height: 17px; color: var(--pink); }
   .f4-cur span { position: absolute; left: 1px; bottom: 19px; white-space: nowrap; font: 700 11px/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--pink); text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg), 0 0 2px var(--bg); }
   .light .f4-cur svg, .light .f4-cur span { color: var(--pink-dark); }
+  /* event moves: one short move and one HUD word each (tano 12-26) */
+  .f4-cur span.hud { animation: f4-hud .32s steps(1, end) 4; }
+  @keyframes f4-hud { 50% { opacity: .15; } }
+  .f4-cur.evade:not(.thrust) .bob { animation: f4-jink .5s ease-in-out infinite alternate !important; }
+  @keyframes f4-jink { 0% { transform: translate(-8px, 2px); } 45% { transform: translate(7px, -3px); } 60% { transform: translate(-3px, -1px); } 100% { transform: translate(9px, 3px); } }
+  .f4-cur.cover:not(.thrust) .bob { width: 21px; height: 17px; transform-origin: 7.2px 8.5px; animation: f4-orbit 2.6s linear infinite !important; }
+  .f4-cur.cover:not(.thrust) span { transform-origin: 6.2px calc(100% + 10.5px); animation: f4-level 2.6s linear infinite; }
+  @keyframes f4-orbit { from { transform: rotate(0deg) translateY(calc(var(--sq, 40px) * -.85)); } to { transform: rotate(360deg) translateY(calc(var(--sq, 40px) * -.85)); } }
+  @keyframes f4-level { from { transform: rotate(0deg); } to { transform: rotate(-360deg); } }
+  .f4-cur.bingo svg { animation: f4-bingo 2.8s steps(1, end) infinite; }
+  @keyframes f4-bingo { 0%, 84%, 92% { opacity: 1; } 80%, 88%, 96% { opacity: .3; } }
+  .f4-cur.limp .nose { animation: f4-limp .4s ease-in-out infinite alternate; }
+  @keyframes f4-limp { from { translate: 0 -2px; } to { translate: 0 4px; } }
+  .f4-lock { position: absolute; width: calc(100% / 14); height: calc(100% / 14); transform: translate(-50%, -50%); color: var(--pink); }
+  .light .f4-lock { color: var(--pink-dark); }
+  .f4-lock::before { content: ""; position: absolute; inset: 0; animation: f4-lock .42s cubic-bezier(.2,.8,.2,1);
+    background: linear-gradient(currentColor 0 0) 0 0 / 28% 2px, linear-gradient(currentColor 0 0) 0 0 / 2px 28%, linear-gradient(currentColor 0 0) 100% 0 / 28% 2px, linear-gradient(currentColor 0 0) 100% 0 / 2px 28%,
+      linear-gradient(currentColor 0 0) 0 100% / 28% 2px, linear-gradient(currentColor 0 0) 0 100% / 2px 28%, linear-gradient(currentColor 0 0) 100% 100% / 28% 2px, linear-gradient(currentColor 0 0) 100% 100% / 2px 28%; background-repeat: no-repeat; }
+  @keyframes f4-lock { from { transform: scale(2.4); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .f4-cur *, .f4-lock::before { animation: none !important; } }
   .f4-sq[data-fly] > svg { visibility: hidden; }
   /* the runway: the last row of the player list (tano 12-26). The Bogeys wait on the right, nose to the board; click one to add it */
   .f4-air { position: relative; display: flex; align-items: center; gap: .55rem; height: 2.6rem; padding: 0 .8rem; box-sizing: border-box; border: 1px solid var(--btn-line); border-top: 0; font: 500 ${o.small}/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
@@ -743,7 +765,7 @@ export function mount(o) {
   let rv = null;   // looking back through a finished game: how many moves are on the board (null = the final position)
   let goClosed = null, goT = null;   // game over card: the game it was closed for
   let kick = null, kickEnd = 0, kickRes = null, kickResEnd = 0, spared = [], kMenu = null, kickKey = "", kickT = null;
-  let host = false, started = false, first = "S", startAt = 0, tickT = null, feed = [], seenOver = null, winSqs = [], loseSq = "", landAt = 0, loseEnd = 0, fadeEnd = 0, glitchEnd = 0, winUntil = 0;   // game end: last move lands, beaten king blinks, its team fades, winning kings blink, card
+  let host = false, started = false, first = "S", startAt = 0, tickT = null, feed = [], seenOver = null, winSqs = [], loseSq = "", landAt = 0, loseEnd = 0, fadeEnd = 0, glitchEnd = 0, passEnd = 0, winUntil = 0;   // game end: last move lands, beaten king blinks, its team fades, winning kings blink, card
   let liveApi = o.api4p || "";
   try { const t = localStorage.getItem("tanomate-4p-api"); if (t !== null) liveApi = t; } catch (e) {}
   liveApi = liveApi.replace(/\/+$/, "");
@@ -931,7 +953,11 @@ export function mount(o) {
     const i0 = you ? R.SEATS.indexOf(you) + 1 : 0;
     return [0, 1, 2, 3].map((i) => R.SEATS[(i0 + i) % 4]).find((k) => seats[k] && !seats[k].taken && !(st.out && st.out[k])) || null;
   };
-  const flying = (k) => !!(online() && DESKTOP.matches && (!st.over || Date.now() < glitchEnd) && seats[k] && seats[k].bot && seats[k].picked && !(st.out && st.out[k]));
+  // after a game everyone lands once the kings have blinked; the winning side's Bogeys stay up for their pass
+  const winSeats = () => { const ov = st.over; return !ov ? [] : ov.result === "ffa" ? [ov.winner] : ov.winners || (ov.loser ? R.SEATS.filter((s) => R.TEAM[s] !== R.TEAM[ov.loser]) : []); };
+  const upNow = (k) => !st.over || Date.now() < (winSeats().includes(k) ? passEnd : glitchEnd);
+  const away = new Set();   // knocked out, still limping home: its pad stays empty
+  const flying = (k) => !!(online() && DESKTOP.matches && upNow(k) && seats[k] && seats[k].bot && seats[k].picked && !(st.out && st.out[k]));
   const botSeats = () => R.SEATS.filter((k) => seats[k] && seats[k].bot).sort((a, b) => seats[a].bot - seats[b].bot);
   function drawAir(show) {
     airEl.hidden = !show;
@@ -939,7 +965,7 @@ export function mount(o) {
     const bots = show ? botSeats() : [], next = nextSeat();
     pads.forEach((b, i) => {
       const k = bots[i];
-      b.classList.toggle("out", !!k && flying(k));
+      b.classList.toggle("out", !!k && (flying(k) || away.has(k)));
       b.classList.toggle("ally", !!k && ally(k));
       b.disabled = !!k || !next;
       b.title = k ? NAME(k) : next ? "Add a Bogey" : "Bogey, ready";
@@ -952,8 +978,8 @@ export function mount(o) {
   // each Bogey has a cursor on the board. It waits on the flight line, flies out to its seat once it has a difficulty, carries its
   // pieces on its turn, and flies home when it is removed, knocked out or the game ends
   function flyBogeys(rot, mv) {
-    const show = online() && DESKTOP.matches, on = show && (!st.over || Date.now() < glitchEnd);
-    const list = on ? R.SEATS.filter((k) => seats[k] && seats[k].bot && seats[k].picked && !(st.out && st.out[k])) : [];
+    const show = online() && DESKTOP.matches, calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const list = show ? R.SEATS.filter(flying) : [];
     if (show) Object.assign(bgl.style, { left: boardEl.offsetLeft + "px", top: boardEl.offsetTop + "px", width: boardEl.offsetWidth + "px", height: boardEl.offsetHeight + "px" });
     const turns = ((Math.round(-rot / 90) % 4) + 4) % 4;
     const spot = (r, c) => { for (let i = 0; i < turns; i++) [r, c] = [13 - c, r]; return [r, c]; };
@@ -968,9 +994,13 @@ export function mount(o) {
     flySpot = spot;
     for (const k in curs) {
       if (list.includes(k)) continue;
-      const cu = curs[k]; delete curs[k]; clearTimeout(cu.wT); dropBogey(cu);
+      const out = show && st.out && st.out[k];
+      if (out && (holding() || Date.now() < landAt)) continue;   // the move that beat it is still in the air
+      const cu = curs[k]; delete curs[k]; clearTimeout(cu.wT); clearTimeout(cu.sayT); dropBogey(cu); cu.el.classList.remove("evade", "cover", "bingo");
       if (!show) { cu.el.remove(); continue; }
-      const from = spot(...(cu.at || cu.home)), off = end(from), to = dock(cu.slot, off);
+      if (out && !calm) { eject(k, cu, end(posOf(cu)), dock(cu.slot, posOf(cu))); continue; }
+      cu.el.querySelector("span").textContent = NAME(k);
+      const from = posOf(cu), off = end(from), to = dock(cu.slot, off);
       aim(cu, from, off); put(cu.el, off);   // land at the far end, then taxi back to its pad
       setTimeout(() => { aim(cu, off, to); put(cu.el, to); }, 480);
       setTimeout(() => cu.el.remove(), 980);
@@ -987,19 +1017,30 @@ export function mount(o) {
         cu = curs[k] = { el, home: roam(k), wT: 0, at: null, ghost: null, cell: null, t: [] };
         put(el, dock(i, spot(...cu.home))); void el.offsetWidth; cu.taxi = true; patrol(k, 1300 + Math.random() * 1500);
       }
-      cu.el.querySelector("span").textContent = NAME(k); cu.el.classList.toggle("ally", ally(k));
-      const at = spot(...(cu.at || cu.home));
-      cu.slot = i;
+      cu.el.classList.toggle("ally", ally(k)); cu.slot = i;
+      mood(k, cu, calm);
+      const at = spot(...(cu.guard || cu.at || cu.home));
       if (!(mv && mv.seat === k && mv.from) && !cu.ghost && !(cu.taxi && !launch)) {
         if (launch) {   // taxi down the runway, then take off for its seat
           const pad = dock(i, at), off = end(at);
           aim(cu, pad, off); put(cu.el, off);
           cu.t = [setTimeout(() => { aim(cu, off, at); put(cu.el, at); }, 480), setTimeout(() => dropBogey(cu), 980)];
-        } else put(cu.el, at);
+        } else {
+          if (cu.moved) { aim(cu, posOf(cu), at); cu.t.push(setTimeout(() => dropBogey(cu), 460)); }   // off to cover the king, or back again
+          put(cu.el, at);
+        }
       }
+      cu.moved = false;
     });
+    // lock-on brackets stay on a king while it is in check
+    for (const s in locks) {
+      const kg = show && (st.over ? Date.now() < loseEnd : R.inCheck(st, s) || holding()) && R.kingOf(st, s);
+      if (kg) put(locks[s], spot(...kg)); else { locks[s].remove(); delete locks[s]; }
+    }
+    // you took a queen or a rook: your Friendly dips its wings
+    if (mv && mv.cap && !calm && !gone(mv.cap.s) && (mv.cap.t === "q" || mv.cap.t === "r")) { const f = partner(mv.seat); if (curs[f] && ally(f) && !curs[f].taxi) { say(f, "Salute", 1500); show1(curs[f], "dip"); } }
     const cu = mv && mv.from && curs[mv.seat];
-    if (!cu || matchMedia("(prefers-reduced-motion: reduce)").matches) { if (cu && mv) cu.at = mv.to; return; }
+    if (!cu || calm) { if (cu && mv) cu.at = mv.to; return; }
     dropBogey(cu);
     const cell = cells[mv.to[0] * 14 + mv.to[1]].el, ghost = document.createElement("div");
     ghost.className = "f4-ghost"; ghost.innerHTML = pieceSvg(mv.seat, mv.piece, 0, false);
@@ -1008,26 +1049,101 @@ export function mount(o) {
       const v = document.createElement("div"); v.className = "f4-ghost"; v.innerHTML = pieceSvg(mv.cap.s, mv.cap.t, 0, gone(mv.cap.s));
       put(v, spot(...mv.to)); bgl.insertBefore(v, ghost); cu.victim = v;
     }
-    const prev = cu.at;
+    const was = posOf(cu); cu.guard = null;
     cell.dataset.fly = "1"; cu.ghost = ghost; cu.cell = cell; cu.at = mv.to; clearTimeout(cu.wT);
     put(cu.el, spot(...mv.from));
-    // nose toward where it's headed, jet on; it levels out on arrival and now and then shows off
-    aim(cu, spot(...(prev || cu.home)), spot(...mv.from));
+    // nose toward where it's headed, jet on; it levels out on arrival. A take is a victory roll, a check locks on to the king
+    aim(cu, was, spot(...mv.from));
     cu.t = [setTimeout(() => { aim(cu, spot(...mv.from), spot(...mv.to)); put(ghost, spot(...mv.to)); put(cu.el, spot(...mv.to)); }, 480),
-      setTimeout(() => { dropBogey(cu); trick(cu.el); if (mv.cap) takeFx(mv.to, mv.cap, rot); }, FLY_MS)];
+      setTimeout(() => {
+        dropBogey(cu);
+        if (mv.cap) { takeFx(mv.to, mv.cap, rot); show1(cu, "roll"); say(mv.seat, "Splash", 1400); }
+        const hit = R.SEATS.filter((s) => (st.ffa ? s !== mv.seat : R.TEAM[s] !== R.TEAM[mv.seat]) && !(mv.prev && R.inCheck(mv.prev, s)) && R.inCheck(st, s));
+        for (const s of hit) {
+          if (locks[s]) locks[s].remove();
+          const el = locks[s] = document.createElement("div"); el.className = "f4-lock"; put(el, spot(...R.kingOf(st, s))); bgl.insertBefore(el, bgl.firstChild);
+        }
+        if (hit.length) say(mv.seat, "Lock", 1700);
+      }, FLY_MS)];
+  }
+  // ── event moves ──
+  const locks = {};
+  let scrambled = false;
+  // where a Bogey is on screen right now, in board squares (also halfway through a flight)
+  const posOf = (cu) => [cu.el.offsetTop / (bgl.clientHeight || 1) * 14 - .5, cu.el.offsetLeft / (bgl.clientWidth || 1) * 14 - .5];
+  const putAt = (cu, [r, c], ms, ease) => { cu.el.style.transitionDuration = `${ms}ms, ${ms}ms, .3s`; cu.el.style.transitionTimingFunction = ease || ""; cu.el.style.left = (c + .5) / .14 + "%"; cu.el.style.top = (r + .5) / .14 + "%"; };
+  // its label: a HUD word for a moment, else what it is busy with, else its name
+  function label(k, cu) {
+    const w = cu.word || (cu.evade ? "Evade" : cu.guard ? "Defend" : ""), el = cu.el.querySelector("span"), t = w || NAME(k);
+    if (el.textContent === t) return;
+    el.textContent = t; el.classList.remove("hud");
+    if (w) { void el.offsetWidth; el.classList.add("hud"); }
+  }
+  function say(k, word, ms) {
+    const cu = curs[k]; if (!cu) return;
+    cu.word = word; clearTimeout(cu.sayT); label(k, cu);
+    cu.sayT = setTimeout(() => { cu.word = ""; if (alive && curs[k] === cu) label(k, cu); }, ms);
+  }
+  // what the position asks of it: its own king in check, your king in check (Friendly), or nearly out of pieces
+  function mood(k, cu, calm) {
+    if (!calm && !holding()) {
+      const live = started && !st.over && !cu.taxi, evade = live && R.inCheck(st, k);
+      const vip = partner(k), guard = live && !evade && ally(k) && R.inCheck(st, vip) ? R.kingOf(st, vip) : null;
+      if ((guard || "") + "" !== (cu.guard || "") + "") { cu.guard = guard; cu.moved = true; }
+      cu.evade = evade;
+      let n = 0;
+      if (started && !st.over) for (const row of st.board) for (const p of row) if (p && p.s === k && !p.dead) n++;
+      const low = n > 0 && n <= BINGO_AT;
+      if (low && !cu.bingo) say(k, "Bingo", 1700);
+      cu.bingo = low;
+    }
+    const c = cu.el.classList;
+    c.toggle("evade", !!cu.evade); c.toggle("cover", !!cu.guard); c.toggle("bingo", !!cu.bingo);
+    cu.el.style.setProperty("--sq", bgl.clientWidth / 14 + "px");
+    label(k, cu);
+  }
+  // roll = victory roll, dip = wings left and right
+  function show1(cu, kind) {
+    const nose = cu.el.querySelector(".nose"); if (!nose.animate) return;
+    const f = kind === "roll" ? [1, -1, 1, -1, 1].map((y) => ({ transform: `scaleY(${y})` })) : [0, -32, 32, -32, 32, 0].map((a) => ({ transform: `rotate(${a}deg)` }));
+    nose.animate(f, { duration: kind === "roll" ? 700 : 1100, easing: "ease-in-out" });
+  }
+  // knocked out: it spins where it is, then limps home with no jet
+  function eject(k, cu, off, pad) {
+    const el = cu.el, tag = el.querySelector("span");
+    away.add(k); tag.textContent = "Eject"; tag.classList.remove("hud"); void tag.offsetWidth; tag.classList.add("hud");
+    const nose = el.querySelector(".nose"); if (nose.animate) nose.animate([{ transform: "rotate(0deg)" }, { transform: "rotate(1080deg)" }], { duration: 1000, easing: "cubic-bezier(.2,.6,.4,1)" });
+    setTimeout(() => { el.classList.add("limp"); aim(cu, posOf(cu), off); el.classList.remove("thrust"); putAt(cu, off, 1700, "linear"); }, 1050);
+    setTimeout(() => { tag.textContent = ""; aim(cu, off, pad); el.classList.remove("thrust"); putAt(cu, pad, 700, "linear"); }, 2760);
+    setTimeout(() => { away.delete(k); if (alive) draw(); }, 2600);   // the pad fades back in just as it gets there
+    setTimeout(() => el.remove(), 3500);
+  }
+  // the countdown: the Bogeys that are out meet in the middle, then break off to their own sides
+  function scramble() {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const ks = Object.keys(curs), n = ks.length;
+    ks.forEach((k, i) => {
+      const cu = curs[k], mid = [6.5 + (i - (n - 1) / 2) * 1.1, 6.5 - (n === 3 && i !== 1 ? .8 : 0)];
+      dropBogey(cu); clearTimeout(cu.wT); cu.taxi = true; say(k, "Scramble", 1700);
+      aim(cu, posOf(cu), mid); putAt(cu, mid, 750);
+      cu.t = [setTimeout(() => { cu.el.classList.remove("thrust"); cu.el.querySelector(".nose").style.transform = ""; }, 760),
+        setTimeout(() => { cu.home = roam(k); const to = flySpot(...cu.home); aim(cu, mid, to); putAt(cu, to, 700); }, 1350 + i * 140),
+        setTimeout(() => { dropBogey(cu); if (curs[k] === cu && !cu.at) patrol(k, 900 + Math.random() * 1500); }, 2080 + i * 140)];
+    });
+  }
+  // the winning side's Bogeys cross the board, side by side when there are two
+  function victoryPass() {
+    const ks = Object.keys(curs).filter((k) => winSeats().includes(k)), n = ks.length;
+    ks.forEach((k, i) => {
+      const cu = curs[k], r = 6.5 + (i - (n - 1) / 2) * 1.5, a = [r, .2], z = [r, 13.4];
+      dropBogey(cu); clearTimeout(cu.wT); cu.taxi = true;
+      aim(cu, posOf(cu), a); putAt(cu, a, 480);
+      cu.t = [setTimeout(() => { aim(cu, a, z); putAt(cu, z, 900, "cubic-bezier(.4,0,.8,1)"); }, 500)];
+    });
   }
   function aim(cu, from, to) {
     cu.el.classList.add("thrust");
     cu.el.querySelector(".nose").style.transform = `rotate(${Math.round(Math.atan2(to[0] - from[0], to[1] - from[1]) * 180 / Math.PI)}deg)`;
-  }
-  // tricks: a barrel roll, a spin or a loop, about one landing in three
-  function trick(el) {
-    if (Math.random() > .35 || !el.animate) return;
-    const nose = el.querySelector(".nose"), loop = [];
-    for (let i = 0; i <= 12; i++) { const a = i / 12 * 2 * Math.PI; loop.push({ transform: `translate(${(Math.sin(a) * 14).toFixed(1)}px, ${((Math.cos(a) - 1) * 14).toFixed(1)}px) rotate(${-i * 30}deg)` }); }
-    const moves = [[{ transform: "scaleY(1)" }, { transform: "scaleY(-1)" }, { transform: "scaleY(1)" }, { transform: "scaleY(-1)" }, { transform: "scaleY(1)" }],
-      [{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }], loop];
-    nose.animate(moves[Math.floor(Math.random() * moves.length)], { duration: 700, easing: "ease-in-out" });
   }
   // before its first move a Bogey patrols its own side: a random start, then it keeps drifting to new spots at its own pace (tano 12-26)
   let flySpot = null;
@@ -1036,19 +1152,19 @@ export function mount(o) {
     const cu = curs[k]; clearTimeout(cu.wT);
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     cu.wT = setTimeout(() => {
-      if (!alive || curs[k] !== cu || cu.at) return;   // it has a piece to follow now
-      if (!cu.ghost && !cu.taxi && !document.hidden) {
+      if (!alive || curs[k] !== cu || cu.at || st.over) return;   // it has a piece to follow now
+      if (!cu.ghost && !cu.taxi && !cu.guard && !document.hidden) {
         const from = flySpot(...cu.home); cu.home = roam(k);
         const to = flySpot(...cu.home), far = Math.hypot(to[0] - from[0], to[1] - from[1]), ms = Math.round(500 + far * 170);
         cu.el.style.transitionDuration = `${ms}ms, ${ms}ms, .3s`;
         aim(cu, from, to); cu.el.style.left = (to[1] + .5) / .14 + "%"; cu.el.style.top = (to[0] + .5) / .14 + "%";
-        cu.t.push(setTimeout(() => { dropBogey(cu); trick(cu.el); }, ms));
+        cu.t.push(setTimeout(() => dropBogey(cu), ms));
       }
       patrol(k, 1800 + Math.random() * 3400);
     }, wait);
   }
   function dropBogey(cu) {
-    cu.el.style.transitionDuration = "";
+    cu.el.style.transitionDuration = cu.el.style.transitionTimingFunction = "";
     cu.t.forEach(clearTimeout); cu.t = []; cu.taxi = false;
     if (cu.ghost) { cu.ghost.remove(); cu.ghost = null; }
     if (cu.victim) { cu.victim.remove(); cu.victim = null; }
@@ -1564,6 +1680,8 @@ export function mount(o) {
     draw();
     drawKick();
     if (startAt) countdown();
+    if (!startAt || st.history.length) scrambled = false;
+    else if (!scrambled && !firstLoad) { scrambled = true; scramble(); }   // once per start
     kickedOut();
   }
   // kicked: once everyone has seen the KICKED card, you're taken off the table and this link won't let you back in (tano)
@@ -1662,10 +1780,10 @@ export function mount(o) {
   function gameEnd(firstLoad) {
     const key = st.over ? gid + ":" + st.history.length + ":" + first : null;
     if (st.over && key === seenOver) return;
-    seenOver = key; winSqs = []; loseSq = ""; landAt = loseEnd = fadeEnd = glitchEnd = winUntil = 0;
+    seenOver = key; winSqs = []; loseSq = ""; landAt = loseEnd = fadeEnd = glitchEnd = passEnd = winUntil = 0;
     if (!st.over || firstLoad) return;
     const ov = st.over, lh = st.history[st.history.length - 1], calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const ws = ov.result === "ffa" ? [ov.winner] : ov.winners || (ov.loser ? R.SEATS.filter((s) => R.TEAM[s] !== R.TEAM[ov.loser]) : []);
+    const ws = winSeats();
     const king = (s) => { const k = s && R.kingOf(st, s); return k ? k + "" : ""; };
     winSqs = ws.map(king).filter(Boolean);
     loseSq = !st.ffa && ws.length ? king(ov.loser) : "";
@@ -1673,9 +1791,11 @@ export function mount(o) {
     loseEnd = landAt + (loseSq ? LOSE_BLINK_MS * LOSE_BLINKS : 0);
     fadeEnd = loseEnd + (!st.ffa && ws.length && !calm ? FADE_MS : 0);
     glitchEnd = fadeEnd + (winSqs.length ? o.winMs * o.winTimes + 60 : 0);
-    winUntil = glitchEnd + OVER_PAUSE_MS;
+    const pass = !calm && Object.keys(curs).some((k) => ws.includes(k));
+    passEnd = glitchEnd + (pass ? PASS_MS : 0);
+    winUntil = pass ? passEnd + 400 : glitchEnd + OVER_PAUSE_MS;
     const at = (t, f) => setTimeout(() => { if (alive && seenOver === key) { draw(); if (f) f(); } }, Math.max(0, t - Date.now()) + 10);
-    at(landAt); at(loseEnd); at(glitchEnd);
+    at(landAt); at(loseEnd); at(glitchEnd, pass ? victoryPass : null); if (pass) at(passEnd);
     at(fadeEnd, () => {
       boardEl.querySelectorAll(".f4-fade").forEach((e) => e.remove());
       if (mySide() && o.dot) { o.dot.classList.remove("win-glitch"); void o.dot.offsetWidth; o.dot.classList.add("win-glitch"); setTimeout(() => o.dot.classList.remove("win-glitch"), o.winMs * o.winTimes + 100); }
