@@ -217,6 +217,7 @@ const css = (o) => `
   .f4-seat .st.you { color: var(--pink); }
   /* chess clock: time left in each seat row; the ticking one is bright, yours goes pink under 30s */
   .f4-seat .clk { font: 500 ${o.small}/1 ${o.num || o.mono}; letter-spacing: .04em; color: var(--mute); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .f4-seat .clk.inf { font-size: 1.05rem; }
   .f4-seat .clk.run, .f4-band .clk.run { color: var(--strong); }
   .f4-seat .clk.low, .f4-band .clk.low { color: var(--pink); }
   .light .f4-seat .clk.low, .light .f4-band .clk.low { color: var(--pink-dark); }
@@ -237,14 +238,24 @@ const css = (o) => `
   .f4-seat .st ~ .f4-km, .f4-seat .clk ~ .f4-km, .f4-seat .btn ~ .f4-km { margin-left: .2rem; }
   /* Bogey difficulty: three buttons in a row, blinking a few times when the first Bogey sits down */
   .f4-bgl { position: absolute; pointer-events: none; z-index: 5; }
-  .f4-nudge { position: absolute; left: 0; top: 0; z-index: 7; pointer-events: none; font: 500 1rem/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--pink); text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg); }
-  .f4-nudge[hidden], .f4-nudge.off { visibility: hidden; }
-  .light .f4-nudge { color: var(--pink-dark); }
+  /* Ready, while the table waits on you: a slow grey pulse (tano 12-26) */
+  .btn.f4-pulse { animation: f4-pulse 1.3s ease-out infinite; }
+  @keyframes f4-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--strong) 55%, transparent); background-color: #a3a4a3; } 70%, 100% { box-shadow: 0 0 0 7px transparent; } }
+  @media (prefers-reduced-motion: reduce) { .btn.f4-pulse { animation: none; box-shadow: 0 0 0 2px var(--strong); } }
   .f4-cur, .f4-ghost { position: absolute; transition: left .45s cubic-bezier(.6,0,.2,1), top .45s cubic-bezier(.6,0,.2,1), opacity .3s; }
   .f4-ghost { width: calc(100% / 14); height: calc(100% / 14); transform: translate(-50%, -50%); }
   .f4-ghost svg { display: block; width: 100%; height: 100%; }
+  .f4-cur { width: 17px; height: 17px; transform: translate(-6px, -8.5px); }   /* the middle of the triangle sits on the point */
+  .f4-cur .bob { animation: f4-bob 1.7s ease-in-out infinite alternate; }
+  .f4-cur.thrust .bob { animation-play-state: paused; }
+  @keyframes f4-bob { from { transform: translate(0, 2px); } to { transform: translate(1px, -3px); } }
+  .f4-cur .nose { position: relative; width: 17px; height: 17px; transform-origin: 6px 8.5px; transition: transform .22s ease-out; }
+  .f4-cur .jet { position: absolute; right: 15px; top: 6px; width: 18px; height: 5px; opacity: 0; transform-origin: right; background: linear-gradient(to left, var(--pink), transparent); clip-path: polygon(0 50%, 100% 0, 100% 100%); }
+  .f4-cur.thrust .jet { opacity: 1; animation: f4-jet .11s steps(2) infinite; }
+  @keyframes f4-jet { to { transform: scaleX(.6); } }
+  @media (prefers-reduced-motion: reduce) { .f4-cur .bob, .f4-cur .jet { animation: none; } }
   .f4-cur svg { display: block; width: 17px; height: 17px; color: var(--pink); }
-  .f4-cur span { position: absolute; left: 50%; top: 19px; transform: translateX(-50%); white-space: nowrap; font: 700 11px/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--pink); text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg), 0 0 2px var(--bg); }
+  .f4-cur span { position: absolute; left: 1px; top: 19px; white-space: nowrap; font: 700 11px/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--pink); text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg), 0 0 2px var(--bg); }
   .light .f4-cur svg, .light .f4-cur span { color: var(--pink-dark); }
   .f4-sq[data-fly] > svg { visibility: hidden; }
   .f4-seat .td { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--pink); display: none; }   /* takes no room unless it is showing, so the right padding matches the left (tano) */
@@ -379,6 +390,7 @@ const css = (o) => `
   .f4-cmp.mine .cl, .f4-cmp .cl.hot, .f4-cmp .ct.low { fill: var(--pink); }
   .light .f4-cmp.mine .cl, .light .f4-cmp .cl.hot, .light .f4-cmp .ct.low { fill: var(--pink-dark); }
   .f4-cmp .ct.off { fill: var(--mute); }
+  .f4-cmp .ct.inf { font-size: 34px; }
   .f4-cmp .cl.hot { animation: f4-turn 0.9s steps(2, jump-none) infinite; }
   /* local (tano, 2026-12-19): only with a clock. No marker, no turning: the board already turns to the player up, so the
      ring is just their color + time. It drains clockwise from 12 like a timer and fades over to the next player each turn */
@@ -506,28 +518,36 @@ export function mount(o) {
     boardEl.appendChild(el);
     cells.push({ el, cls: "", pc: "" });
   }
-  // full table and you haven't tapped Ready: the cursor over the board blinks READY UP instead of naming squares (tano 12-26).
-  // With the site's cursor on the page (#xh3) its own label says it; without it (the invite page) a label follows the mouse
-  const tag = document.createElement("div"); tag.className = "f4-nudge"; tag.textContent = "Ready up"; tag.hidden = true; tag.setAttribute("aria-hidden", "true");
-  box.appendChild(tag);
-  let nudgeT = null, nudgeOn = false, mouse = null;
-  const setSquares = (text) => cells.forEach(({ el }) => { if (el.dataset.sq !== undefined) el.dataset.sq = text === null ? R.sqName([+el.dataset.r, +el.dataset.c]) : text; });
-  const redrawCursor = () => { if (mouse && document.getElementById("xh3")) document.dispatchEvent(new MouseEvent("mousemove", { clientX: mouse[0], clientY: mouse[1] })); };
+  // full table and you haven't tapped Ready: "Ready up" blinks beside the cursor anywhere on the page, in place of the square
+  // names (tano 12-26). It goes on <body> so it isn't boxed into the board; it stops with the lobby, or when chess isn't on screen
+  let nudgeT = null, nudgeOn = false, mouse = null, tag = null, mute = null;
+  const showing = () => box.isConnected && box.getClientRects().length > 0;
+  const placeTag = () => {
+    if (!tag) return;
+    const up = !!mouse && showing();
+    tag.style.display = up ? "block" : "none";
+    tag.style.visibility = nudgeOn ? "visible" : "hidden";
+    mute.disabled = !up;   // the site cursor's own label (square names) is off only while ours is up
+    if (!up) return;
+    const w = tag.offsetWidth, x = mouse[0] + 18 + w > innerWidth ? mouse[0] - 18 - w : mouse[0] + 18;
+    tag.style.transform = `translate(${x}px, ${mouse[1]}px) translateY(-50%)`;
+  };
   function nudge(on) {
+    btn("ready").classList.toggle("f4-pulse", on);
     if (on === !!nudgeT) return;
     clearInterval(nudgeT); nudgeT = null; nudgeOn = false;
-    if (on) {
-      const beat = () => { nudgeOn = !nudgeOn; setSquares(nudgeOn ? "Ready up" : " "); tag.classList.toggle("off", !nudgeOn); redrawCursor(); };
-      nudgeT = setInterval(beat, 600); beat();
-    } else { setSquares(null); tag.hidden = true; redrawCursor(); }
+    if (!on) { if (tag) { tag.remove(); mute.remove(); tag = mute = null; } return; }
+    tag = document.createElement("div"); tag.textContent = "Ready up"; tag.setAttribute("aria-hidden", "true"); tag.setAttribute("data-f4-nudge", "");
+    tag.style.cssText = `position:fixed;left:0;top:0;z-index:2147483646;pointer-events:none;white-space:nowrap;text-transform:uppercase;letter-spacing:.04em;line-height:1;font-size:1.1rem;font-family:"ocr-a-std","OCR A Std","OCR-A","OCR A",ui-monospace,monospace;color:${getComputedStyle(pickEl).getPropertyValue("--pink").trim() || "#e58ff5"}`;
+    mute = document.createElement("style"); mute.textContent = "#xh3 .xh-label { display: none !important; }";
+    document.head.appendChild(mute); document.body.appendChild(tag);
+    nudgeT = setInterval(() => { nudgeOn = !nudgeOn; placeTag(); }, 600);
+    nudgeOn = true; placeTag();
   }
-  const onMove = (e) => {
-    if (e.isTrusted) mouse = [e.clientX, e.clientY];
-    const r = box.getBoundingClientRect(), over = !!nudgeT && !document.getElementById("xh3") && e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom;
-    tag.hidden = !over;
-    if (over) tag.style.transform = `translate(${e.clientX - r.left + 16}px, ${e.clientY - r.top + 12}px)`;
-  };
+  const onMove = (e) => { mouse = [e.clientX, e.clientY]; placeTag(); };
+  const onOut = (e) => { if (!e.relatedTarget) { mouse = null; placeTag(); } };   // the mouse left the window
   document.addEventListener("mousemove", onMove, { passive: true });
+  document.addEventListener("mouseout", onOut, { passive: true });
   const svgCache = new Map();
 
   // ── board size: as big as the column allows, but never taller than the window, so the whole board is always in view.
@@ -835,7 +855,8 @@ export function mount(o) {
       let cu = curs[k];
       if (!cu) {
         const el = document.createElement("div"); el.className = "f4-cur";
-        el.innerHTML = `${BOGEY_MARK}<span></span>`;
+        el.innerHTML = `<div class="bob"><div class="nose"><i class="jet"></i>${BOGEY_MARK}</div><span></span></div>`;
+        el.firstChild.style.animationDelay = -R.SEATS.indexOf(k) * .55 + "s";   // out of step with each other
         bgl.appendChild(el);
         cu = curs[k] = { el, at: null, ghost: null, cell: null, t: [] };
         put(el, spot(...HOME[k]));
@@ -850,15 +871,30 @@ export function mount(o) {
     const cell = cells[mv.to[0] * 14 + mv.to[1]].el, ghost = document.createElement("div");
     ghost.className = "f4-ghost"; ghost.innerHTML = pieceSvg(mv.seat, mv.piece, 0, false);
     put(ghost, spot(...mv.from)); bgl.insertBefore(ghost, cu.el);
+    const prev = cu.at;
     cell.dataset.fly = "1"; cu.ghost = ghost; cu.cell = cell; cu.at = mv.to;
     put(cu.el, spot(...mv.from));
-    cu.t = [setTimeout(() => { put(ghost, spot(...mv.to)); put(cu.el, spot(...mv.to)); cu.el.classList.toggle("left", spot(...mv.to)[1] > 9); }, 480),
-      setTimeout(() => dropBogey(cu), 960)];
+    // nose toward where it's headed, jet on; it levels out on arrival and now and then shows off
+    const nose = cu.el.querySelector(".nose");
+    const aim = (from, to) => { cu.el.classList.add("thrust"); nose.style.transform = `rotate(${Math.round(Math.atan2(to[0] - from[0], to[1] - from[1]) * 180 / Math.PI)}deg)`; };
+    aim(spot(...(prev || HOME[mv.seat])), spot(...mv.from));
+    cu.t = [setTimeout(() => { aim(spot(...mv.from), spot(...mv.to)); put(ghost, spot(...mv.to)); put(cu.el, spot(...mv.to)); }, 480),
+      setTimeout(() => { dropBogey(cu); trick(cu.el); }, 960)];
+  }
+  // tricks: a barrel roll, a spin or a loop, about one landing in three
+  function trick(el) {
+    if (Math.random() > .35 || !el.animate) return;
+    const nose = el.querySelector(".nose"), loop = [];
+    for (let i = 0; i <= 12; i++) { const a = i / 12 * 2 * Math.PI; loop.push({ transform: `translate(${(Math.sin(a) * 14).toFixed(1)}px, ${((Math.cos(a) - 1) * 14).toFixed(1)}px) rotate(${-i * 30}deg)` }); }
+    const moves = [[{ transform: "scaleY(1)" }, { transform: "scaleY(-1)" }, { transform: "scaleY(1)" }, { transform: "scaleY(-1)" }, { transform: "scaleY(1)" }],
+      [{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }], loop];
+    nose.animate(moves[Math.floor(Math.random() * moves.length)], { duration: 700, easing: "ease-in-out" });
   }
   function dropBogey(cu) {
     cu.t.forEach(clearTimeout); cu.t = [];
     if (cu.ghost) { cu.ghost.remove(); cu.ghost = null; }
     if (cu.cell) { delete cu.cell.dataset.fly; cu.cell = null; }
+    cu.el.classList.remove("thrust"); cu.el.querySelector(".nose").style.transform = "";
   }
 
   // a player in a sentence = their color swatch (no color names on screen; the name is only read out by screen readers)
@@ -936,11 +972,13 @@ export function mount(o) {
       cmpCt.classList.toggle("low", left < 30000);
       cmpCt.classList.remove("off");
       cmpCl.textContent = localClk.paused ? "Paused" : inCheck ? "Check" : "";
+      cmpCt.classList.remove("inf");
+      cmpCt.setAttribute("y", cmpCl.textContent ? 54 : 58);
       cmpCl.classList.toggle("hot", inCheck && !localClk.paused);
       if (alive && !st.over) cmpT = setTimeout(cmpText, 250);
       return;
     }
-    const timed = !!(clk && TC_MS[tc]) && !isBot(k);   // a Bogey's turn has no clock: just how long it has been
+    const bot = isBot(k), timed = !!(clk && TC_MS[tc]) && !bot;   // a Bogey has all the time there is
     if (!timed) cmpTm.setAttribute("d", "");
     let left = 0;
     if (timed) {
@@ -949,12 +987,14 @@ export function mount(o) {
       cmpFrac = Math.min(1, Math.max(0, left / TC_MS[tc][0]));
       cmpBand();
     } else if (cmpSeen.k !== k + st.history.length) cmpSeen = { k: k + st.history.length, at: now };   // no clock: count from when this turn reached us
-    setCt(timed ? fmtClk(left) : fmtClk(Math.max(0, now - Math.max(cmpSeen.at, clkAt))));
+    setCt(bot ? "\u221e" : timed ? fmtClk(left) : fmtClk(Math.max(0, now - Math.max(cmpSeen.at, clkAt))));
+    cmpCt.classList.toggle("inf", bot);
     cmpCt.classList.toggle("low", timed && left < 30000);
     cmpCt.classList.toggle("off", !timed);
     const yours = you && timed && clk.left[you] != null ? clk.left[you] - (you === clk.run && !kick ? Math.max(0, now - clkAt) : 0) : null;
-    cmpCl.textContent = inCheck ? "Check" : mine ? "Your move" : !timed ? "Think" : yours != null && !(st.out && st.out[you]) ? `You ${fmtClk(yours)}` : "";
+    cmpCl.textContent = inCheck ? "Check" : mine ? "Your move" : bot ? "" : !timed ? "Think" : yours != null && !(st.out && st.out[you]) ? `You ${fmtClk(yours)}` : "";
     cmpCl.classList.toggle("hot", inCheck);
+    cmpCt.setAttribute("y", cmpCl.textContent ? 54 : 58);
     if (alive && !st.over) cmpT = setTimeout(cmpText, 250);
   }
 
@@ -1145,7 +1185,7 @@ export function mount(o) {
         const mark = !started ? (t.ready ? "Ready" : full() ? "Not ready" : "") : st.over ? (t.rematch ? "Rematch" : "") : "";
         if (!t.taken) {   // free color: newcomers get a button; anyone seated (or hosting) uses the menu
           if (!you) right = `<button class="btn" type="button" data-seat="${k}"><span class="t">${mid ? "Take over" : "Take seat"}</span></button>`;
-          else { right = `<span class="st">Open</span>`; if (!started) items.push(`<button type="button" data-seat="${k}">Switch here</button>`); }
+          else { right = `<span class="st">Open</span>`; if (!started) items.push(`<button type="button" data-seat="${k}">Switch</button>`); }
           if (addBogey) items.push(`<button type="button" data-bot="${k}">Add Bogey</button>`);
         }
         else if (t.bot) {
@@ -1177,7 +1217,7 @@ export function mount(o) {
       if (items.length) right += `<button class="f4-km" type="button" data-kmenu="${k}" aria-label="More" aria-expanded="${kMenu === k}">${DOTS}</button>${kMenu === k ? `<div class="f4-kmenu">${drawer}</div>` : ""}`;
       // swatch, team (teams only), status, then the pink turn dot on the far right
       const crown = where === "online" && !started && k === hostSeat ? `<svg class="f4-crown" viewBox="0 0 14 11" role="img" aria-label="Host"><path d="M0 2.5L3.6 5.4L7 0L10.4 5.4L14 2.5L12.6 11H1.4Z" fill="currentColor"/></svg>` : "";
-      const time = where === "online" && clk && started && !isBot(k) ? `<span class="clk" data-clk="${k}"></span>` : "";
+      const time = !(where === "online" && clk && started) ? "" : isBot(k) ? `<span class="clk inf" role="img" aria-label="No time limit">\u221e</span>` : `<span class="clk" data-clk="${k}"></span>`;
       return `<div class="f4-seat${up ? " up" : ""}${gone ? " gone" : ""}">${sw(k)}<span class="who"><span class="nm${isBot(k) ? " bg" : ""}">${isBot(k) || st.ffa ? NAME(k) : TEAM_NAME(R.TEAM[k])}</span>${crown}</span>${time}${right}${dot(up)}</div>`;
     }).join("");
     tickClocks();
@@ -1662,7 +1702,7 @@ export function mount(o) {
     destroy() {
       alive = false; clearTimeout(pollT); closeSock(); clearTimeout(clkT); clearTimeout(cmpT); clearTimeout(flipT); clearTimeout(errT); clearTimeout(tickT); clearTimeout(kickT);
       document.removeEventListener("visibilitychange", onVis);
-      document.removeEventListener("click", outside); document.removeEventListener("keydown", onEsc); document.removeEventListener("mousemove", onMove); clearInterval(nudgeT);
+      document.removeEventListener("click", outside); document.removeEventListener("keydown", onEsc); document.removeEventListener("mousemove", onMove); document.removeEventListener("mouseout", onOut); nudge(false);
       themeObs.disconnect(); fitObs.disconnect(); window.removeEventListener("resize", fit); zoomEl.remove(); o.boardCol.parentElement.style.gridTemplateColumns = o.boardCol.parentElement.style.marginRight = o.panel.style.justifySelf = o.panel.style.width = o.boardCol.parentElement.style.columnGap = ""; restoreTitle();
       box.remove(); panel.remove(); mv.remove(); style.remove();
     },
