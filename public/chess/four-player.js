@@ -257,7 +257,9 @@ const css = (o) => `
   .light .f4-cur svg, .light .f4-cur span { color: var(--pink-dark); }
   .f4-sq[data-fly] > svg { visibility: hidden; }
   /* the Bogeys' base: three parked side by side in the board's empty top left corner, grey until one is called to a seat */
-  .f4-base svg { position: absolute; width: 21px; height: 17px; transform: translate(-7.2px, -8.5px); color: var(--mute); opacity: .55; transition: opacity .2s .4s; }
+  .f4-base { position: absolute; left: 0; top: max(22px, calc(150% / 14 - 24px)); width: min(100px, 20%); height: 48px; box-sizing: border-box; border: 1px solid var(--mute); }
+  .f4-base svg { position: absolute; top: 50%; width: 21px; height: 17px; transform: translate(-50%, -50%) rotate(-90deg); color: var(--mute); opacity: .55; transition: opacity .2s .4s; }
+  .f4-base svg:nth-child(1) { left: 21%; } .f4-base svg:nth-child(2) { left: 50%; } .f4-base svg:nth-child(3) { left: 79%; }
   .f4-base svg.out { opacity: 0; transition: opacity .1s; }
   .f4-seat .td { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--pink); display: none; }   /* takes no room unless it is showing, so the right padding matches the left (tano) */
   .f4-seat.up .td { display: block; }
@@ -861,8 +863,9 @@ export function mount(o) {
     const turns = ((Math.round(-rot / 90) % 4) + 4) % 4;
     const spot = (r, c) => { for (let i = 0; i < turns; i++) [r, c] = [13 - c, r]; return [r, c]; };
     const put = (el, [r, c]) => { el.style.left = (c + .5) / .14 + "%"; el.style.top = (r + .5) / .14 + "%"; };
-    const dock = (i) => [1, .25 + i * .75];   // centred in the 3x3 empty corner, which never turns, below the zoom buttons
-    [...base.children].forEach((el, i) => { put(el, dock(i)); el.classList.toggle("out", i < list.length); });
+    // a parked triangle's spot, read off the box in the empty corner (which never turns), in board squares
+    const dock = (i) => [(base.offsetTop + base.offsetHeight / 2) / bgl.offsetHeight * 14 - .5, (base.offsetLeft + base.offsetWidth * [.21, .5, .79][i]) / bgl.offsetWidth * 14 - .5];
+    [...base.children].forEach((el, i) => el.classList.toggle("out", i < list.length));
     const HOME = { S: [12.6, 9.6], W: [9.6, .4], N: [.4, 3.4], E: [3.4, 12.6] };   // waiting at its own edge
     let docked = list.length;
     for (const k in curs) {
