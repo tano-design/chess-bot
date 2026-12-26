@@ -386,7 +386,7 @@ const css = (o) => `
      marker, ever: on your move they're your own color. Pink is only for text (YOUR MOVE, CHECK, under 30s) */
   .f4-cmp .tm { fill: none; stroke: var(--ac); stroke-width: 3; }
   .f4-cmp .ct { fill: var(--strong); font-weight: 700; font-size: 24px; font-variant-numeric: tabular-nums; }
-  .f4-cmp .cl { fill: var(--mute); font: 700 7.2px/1 ${o.mono}; letter-spacing: .6px; text-transform: uppercase; }
+  .f4-cmp .cl { fill: var(--mute); font: 7.2px/1 ${o.mono}; letter-spacing: .6px; text-transform: uppercase; }
   .f4-cmp.mine .cl, .f4-cmp .cl.hot, .f4-cmp .ct.low { fill: var(--pink); }
   .light .f4-cmp.mine .cl, .light .f4-cmp .cl.hot, .light .f4-cmp .ct.low { fill: var(--pink-dark); }
   .f4-cmp .ct.off { fill: var(--mute); }
