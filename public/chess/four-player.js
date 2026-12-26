@@ -220,7 +220,6 @@ const css = (o) => `
   .f4-seat .st.you { color: var(--pink); }
   /* chess clock: time left in each seat row; the ticking one is bright, yours goes pink under 30s */
   .f4-seat .clk { font: 500 ${o.small}/1 ${o.num || o.mono}; letter-spacing: .04em; color: var(--mute); white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .f4-seat .clk.inf { font-size: 1.05rem; }
   .f4-seat .clk.run, .f4-band .clk.run { color: var(--strong); }
   .f4-seat .clk.low, .f4-band .clk.low { color: var(--pink); }
   .light .f4-seat .clk.low, .light .f4-band .clk.low { color: var(--pink-dark); }
@@ -1224,7 +1223,7 @@ export function mount(o) {
       if (items.length) right += `<button class="f4-km" type="button" data-kmenu="${k}" aria-label="More" aria-expanded="${kMenu === k}">${DOTS}</button>${kMenu === k ? `<div class="f4-kmenu">${drawer}</div>` : ""}`;
       // swatch, team (teams only), status, then the pink turn dot on the far right
       const crown = where === "online" && !started && k === hostSeat ? `<svg class="f4-crown" viewBox="0 0 14 11" role="img" aria-label="Host"><path d="M0 2.5L3.6 5.4L7 0L10.4 5.4L14 2.5L12.6 11H1.4Z" fill="currentColor"/></svg>` : "";
-      const time = !(where === "online" && clk && started) ? "" : isBot(k) ? `<span class="clk inf" role="img" aria-label="No time limit">\u221e</span>` : `<span class="clk" data-clk="${k}"></span>`;
+      const time = !(where === "online" && clk && started) ? "" : isBot(k) ? "" : `<span class="clk" data-clk="${k}"></span>`;   // a Bogey has no clock, so nothing in its row (tano 12-26)
       return `<div class="f4-seat${up ? " up" : ""}${gone ? " gone" : ""}">${sw(k)}<span class="who"><span class="nm${isBot(k) ? " bg" : ""}">${isBot(k) || st.ffa ? NAME(k) : TEAM_NAME(R.TEAM[k])}</span>${crown}</span>${time}${right}${dot(up)}</div>`;
     }).join("");
     tickClocks();
