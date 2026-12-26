@@ -1,0 +1,161 @@
+/*  The Bogey box: three small triangles in a box, pinned bottom right on every page (TanoLLM sits bottom left).
+ *  Clicking it opens a menu upwards: site items on every page, chess items only on the page that has the chess board.
+ *  embed.js loads this file, so Cargo needs no extra line. Desktop only, like the Bogeys themselves.
+ *
+ *  The chess side (four-player.js) talks to it through window.__tanoBogeyChess = { out, ally, add: { on, note }, run }
+ *  plus a "tano-bogeys" event on window, and flies its Bogeys out of window.__tanoBogeys.pad(i).
+ */
+const PINK = "#E68DF9", PINK_DARK = "#a24db5";
+const FONT = '"Monument Grotesk Variable", "Monument Grotesk", "ABC Monument Grotesk", "Helvetica Neue", Helvetica, Arial, sans-serif';
+const EDGE = "1.5rem";            // same as TanoLLM's button
+const GUIDE_MS = 12000;           // how long they stay out before flying back by themselves
+// where "Guide me" sends them: link = the address after the slash, say = what the Bogey says
+const ROUTES = [
+  { link: "espial-industries", say: "Start here" },
+  { link: "dewaynes", say: "Newest work" },
+  { link: "archive", say: "Everything else" },
+];
+const TRI = '<svg viewBox="-8 -9 22 18" aria-hidden="true"><polygon points="-7,-8 13,0 -7,8" fill="currentColor"/></svg>';
+
+const css = `
+  :host { all: initial; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  .w { --bg: #191919; --fg: #DCDCDC; --mute: #8a8a8a; --edge: rgba(255,255,255,.32); --line: rgba(255,255,255,.14); --pink: ${PINK}; --hover: #404040; --hot: ${PINK};
+    position: fixed; right: ${EDGE}; bottom: ${EDGE}; z-index: 2147482000; font: 500 11px/1 ${FONT}; color: var(--fg); -webkit-font-smoothing: antialiased; }
+  .w.light { --bg: #D9D9D9; --fg: #191919; --mute: #5f5f5f; --edge: rgba(25,25,25,.32); --line: rgba(25,25,25,.16); --pink: ${PINK_DARK}; --hover: #404040; --hot: #fff; }
+  button { all: unset; box-sizing: border-box; cursor: var(--tano-cursor, pointer); }
+  .box { position: relative; display: flex; align-items: center; gap: 5px; height: 32px; padding: 0 9px; background: var(--bg); border: 1px solid var(--edge); color: var(--mute); }
+  .box:hover, .box:focus-visible, .open .box { color: var(--pink); border-color: var(--pink); }
+  .box::after, .it::after { content: ""; position: absolute; inset: 0; pointer-events: none; }
+  .box:hover::after, .it:not(:disabled):hover::after { animation: glitch .45s steps(1, end); }
+  .pad { display: block; width: 13px; height: 16px; position: relative; }
+  .pad svg { position: absolute; left: -1.5px; top: 1.5px; width: 16px; height: 13px; transform: rotate(-90deg); transition: opacity .2s .5s; }
+  .pad.out svg { opacity: 0; transition: opacity .1s; }
+  .ally polygon { fill: none; stroke: currentColor; stroke-width: 2; }
+  .menu { position: absolute; right: 0; bottom: calc(100% + 6px); width: 216px; background: var(--bg); border: 1px solid var(--edge); }
+  .menu[hidden] { display: none; }
+  .h { padding: 10px 10px 7px; color: var(--mute); letter-spacing: .08em; text-transform: uppercase; font-size: 10px; }
+  .g + .g { border-top: 1px solid var(--line); }
+  .it { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 32px; padding: 0 10px; font-size: 12px; }
+  .it:not(:disabled):hover, .it:focus-visible { background: var(--hover); color: var(--hot); }
+  .it:disabled { cursor: default; color: var(--mute); }
+  .it small { font: inherit; font-size: 11px; color: var(--mute); white-space: nowrap; }
+  .it:not(:disabled):hover small { color: inherit; }
+  .sky { position: fixed; inset: 0; pointer-events: none; z-index: 2147481999; }
+  .cur { position: absolute; left: 0; top: 0; width: 21px; height: 17px; margin: -8.5px 0 0 -7.2px; color: var(--pink); transition: transform .6s cubic-bezier(.6,0,.2,1); }
+  .sky.follow .cur { transition: none; }
+  .cur svg { display: block; width: 21px; height: 17px; transform-origin: 7.2px 8.5px; transition: transform .22s ease-out; }
+  .cur span { position: absolute; left: 20px; top: 0; font: 700 11px/17px ${FONT}; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; opacity: 0; text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg), 0 0 2px var(--bg); }
+  .cur.there span { opacity: 1; animation: hud .32s steps(1, end) 4; }
+  @keyframes hud { 50% { opacity: .15; } }
+  @keyframes glitch { 0%, 100% { background: transparent; } 10% { background: rgba(255,255,255,.35); } 20% { background: rgba(0,0,0,.35); } 30% { background: rgba(255,255,255,.3); } 40% { background: rgba(0,0,0,.4); } 52% { background: rgba(255,255,255,.22); } 62% { background: rgba(0,0,0,.35); } 75% { background: rgba(255,255,255,.12); } }
+  @media (max-width: 759px), (pointer: coarse) { .w { display: none; } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+`;
+
+export function start() {
+  if (window.__tanoBogeys) return;
+  const host = document.createElement("tano-bogey-box"), root = host.attachShadow({ mode: "open" });
+  root.innerHTML = `<style>${css}</style><div class="w"><div class="sky"></div>
+    <div class="menu" role="menu" id="m" hidden></div>
+    <button class="box" type="button" aria-label="Bogeys" aria-haspopup="menu" aria-expanded="false" aria-controls="m">${`<span class="pad">${TRI}</span>`.repeat(3)}</button></div>`;
+  const $ = (q) => root.querySelector(q), wrap = $(".w"), menu = $(".menu"), box = $(".box"), sky = $(".sky"), pads = [...root.querySelectorAll(".pad")];
+  let open = false, out = [], timer = 0, path = location.pathname, drawn = "";
+  window.__tanoBogeys = { pad: (i) => pads[i] };
+
+  const chess = () => !!document.querySelector("[data-tano-chess]");
+  const game = () => (chess() && window.__tanoBogeyChess) || null;
+  const slug = (h) => (h || "").replace(/^https?:\/\/[^/]+/, "").replace(/^[/#]+|\/+$/g, "");
+  // the text of the first link on screen that goes there (the link's own box can be as wide as its column)
+  function target(link) {
+    for (const a of document.querySelectorAll("a[href]")) {
+      if (slug(a.getAttribute("href")) !== link || !a.textContent.trim()) continue;
+      const g = document.createRange(); g.selectNodeContents(a);
+      const r = g.getBoundingClientRect();
+      if (r.width && r.height && r.top >= 0 && r.bottom <= innerHeight && r.right + 140 < innerWidth) return r;
+    }
+    return null;
+  }
+  const routes = () => ROUTES.filter((r) => r.link !== slug(location.pathname) && target(r.link));
+
+  function draw() {
+    const g = game();
+    pads.forEach((p, i) => {
+      p.classList.toggle("out", !!(g && g.out[i]) || out.some((c) => c.pad === i));
+      p.classList.toggle("ally", !!(g && g.ally[i]));
+    });
+    wrap.classList.toggle("light", document.documentElement.getAttribute("data-theme") === "light");
+    wrap.classList.toggle("open", open);
+    box.setAttribute("aria-expanded", String(open));
+    menu.hidden = !open;
+    if (!open) { drawn = ""; return; }
+    const item = (act, name, on, note) => `<button class="it" type="button" role="menuitem" data-act="${act}"${on ? "" : " disabled"}><span>${name}</span>${note ? `<small>${note}</small>` : ""}</button>`;
+    const free = pads.some((p) => !p.classList.contains("out")), can = free && routes().length > 0;
+    const add = (g && g.add) || { on: false, note: "4 Player online" };
+    const html = `<div class="g"><div class="h">Site</div>${out.length ? item("home", "Call them back", true) : item("guide", "Guide me", can, can ? "" : free ? "No links in view" : "All flying")}</div>`
+      + (chess() ? `<div class="g"><div class="h">Chess</div>${item("add", "Add Bogey", add.on, add.note)}</div>` : "");
+    if (html !== drawn) { drawn = html; menu.innerHTML = html; }   // rebuilt only on a change, so a click never lands on a replaced button
+  }
+
+  const aim = (c, x, y) => { c.x = x; c.y = y; c.el.style.transform = `translate(${x}px, ${y}px)`; };
+  const nose = (c, deg) => { c.el.firstElementChild.style.transform = `rotate(${deg}deg)`; };
+  const toward = (c, x, y) => nose(c, Math.atan2(y - c.y, x - c.x) * 180 / Math.PI);
+  const home = (i) => { const r = pads[i].getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2 + 2]; };
+  const spot = (r) => [r.right + 22, r.top + r.height / 2];
+
+  function guide() {
+    const free = pads.map((p, i) => i).filter((i) => !pads[i].classList.contains("out"));
+    routes().slice(0, free.length).forEach((r, n) => {
+      const el = document.createElement("div"); el.className = "cur"; el.innerHTML = `${TRI}<span>${r.say}</span>`;
+      const c = { el, pad: free[n], link: r.link, x: 0, y: 0, t: [] };
+      sky.appendChild(el); aim(c, ...home(c.pad)); nose(c, -90); void el.offsetWidth;
+      out.push(c);
+      const later = (f, ms) => c.t.push(setTimeout(f, ms + n * 160));   // one after the other
+      later(() => aim(c, c.x, c.y - 44), 0);                            // straight up out of the box
+      later(() => { const t = target(c.link); if (!t) return; const [x, y] = spot(t); toward(c, x, y); aim(c, x, y); }, 480);
+      later(() => { nose(c, 180); el.classList.add("there"); }, 1080);
+    });
+    clearTimeout(timer); timer = setTimeout(recall, GUIDE_MS);
+  }
+  function recall() {
+    clearTimeout(timer); sky.classList.remove("follow");
+    out.forEach((c) => {
+      c.t.forEach(clearTimeout); c.el.classList.remove("there");
+      void c.el.offsetWidth;
+      const [x, y] = home(c.pad); toward(c, x, y); aim(c, x, y);
+      setTimeout(() => c.el.remove(), 620);
+    });
+    out = []; draw();
+  }
+  // stay on the links while the page scrolls
+  function follow() {
+    if (!out.length) return;
+    out.forEach((c) => {
+      if (!c.el.classList.contains("there")) return;
+      const t = target(c.link); c.el.style.visibility = t ? "" : "hidden";
+      if (t) { const [x, y] = spot(t); if (Math.abs(x - c.x) + Math.abs(y - c.y) > .5) { sky.classList.add("follow"); aim(c, x, y); } }
+    });
+  }
+
+  const shut = () => { if (open) { open = false; draw(); } };
+  box.addEventListener("click", () => { open = !open; draw(); });
+  menu.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-act]"); if (!b || b.disabled) return;
+    const act = b.dataset.act, g = game();
+    if (act === "guide") guide(); else if (act === "home") recall(); else if (act === "add" && g) g.run();
+    shut();
+  });
+  document.addEventListener("pointerdown", (e) => { if (!e.composedPath().includes(host)) shut(); }, true);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && open) { shut(); box.focus(); } });
+  window.addEventListener("tano-bogeys", draw);
+  window.addEventListener("scroll", follow, { passive: true, capture: true });
+  window.addEventListener("resize", follow, { passive: true });
+  new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  // Cargo swaps pages without a reload
+  setInterval(() => {
+    if (!host.isConnected) document.body.appendChild(host);
+    if (path !== location.pathname) { path = location.pathname; shut(); if (out.length) recall(); }
+    follow(); draw();
+  }, 500);
+  document.body.appendChild(host); draw();
+}
