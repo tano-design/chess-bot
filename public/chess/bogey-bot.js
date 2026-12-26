@@ -201,24 +201,54 @@
     }
     return f;
   }
+  // Finishing: a side left with next to nothing. The position score alone can't see how to finish (and rewards checking
+  // for its own sake, so a Bogey would check forever), so hunt that king instead: take away its squares, push it away
+  // from the middle, bring our own king up, and run the pawns
+  const PIECE_WORTH = [1, 3, 3, 5, 9];
+  const strength = (p, s) => (p.out >> s & 1 ? 0 : PIECE_WORTH.reduce((v, x, i) => v + x * p.f[s * NF + i], 0));
+  function mopUp(p) {
+    const f = p.f, pen = [0, 0, 0, 0];
+    let any = false;
+    for (let v = 0; v < 4; v++) {
+      const k = p.king[v];
+      if (p.out >> v & 1 || k === OFF) continue;
+      let mine = 0, theirs = 0;
+      for (let o = 0; o < 4; o++) { const x = strength(p, o); if (enemy(p, v, o)) theirs = p.ffa ? Math.max(theirs, x) : theirs + x; else mine += x; }
+      if (strength(p, v) > 3.5 || theirs - mine < 5) continue;
+      any = true; f[v * NF + 13] = 0;   // checking a bare king is worth nothing by itself
+      let safe = 0;
+      for (const sq of NEAR[k]) {
+        const q = p.b[sq];
+        if (q && !(q & DEAD) && q >> 3 === v) continue;
+        let hit = false;
+        for (let o = 0; o < 4; o++) if (enemy(p, v, o) && p.att[o][sq]) { hit = true; break; }
+        if (!hit) safe++;
+      }
+      let near = 13;
+      for (let o = 0; o < 4; o++) { const e = p.king[o]; if (e !== OFF && !(p.out >> o & 1) && enemy(p, v, o)) near = Math.min(near, Math.max(Math.abs((e / N | 0) - (k / N | 0)), Math.abs(e % N - k % N))); }
+      pen[v] = 0.5 * (8 - safe) + 0.45 * Math.max(Math.abs((k / N | 0) - 6.5), Math.abs(k % N - 6.5)) + 0.3 * (13 - near);
+    }
+    if (any) for (let s = 0; s < 4; s++) f[s * NF + 7] *= 5;   // queen the pawns
+    return pen;
+  }
   function seatScore(p, w, s) { let v = 0; const f = p.f, base = s * NF; for (let i = 0; i < NF; i++) if (i !== 11) v += w[i] * f[base + i]; return v; }
   // score from `me`'s point of view. "threat" is the mirror of "hanging": what the other side has loose
   function evaluate(p, w, me) {
     features(p);
-    const f = p.f;
+    const f = p.f, pen = mopUp(p);
     if (!p.ffa) {
       let v = 0;
       for (let s = 0; s < 4; s++) {
         const sign = (s & 1) === (me & 1) ? 1 : -1;
         if (p.out >> s & 1) continue;
-        v += sign * seatScore(p, w, s) - sign * w[11] * f[s * NF + 11];
+        v += sign * (seatScore(p, w, s) - pen[s]) - sign * w[11] * f[s * NF + 11];
         // loose pieces matter most for whoever is about to move against them
         if ((s & 1) !== (p.turn & 1)) v += sign * w[10] * f[s * NF + 10];
       }
       return v;
     }
-    let mine = seatScore(p, w, me), max = -1e9, sum = 0, n = 0;
-    for (let s = 0; s < 4; s++) { if (s === me || p.out >> s & 1) continue; const v = seatScore(p, w, s); max = Math.max(max, v); sum += v; n++; }
+    let mine = seatScore(p, w, me) - pen[me], max = -1e9, sum = 0, n = 0;
+    for (let s = 0; s < 4; s++) { if (s === me || p.out >> s & 1) continue; const v = seatScore(p, w, s) - pen[s]; max = Math.max(max, v); sum += v; n++; }
     return n ? mine - (max + sum / n) / 2 : mine;
   }
 
@@ -314,12 +344,13 @@
         const cap = p.b[m >> 8 & 255];
         const u = make(p, m);
         // a little slack under the best so far, so near equal moves still get a true score to pick from
-        const floor = alpha - (opts.slack || 0);
+        const extra = opts.bonus ? opts.bonus(m) : 0;
+        const floor = alpha - (opts.slack || 0) - extra;
         const v = cap && (cap & 7) === K && !(cap & DEAD) ? kingGone(cap >> 3, 0) : node(depth - 1, floor, Infinity, nextSeat(p, me), 1);
         unmake(p, u);
         if (stop) break;
-        scores.push([v, m, v > floor]);
-        if (v > alpha) alpha = v;
+        scores.push([v + extra, m, v > floor]);
+        if (v + extra > alpha) alpha = v + extra;
       }
       if (scores.length) {
         scores.sort((a, b) => b[0] - a[0] || b[2] - a[2]);
@@ -334,6 +365,15 @@
   }
 
   const rc = (i) => [i / N | 0, i % N];
+  const boardKey = (b, turn) => String.fromCharCode.apply(null, b.map((x) => x + 1)) + turn;
+  // every position this game has been in, and how often
+  function seenPositions(st) {
+    const seen = new Map();
+    for (const h of (st.history || []).slice(-120)) { if (!h.prev) continue; const q = fromState(h.prev), k = boardKey(q.b, q.turn); seen.set(k, (seen.get(k) || 0) + 1); }
+    return seen;
+  }
+  // moves since anything was taken or a pawn moved
+  function quietFor(st) { const h = st.history || []; let n = 0; while (n < h.length) { const x = h[h.length - 1 - n]; if (x.cap || x.piece === "p" || x.resign) break; n++; } return n; }
   // pick a move for whoever is up in a four-rules.js state. Returns { from, to } (four-rules squares) or null.
   // opts.seen: the last squares this seat moved, so it doesn't shuffle a piece back and forth
   function choose(st, opts = {}) {
@@ -355,8 +395,25 @@
       }
       if (keep.length) moves = keep;
     }
+    // when ahead, never walk back into a position the game has already had, and after a while of nothing happening,
+    // lean on the pawns: a winning Bogey has to get somewhere
+    const lead = evaluate(p, opts.weights || WEIGHTS, me);
+    let bonus = null;
+    if (lead > 1) {
+      const seen = seenPositions(st);
+      if (seen.size) {
+        const fresh = moves.filter((m) => { const u = make(p, m), k = boardKey(p.b, nextSeat(p, me)); unmake(p, u); return !seen.has(k); });
+        if (fresh.length) moves = fresh;
+      }
+      const quiet = quietFor(st);
+      if (quiet >= 8) bonus = (m) => ((p.b[m & 255] & 7) === P ? Math.min(3, quiet / 12) : 0);
+    }
+    // few pieces left: each turn is cheap to search, so look a full round further
+    let depth = opts.depth || 4, nodes = opts.nodes || 20000, left = 0;
+    for (let i = 0; i < 196; i++) { const q = p.b[i]; if (q > 0 && !(q & DEAD) && (q & 7) !== K) left++; }
+    if (left <= 10) { depth += 2; nodes *= 2; }
     const slack = opts.slack === undefined ? 0.15 : opts.slack;
-    const res = search(p, { ...opts, moves, slack });
+    const res = search(p, { ...opts, moves, slack, depth, nodes, bonus });
     let pick = res.move;
     if (res.scores) {
       // among moves about as good as the best one, pick one at random (no two games alike), skipping undoing our last move

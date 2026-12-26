@@ -150,6 +150,8 @@
     // whoever is up with no legal moves is out too (mated or stalemated), then the next player is up
     while (left.length > 1 && !allLegal(n, n.turn).length) {
       const s = n.turn;
+      // down to the last two, a stalemate is a draw: nobody won (tano 12-26). With more still in, the stuck player is out
+      if (left.length === 2 && !inCheck(n, s)) { n.over = { result: "stalemate", loser: s }; return n; }
       knockOut(n, s, inCheck(n, s) ? "mate" : "stalemate");
       left = SEATS.filter((x) => !n.out[x]);
       if (left.length > 1) n.turn = nextSeat(n, s);
