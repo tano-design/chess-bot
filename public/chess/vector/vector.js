@@ -170,7 +170,7 @@ function step(dt) {
     s.a += ((keys.right ? 1 : 0) - (keys.left ? 1 : 0)) * TURN * dt; s.burn = !!keys.up; s.safe -= dt; s.cool -= dt;
     if (s.burn) { s.vx += Math.cos(s.a) * THRUST * dt; s.vy += Math.sin(s.a) * THRUST * dt; }
     const k = Math.exp(-DRAG * dt), v = Math.hypot(s.vx, s.vy), f = k * (v > TOP ? TOP / v : 1); s.vx *= f; s.vy *= f; s.x += s.vx * dt; s.y += s.vy * dt; if (wrap(s)) G.path.push(null);
-    if (keys.fire && s.cool <= 0 && G.rounds >= 1) { s.cool = GUN_GAP; G.rounds--; const r = { n: G.fired.length }; G.fired.push(0); G.shots.push({ ...r, x: s.x + Math.cos(s.a) * 15, y: s.y + Math.sin(s.a) * 15, vx: s.vx + Math.cos(s.a) * GUN_SPEED, vy: s.vy + Math.sin(s.a) * GUN_SPEED, t: GUN_LIFE }); beep(420, .04, { to: 180, v: .025 }); }
+    if ((keys.fire || G.tap) && s.cool <= 0 && G.rounds >= 1) { G.tap = false; s.cool = GUN_GAP; G.rounds--; const r = { n: G.fired.length }; G.fired.push(0); G.shots.push({ ...r, x: s.x + Math.cos(s.a) * 15, y: s.y + Math.sin(s.a) * 15, vx: s.vx + Math.cos(s.a) * GUN_SPEED, vy: s.vy + Math.sin(s.a) * GUN_SPEED, t: GUN_LIFE }); beep(420, .04, { to: 180, v: .025 }); }
     if (G.rounds < 20) G.rounds = Math.min(20, G.rounds + dt * 1.6);          // never quite empty
     // what the nose is looking at: stay on the current one unless another is much better
     let best = null, bs = 1e9; for (const c of G.contacts) { if (c.kind === "convoy" || !c.live) continue; const v = to(s, c), off = Math.abs(turnTo(s.a, v.a)); c.off = off; if (v.d < REACH && off < Math.max(CONE, 24 / v.d)) { const q = off * 500 + v.d * .3 - (c === G.target ? 60 : 0) + (c.known && c.kind === "civil" ? 200 : 0); if (q < bs) { bs = q; best = c; } } }
@@ -308,9 +308,12 @@ addEventListener("keydown", (e) => {
   if (SITE && view !== "play" && e.code === "Escape") { exit(); return; }
   if (view !== "play" || e.metaKey || e.ctrlKey || e.altKey) return; const k = KEYS[e.code];
   if (!e.repeat) { if (e.code === "KeyP" || e.code === "Escape") { e.preventDefault(); pause(!G.paused); return; } if (e.code === "KeyM") { sound(); return; } if (e.code === "KeyX") { missile(); return; } if (e.code === "KeyC") { check(); return; } }
-  if (G.paused) return; if (k || e.code === "ArrowDown") e.preventDefault(); if (k) keys[k] = true;
+  if (G.paused) return; if (k || e.code === "ArrowDown") e.preventDefault(); if (k) keys[k] = true; if (k === "fire" && !e.repeat) G.tap = true;   // a quick tap still gets its one round
 });
 addEventListener("keyup", (e) => { const k = KEYS[e.code]; if (k) { keys[k] = false; if (view === "play" && !G.paused) e.preventDefault(); } });
+// mouse: hold the left button on the map to fire
+$("map").addEventListener("pointerdown", (e) => { if (e.pointerType !== "mouse" || e.button || view !== "play" || G.paused || e.target.closest("button")) return; e.preventDefault(); keys.fire = G.tap = true; });
+for (const n of ["pointerup", "pointercancel"]) addEventListener(n, (e) => { if (e.pointerType === "mouse" && !e.button) keys.fire = false; });
 addEventListener("blur", () => { if (view === "play") pause(true); }); document.addEventListener("visibilitychange", () => { if (document.hidden && view === "play") pause(true); });
 for (const b of document.querySelectorAll("#pad button")) { const k = b.dataset.k, off = () => { keys[k] = false; b.classList.remove("on"); }; b.addEventListener("pointerdown", (e) => { e.preventDefault(); if (k === "missile") missile(); else if (k === "check") check(); else keys[k] = true; b.classList.add("on"); }); for (const n of ["pointerup", "pointercancel", "pointerleave"]) b.addEventListener(n, off); b.addEventListener("contextmenu", (e) => e.preventDefault()); }
 const redraw = () => { if (view === "brief") drawBrief(); if (view === "end") drawEnd(); };
