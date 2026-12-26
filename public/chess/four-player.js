@@ -30,7 +30,7 @@ const THEME_SETS = [
   ["standard", "Standard"],
   ["signal", "Signal", ["Light orange", "Dark orange", "Light steel", "Dark steel"], ["#f2a65a", "#c4601a", "#a3c0d8", "#55799a"], ["#f0a04e", "#b9560f", "#79b1e4", "#416d97"],
     ["White", "Red", "Green", "Amber"], ["#ece7dc", "#e2533f", "#45b58a", "#f0b13a"], ["#ffffff", "#d94a38", "#36a67c", "#eda52a"]],
-  ["hazard", "Hazard", ["Light yellow", "Dark yellow", "Light bone", "Dark bone"], ["#f2c71e", "#947000", "#e8e3da", "#b09c90"], ["#f0c010", "#a87e00", "#fffaf0", "#6f5a50"],
+  ["hazard", "Hazard", ["Light yellow", "Dark yellow", "Light earth", "Dark earth"], ["#f2c71e", "#947000", "#e8e3da", "#b09c90"], ["#f0c010", "#a87e00", "#d98c6a", "#7d3f2b"],
     ["Yellow", "Orange", "White", "Teal"], ["#eccb4c", "#e8692e", "#f1f1f1", "#3e9ea6"], ["#edbd14", "#df5c1c", "#ffffff", "#2b8e97"]],
   ["arctic", "Arctic", ["Light ice", "Dark ice", "Light frost", "Dark frost"], ["#86e0f4", "#2c92b4", "#c8b8fa", "#7f6bd0"], ["#6fd0ea", "#1c7a99", "#b7a3f2", "#6d58c4"],
     ["White", "Ice", "Cobalt", "Frost"], ["#f6f6f0", "#74d6ee", "#4a78e2", "#b794ee"], ["#ffffff", "#54c4e0", "#3a63cc", "#a67ee4"]],
@@ -274,10 +274,12 @@ const css = (o) => `
   /* event moves: one short move and one HUD word each (tano 12-26) */
   .f4-cur span.hud { animation: f4-hud .32s steps(1, end) 4; }
   @keyframes f4-hud { 50% { opacity: .15; } }
-  .f4-cur.evade:not(.thrust) .bob { animation: f4-jink .5s ease-in-out infinite alternate !important; }
-  @keyframes f4-jink { 0% { transform: translate(-8px, 2px); } 45% { transform: translate(7px, -3px); } 60% { transform: translate(-3px, -1px); } 100% { transform: translate(9px, 3px); } }
-  .f4-cur.cover:not(.thrust) .bob { width: 21px; height: 17px; transform-origin: 7.2px 8.5px; animation: f4-orbit 2.6s linear infinite !important; }
-  .f4-cur.cover:not(.thrust) span { transform-origin: 6.2px calc(100% + 10.5px); animation: f4-level 2.6s linear infinite; }
+  .f4-cur.evade:not(.thrust) .bob { animation: none !important; }
+  .f4-cur.evade svg { animation: f4-evade .7s steps(1, end) infinite !important; }
+  .f4-cur.flip:not(.thrust) .nose svg { transform-origin: 7.2px 50%; transform: scaleX(-1); }
+  @keyframes f4-evade { 50% { opacity: .15; } }
+  .f4-cur.cover:not(.thrust) .bob { width: 21px; height: 17px; transform-origin: 7.2px 8.5px; animation: f4-orbit 3.8s linear infinite !important; }
+  .f4-cur.cover:not(.thrust) span { transform-origin: 6.2px calc(100% + 10.5px); animation: f4-level 3.8s linear infinite; }
   @keyframes f4-orbit { from { transform: rotate(0deg) translateY(calc(var(--sq, 40px) * -.85)); } to { transform: rotate(360deg) translateY(calc(var(--sq, 40px) * -.85)); } }
   @keyframes f4-level { from { transform: rotate(0deg); } to { transform: rotate(-360deg); } }
   .f4-cur.bingo svg { animation: f4-bingo 2.8s steps(1, end) infinite; }
@@ -1005,7 +1007,10 @@ export function mount(o) {
       setTimeout(() => { aim(cu, off, to); put(cu.el, to); }, 480);
       setTimeout(() => cu.el.remove(), 980);
     }
-    list.forEach((k) => {
+    // the one on a king keeps its spot, then the last one to move; the others make room so no two Bogeys or names overlap
+    const lastSeat = (st.history[st.history.length - 1] || {}).seat, rank = (k) => (curs[k] && curs[k].guard ? 0 : k === lastSeat ? 1 : 2);
+    const placed = [];
+    list.sort((a, b) => rank(a) - rank(b)).forEach((k) => {
       let cu = curs[k];
       const i = bots.indexOf(k);
       const launch = !cu;
@@ -1019,14 +1024,24 @@ export function mount(o) {
       }
       cu.el.classList.toggle("ally", ally(k)); cu.slot = i;
       mood(k, cu, calm);
-      const at = spot(...(cu.guard || cu.at || cu.home));
+      const at = spot(...(mv && mv.seat === k && mv.from ? mv.to : cu.guard || cu.at || cu.home));   // the others clear its landing spot as it takes off
+      const flip = !!(cu.guard && cu.evade && at[1] < 6.5);
+      if (cu.guard && cu.evade) at[1] += flip ? .62 : -.62;   // beside its king on the inner side, nose toward it
+      cu.el.classList.toggle("flip", flip);
+      if (!(cu.taxi && !launch)) {
+        const wide = cu.guard && !cu.evade ? .85 : 0;   // it circles, so it needs more room
+        const spots = NUDGE.map(([r, c]) => [at[0] + r, at[1] + c]).filter(([r, c], i) => !i || (r > -.4 && r < 13.4 && c > -.3 && c < 13.3));
+        const free = spots.find((x) => placed.every((q) => clear(x, q, wide + q[2])));
+        if (free) { at[0] = free[0]; at[1] = free[1]; }
+        cu.rest = [at[0], at[1], wide]; placed.push(cu.rest);
+      } else if (cu.rest) placed.push(cu.rest);
       if (!(mv && mv.seat === k && mv.from) && !cu.ghost && !(cu.taxi && !launch)) {
         if (launch) {   // taxi down the runway, then take off for its seat
           const pad = dock(i, at), off = end(at);
           aim(cu, pad, off); put(cu.el, off);
           cu.t = [setTimeout(() => { aim(cu, off, at); put(cu.el, at); }, 480), setTimeout(() => dropBogey(cu), 980)];
         } else {
-          if (cu.moved) { aim(cu, posOf(cu), at); cu.t.push(setTimeout(() => dropBogey(cu), 460)); }   // off to cover the king, or back again
+          if (cu.moved) { aim(cu, posOf(cu), at); cu.t.push(setTimeout(() => dropBogey(cu), 460)); }   // off to a king in check, or back again
           put(cu.el, at);
         }
       }
@@ -1049,7 +1064,7 @@ export function mount(o) {
       const v = document.createElement("div"); v.className = "f4-ghost"; v.innerHTML = pieceSvg(mv.cap.s, mv.cap.t, 0, gone(mv.cap.s));
       put(v, spot(...mv.to)); bgl.insertBefore(v, ghost); cu.victim = v;
     }
-    const was = posOf(cu); cu.guard = null;
+    const was = posOf(cu); cu.guard = null; cu.rest = [...spot(...mv.to), 0];
     cell.dataset.fly = "1"; cu.ghost = ghost; cu.cell = cell; cu.at = mv.to; clearTimeout(cu.wT);
     put(cu.el, spot(...mv.from));
     // nose toward where it's headed, jet on; it levels out on arrival. A take is a victory roll, a check locks on to the king
@@ -1088,7 +1103,9 @@ export function mount(o) {
   function mood(k, cu, calm) {
     if (!calm && !holding()) {
       const live = started && !st.over && !cu.taxi, evade = live && R.inCheck(st, k);
-      const vip = partner(k), guard = live && !evade && ally(k) && R.inCheck(st, vip) ? R.kingOf(st, vip) : null;
+      // in check it goes to its own king and blinks there; a Friendly covers your king, but only once it is your turn: before that it
+      // may still have its own move to make, and it would come, leave and come back (tano 12-26)
+      const vip = partner(k), guard = evade ? R.kingOf(st, k) : live && ally(k) && st.turn === vip && R.inCheck(st, vip) ? R.kingOf(st, vip) : null;
       if ((guard || "") + "" !== (cu.guard || "") + "") { cu.guard = guard; cu.moved = true; }
       cu.evade = evade;
       let n = 0;
@@ -1098,7 +1115,7 @@ export function mount(o) {
       cu.bingo = low;
     }
     const c = cu.el.classList;
-    c.toggle("evade", !!cu.evade); c.toggle("cover", !!cu.guard); c.toggle("bingo", !!cu.bingo);
+    c.toggle("evade", !!cu.evade); c.toggle("cover", !!cu.guard && !cu.evade); c.toggle("bingo", !!cu.bingo);
     cu.el.style.setProperty("--sq", bgl.clientWidth / 14 + "px");
     label(k, cu);
   }
@@ -1127,7 +1144,7 @@ export function mount(o) {
       dropBogey(cu); clearTimeout(cu.wT); cu.taxi = true; say(k, "Scramble", 1700);
       aim(cu, posOf(cu), mid); putAt(cu, mid, 750);
       cu.t = [setTimeout(() => { cu.el.classList.remove("thrust"); cu.el.querySelector(".nose").style.transform = ""; }, 760),
-        setTimeout(() => { cu.home = roam(k); const to = flySpot(...cu.home); aim(cu, mid, to); putAt(cu, to, 700); }, 1350 + i * 140),
+        setTimeout(() => { cu.home = openHome(k); const to = flySpot(...cu.home); cu.rest = [to[0], to[1], 0]; aim(cu, mid, to); putAt(cu, to, 700); }, 1350 + i * 140),
         setTimeout(() => { dropBogey(cu); if (curs[k] === cu && !cu.at) patrol(k, 900 + Math.random() * 1500); }, 2080 + i * 140)];
     });
   }
@@ -1147,6 +1164,10 @@ export function mount(o) {
   }
   // before its first move a Bogey patrols its own side: a random start, then it keeps drifting to new spots at its own pace (tano 12-26)
   let flySpot = null;
+  // two cursors are clear of each other when neither the triangles nor the names touch (in board squares; a name is about two wide)
+  const clear = (a, b, more) => Math.abs(a[0] - b[0]) >= .85 + (more || 0) || Math.abs(a[1] - b[1]) >= 2.1 + (more || 0);
+  const NUDGE = [[0, 0], [.9, 0], [-.9, 0], [0, 2.1], [0, -2.1], [1.75, 0], [-1.75, 0], [.9, 2.1], [-.9, -2.1], [2.6, 0], [-2.6, 0]];
+  const openHome = (k) => { let h; for (let i = 0; i < 20; i++) { h = roam(k); const x = flySpot(...h); if (Object.keys(curs).every((j) => j === k || !curs[j].rest || clear(x, curs[j].rest, curs[j].rest[2]))) break; } return h; };
   const roam = (k) => { const along = 3 + Math.random() * 7, deep = -.2 + Math.random() * 2.4; return { S: [13 - deep, along], N: [deep, along], W: [along, deep], E: [along, 13 - deep] }[k]; };
   function patrol(k, wait) {
     const cu = curs[k]; clearTimeout(cu.wT);
@@ -1154,8 +1175,8 @@ export function mount(o) {
     cu.wT = setTimeout(() => {
       if (!alive || curs[k] !== cu || cu.at || st.over) return;   // it has a piece to follow now
       if (!cu.ghost && !cu.taxi && !cu.guard && !document.hidden) {
-        const from = flySpot(...cu.home); cu.home = roam(k);
-        const to = flySpot(...cu.home), far = Math.hypot(to[0] - from[0], to[1] - from[1]), ms = Math.round(500 + far * 170);
+        const from = flySpot(...cu.home); cu.home = openHome(k);
+        const to = flySpot(...cu.home), far = Math.hypot(to[0] - from[0], to[1] - from[1]), ms = Math.round(500 + far * 170); cu.rest = [to[0], to[1], 0];
         cu.el.style.transitionDuration = `${ms}ms, ${ms}ms, .3s`;
         aim(cu, from, to); cu.el.style.left = (to[1] + .5) / .14 + "%"; cu.el.style.top = (to[0] + .5) / .14 + "%";
         cu.t.push(setTimeout(() => dropBogey(cu), ms));
