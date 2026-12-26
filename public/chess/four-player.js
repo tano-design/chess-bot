@@ -289,8 +289,6 @@ const css = (o) => `
   @keyframes f4-level { from { transform: rotate(0deg); } to { transform: rotate(-360deg); } }
   .f4-cur.bingo svg { animation: f4-bingo 2.8s steps(1, end) infinite; }
   @keyframes f4-bingo { 0%, 84%, 92% { opacity: 1; } 80%, 88%, 96% { opacity: .3; } }
-  .f4-cur.limp .nose { animation: f4-limp .4s ease-in-out infinite alternate; }
-  @keyframes f4-limp { from { translate: 0 -2px; } to { translate: 0 4px; } }
   .f4-lock { position: absolute; width: calc(100% / 14); height: calc(100% / 14); transform: translate(-50%, -50%); color: var(--pink); }
   .light .f4-lock { color: var(--pink-dark); }
   .f4-lock::before { content: ""; position: absolute; inset: 0; animation: f4-lock .42s cubic-bezier(.2,.8,.2,1);
@@ -953,8 +951,8 @@ export function mount(o) {
     const full = bots.length >= BOGEY_MAX;
     tellBox({
       out: Array.from({ length: BOGEY_MAX }, (_, i) => !!bots[i] && (flying(bots[i]) || away.has(bots[i]))),
-      ally: Array.from({ length: BOGEY_MAX }, (_, i) => !!bots[i] && ally(bots[i])),
       add: { on: !!next, note: next ? "" : where !== "online" ? "Online only" : !gid ? "Create a table first" : !host ? "Host only" : full ? "All three are in" : "No open seat" },
+      match: gid && !(st.over && host) ? { on: false, note: "Leave this table first" } : { on: true, note: "Teams" },
       run() { const k = nextSeat(); if (k) { kMenu = null; levelPick = k; send("bot", { seat: k, on: true }); } },
     });
   }
@@ -982,12 +980,7 @@ export function mount(o) {
       if (out && (holding() || Date.now() < landAt)) continue;   // the move that beat it is still in the air
       const cu = curs[k]; delete curs[k]; clearTimeout(cu.wT); clearTimeout(cu.sayT); dropBogey(cu); cu.el.classList.remove("evade", "cover", "bingo");
       if (!show) { cu.el.remove(); continue; }
-      if (out && !calm) { eject(k, cu, lift(cu.slot, posOf(cu)), dock(cu.slot, posOf(cu))); continue; }
-      cu.el.querySelector("span").textContent = NAME(k);
-      const from = posOf(cu), off = lift(cu.slot, from), to = dock(cu.slot, off);
-      aim(cu, from, off); put(cu.el, off);   // over the box, then down onto its pad
-      setTimeout(() => { aim(cu, off, to); put(cu.el, to); }, 480);
-      setTimeout(() => cu.el.remove(), 980);
+      if (out && !calm) eject(k, cu); else goHome(cu);
     }
     // the one on a king keeps its spot, then the last one to move; the others make room so no two Bogeys or names overlap
     const lastSeat = (st.history[st.history.length - 1] || {}).seat, rank = (k) => (curs[k] && curs[k].guard ? 0 : k === lastSeat ? 1 : 2);
@@ -1002,7 +995,7 @@ export function mount(o) {
         Object.assign(el.firstChild.style, { animationDelay: (-3 * Math.random()).toFixed(2) + "s", animationDuration: (1.2 + Math.random() * 1.1).toFixed(2) + "s" });   // each hovers at its own pace
         bgl.appendChild(el);
         cu = curs[k] = { el, home: roam(k), wT: 0, at: null, ghost: null, cell: null, t: [], ang: 0, face: 0 };
-        put(el, dock(i, spot(...cu.home))); void el.offsetWidth; cu.taxi = true; patrol(k, 1300 + Math.random() * 1500);
+        turn(cu, -90); put(el, dock(i, spot(...cu.home))); void el.offsetWidth; cu.taxi = true; patrol(k, 1300 + Math.random() * 1500);
       }
       cu.el.classList.toggle("ally", ally(k)); cu.slot = i;
       mood(k, cu, calm);
@@ -1110,14 +1103,17 @@ export function mount(o) {
     nose.animate(f, { duration: kind === "roll" ? 700 : 1100, easing: "ease-in-out" });
   }
   // knocked out: it spins where it is, then limps home with no jet
-  function eject(k, cu, off, pad) {
+  function eject(k, cu) {
     const el = cu.el, tag = el.querySelector("span");
     away.add(k); tag.textContent = "Eject"; tag.classList.remove("hud"); void tag.offsetWidth; tag.classList.add("hud");
     const nose = el.querySelector(".nose"); if (nose.animate) nose.animate([{ transform: `rotate(${cu.ang}deg)` }, { transform: `rotate(${cu.ang + 1080}deg)` }], { duration: 1000, easing: "cubic-bezier(.2,.6,.4,1)" });
-    setTimeout(() => { el.classList.add("limp"); aim(cu, posOf(cu), off); el.classList.remove("thrust"); putAt(cu, off, 1700, "linear"); }, 1050);
-    setTimeout(() => { tag.textContent = ""; aim(cu, off, pad); el.classList.remove("thrust"); putAt(cu, pad, 700, "linear"); }, 2760);
-    setTimeout(() => { away.delete(k); if (alive) draw(); }, 2600);   // the pad fades back in just as it gets there
-    setTimeout(() => el.remove(), 3500);
+    setTimeout(() => { goHome(cu, { slow: 2, tag: "Eject" }); away.delete(k); if (alive) draw(); }, 1050);
+  }
+  // back to the pinned box, which flies it the last stretch: the box is on the page, not on the board
+  function goHome(cu, how) {
+    const b = window.__tanoBogeys, r = bgl.getBoundingClientRect();
+    if (b && b.land && r.width) b.land(cu.slot, r.left + cu.el.offsetLeft, r.top + cu.el.offsetTop, cu.ang, how);
+    cu.el.remove();
   }
   // the countdown: the Bogeys that are out meet in the middle, then break off to their own sides
   function scramble() {
@@ -1861,6 +1857,38 @@ export function mount(o) {
     busy = false;
   }
   const newToken = () => (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now() + String(Math.random()).slice(2)).replace(/-/g, "");
+  async function create(ffa) {
+    try {
+      const tok = newToken();   // the creator's token = the table's host
+      const r = await fetch(`${API}?a=create`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ffa, tc: tcPref, theme: themePref, token: tok }) });
+      const j = await r.json();
+      if (j.id) { try { localStorage.setItem("tanomate-4p-token-" + j.id, tok); } catch (e) {} join(j.id); return true; }
+      err(j.error || "Couldn't create a game.");
+    } catch (e) { err("Couldn't reach the game server."); }
+    return false;
+  }
+  // "Chess vs Bogeys" in the Bogey box: a new Teams table with a Bogey in each open seat. You still tap Ready, so there is
+  // time to change a difficulty or the clock first
+  let matching = false;
+  async function match() {
+    try { sessionStorage.removeItem("tano-bogeys-match"); } catch (e) {}
+    if (matching) return;
+    matching = true;
+    const until = async (ok) => { for (let i = 0; i < 100 && alive && !ok(); i++) await new Promise((r) => setTimeout(r, 60)); return alive && ok(); };
+    if (where === "local") saveLocal();
+    if (gid) leave(false);
+    where = "online"; rulePicked = true; ffaPref = false;
+    if (await create(false) && await until(() => host && you && !busy)) {
+      const id = gid;
+      for (let i = 0; i < BOGEY_MAX; i++) {
+        if (!await until(() => !busy) || gid !== id) break;
+        const k = nextSeat(); if (!k) break;
+        await send("bot", { seat: k, on: true });
+        if (gid === id && seats[k] && seats[k].bot) await send("level", { seat: k, level: "veteran" });
+      }
+    }
+    matching = false;
+  }
   function join(id) {
     if (id === kickedFrom) { err("You were kicked from that table.", true); return; }
     gid = id; where = "online"; pref.game = id; lastLive = false; pref.left = false; savePref();
@@ -1974,12 +2002,8 @@ export function mount(o) {
     if (a === "rejoin" && pref.game) join(pref.game);
     if (a === "create") {
       b.disabled = true;
-      try {
-        const tok = newToken();   // the creator's token = the table's host
-        const r = await fetch(`${API}?a=create`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ffa: rulePicked ? ffaPref : true, tc: tcPref, theme: themePref, token: tok }) });
-        const j = await r.json();
-        if (j.id) { try { localStorage.setItem("tanomate-4p-token-" + j.id, tok); } catch (e3) {} if (!rulePicked) openW = "online"; join(j.id); } else err(j.error || "Couldn't create a game.");
-      } catch (e2) { err("Couldn't reach the game server."); }
+      if (!rulePicked) openW = "online";
+      await create(rulePicked ? ffaPref : true);
       b.disabled = false;
     }
     if (a === "copy") {
@@ -2023,12 +2047,14 @@ export function mount(o) {
       draw();
     } catch (e) {}
   }
+  let wantMatch = false; try { wantMatch = !!sessionStorage.getItem("tano-bogeys-match"); } catch (e) {}
   if (o.invite) join(o.invite);
+  else if (wantMatch) { where = "online"; st = R.initial(false); draw(); match(); }
   else if (where === "online" && pref.game && !pref.left) join(pref.game);
   else { if (where === "online") st = R.initial(ffaPref); draw(); checkLast(); }   // online preview board; the saved local game stays under Local
 
   return {
-    join,
+    join, match,
     destroy() {
       alive = false; clearTimeout(pollT); closeSock(); clearTimeout(clkT); clearTimeout(cmpT); clearTimeout(flipT); clearTimeout(errT); clearTimeout(tickT); clearTimeout(kickT);
       document.removeEventListener("visibilitychange", onVis);

@@ -1494,6 +1494,11 @@ function boot(base) {
     fourInvite = id;
     if (mode !== "four") { mode = "four"; newGame(); } else startFour();
   });
+  // "Chess vs Bogeys" in the Bogey box (bogey-box.js): 4 Player reads the key and sets up the table
+  const wantsMatch = () => { try { return !!sessionStorage.getItem("tano-bogeys-match"); } catch (e) { return false; } };
+  window.addEventListener("tano-bogeys-match", () => {
+    if (four) four.match(); else if (mode !== "four") { mode = "four"; newGame(); } else startFour();
+  });
   const modeHead = $(".mode-head");
   modeHead.classList.add("bar");   // the whole Mode row is the button, on desktop and phones
   modeHead.addEventListener("click", (e) => { if (modeHead.classList.contains("bar") && !e.target.closest(".mode-tog")) modeTog.click(); });
@@ -1579,7 +1584,7 @@ function boot(base) {
   // ── start ──
   const resumed = restore();
   fourInvite = inviteFromHash();
-  if (fourInvite) mode = "four";   // an invite link always opens 4 Player
+  if (fourInvite || wantsMatch()) mode = "four";   // an invite link always opens 4 Player
   showMode();   // after restore(), so the label matches the saved game's mode (it used to show Tano for a resumed 2 Player game)
   render(false);
   updateButtons();
