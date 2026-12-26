@@ -256,22 +256,16 @@ const css = (o) => `
   .f4-cur span { position: absolute; left: 1px; bottom: 19px; white-space: nowrap; font: 700 11px/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--pink); text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg), 0 0 2px var(--bg); }
   .light .f4-cur svg, .light .f4-cur span { color: var(--pink-dark); }
   .f4-sq[data-fly] > svg { visibility: hidden; }
-  /* the runway: a thin strip under the board with three numbered pads; the host clicks a parked Bogey, then picks its seat */
+  /* the runway: a thin strip under the board where the Bogeys wait on three numbered pads until one is added to a seat */
   .f4-air { position: relative; display: flex; align-items: center; height: 34px; margin-top: 8px; box-sizing: border-box; border: 1px solid var(--btn-line); font: 700 10px/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
   .f4-air[hidden] { display: none; }
-  .f4-air button { all: unset; display: flex; align-items: center; gap: 8px; align-self: stretch; padding: 0 12px; font: inherit; letter-spacing: inherit; border-right: 1px solid var(--btn-line); }
-  .f4-air button:not(:disabled) { cursor: pointer; }
-  .f4-air button:focus-visible { outline: 1px solid var(--pink); outline-offset: -3px; }
+  .f4-air .bay { display: flex; align-items: center; gap: 8px; align-self: stretch; padding: 0 12px; border-right: 1px solid var(--btn-line); }
   .f4-air .pad { position: relative; display: grid; place-items: center; width: 21px; height: 17px; }
   .f4-air .pad svg { width: 21px; height: 17px; transition: opacity .2s .9s; }
   .f4-air .pad i { position: absolute; width: 9px; height: 9px; box-shadow: 0 0 0 1px var(--mute); opacity: 0; transition: opacity .2s; }
   .f4-air .out .pad svg { opacity: 0; transition: opacity .1s; }
   .f4-air .out .pad i { opacity: 1; transition: opacity .2s .5s; }
   .f4-air .way { flex: 1; margin: 0 14px; border-top: 1px dashed var(--btn-line); }
-  .f4-air .say { padding-right: 12px; }
-  .f4-air .say:empty { display: none; }
-  .f4-air button:not(:disabled):hover, .f4-air .armed, .f4-air .say { color: var(--pink); }
-  .light .f4-air button:not(:disabled):hover, .light .f4-air .armed, .light .f4-air .say { color: var(--pink-dark); }
   .f4-seat .td { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--pink); display: none; }   /* takes no room unless it is showing, so the right padding matches the left (tano) */
   .f4-seat.up .td { display: block; }
   .f4-seat .sw.out { opacity: .3; }
@@ -866,26 +860,18 @@ export function mount(o) {
   }
   // the runway sits under the board. Its pads are built once; draw() only updates them, so a returning Bogey can fade back in
   const airEl = document.createElement("div"); airEl.className = "f4-air"; airEl.hidden = true;
-  airEl.innerHTML = Array.from({ length: BOGEY_MAX }, (_, i) => `<button type="button" data-air="${i}" disabled><span>${i + 1}</span><span class="pad">${BOGEY_MARK}<i></i></span></button>`).join("") + `<span class="way"></span><span class="say" aria-live="polite"></span>`;
+  airEl.innerHTML = Array.from({ length: BOGEY_MAX }, (_, i) => `<span class="bay" role="img"><span aria-hidden="true">${i + 1}</span><span class="pad">${BOGEY_MARK}<i></i></span></span>`).join("") + `<span class="way"></span>`;
   box.after(airEl);
-  const pads = [...airEl.querySelectorAll("button")];
-  airEl.addEventListener("click", (e) => { const b = e.target.closest("[data-air]"); if (!b) return; const i = +b.dataset.air; armed = armed === i ? null : i; kMenu = null; draw(); });
-  let armed = null;   // the slot the host clicked, waiting for a seat
+  const pads = [...airEl.querySelectorAll(".bay")];
   const flying = (k) => !!(online() && DESKTOP.matches && !st.over && seats[k] && seats[k].bot && seats[k].picked && !(st.out && st.out[k]));
   const botSeats = () => R.SEATS.filter((k) => seats[k] && seats[k].bot).sort((a, b) => seats[a].bot - seats[b].bot);
-  const canDeploy = (k) => !(st.out && st.out[k]) && (!(seats[k] && seats[k].taken) || (started && seats[k].canOpen));
   function drawAir(show) {
     if (airEl.hidden === show) { airEl.hidden = !show; fit(); }
-    const bots = show ? botSeats() : [], can = show && host && !st.over && R.SEATS.some(canDeploy);
-    if (!can || armed < bots.length) armed = null;
+    const bots = show ? botSeats() : [];
     const foes = bots.filter((k) => !ally(k)).length;
-    airEl.querySelector(".say").textContent = armed === null ? "" : "Pick a seat";
     pads.forEach((b, i) => {
       const k = bots[i];
-      b.disabled = !!k || !can;
       b.classList.toggle("out", !!k && flying(k));
-      b.classList.toggle("armed", armed === i);
-      b.setAttribute("aria-pressed", String(armed === i));
       const name = k ? NAME(k) : "Bogey-" + (foes + i - bots.length + 1);
       b.title = name; b.setAttribute("aria-label", k ? `${name}, ${C()[k][1]}` : `${name}, ready`);
       b.querySelector(".pad i").style.background = k ? C()[k][0] : "";
@@ -1263,10 +1249,13 @@ export function mount(o) {
       if (gone) right = `<span class="st">${OUT_WORD[gone] || "Out"}</span>`;
       else if (where === "online") {
         const t = seats[k] || {}, mid = started && !st.over;
+        const bots = R.SEATS.filter((x) => seats[x] && seats[x].bot).length;
+        const addBogey = host && DESKTOP.matches && bots < BOGEY_MAX && !st.over;
         const mark = !started ? (t.ready ? "Ready" : full() ? "Not ready" : "") : st.over ? (t.rematch ? "Rematch" : "") : "";
         if (!t.taken) {   // free color: newcomers get a button; anyone seated (or hosting) uses the menu
           if (!you) right = `<button class="btn" type="button" data-seat="${k}"><span class="t">${mid ? "Take over" : "Take seat"}</span></button>`;
           else { right = `<span class="st">Open</span>`; if (!started) items.push(`<button type="button" data-seat="${k}">Switch</button>`); }
+          if (addBogey) items.push(`<button type="button" data-bot="${k}">Add Bogey</button>`);
         }
         else if (t.bot) {
           if (!started && !you) right = `<button class="btn" type="button" data-seat="${k}"><span class="t">Take seat</span></button>`;
@@ -1278,7 +1267,7 @@ export function mount(o) {
           const word = t.left ? "Left" : !t.online ? "Away" : mark || (mid && clk ? "" : "Taken");   // never blank before the game: newcomers need to see the color is taken (tano); mid-game with a clock, the time says it
           right = word ? `<span class="st">${word}</span>` : "";
 
-          if (mid && t.canOpen) { right += `<button class="btn" type="button" data-open="${k}"><span class="t">Open seat</span></button>`; }   // host only
+          if (mid && t.canOpen) { right += `<button class="btn" type="button" data-open="${k}"><span class="t">Open seat</span></button>`; if (addBogey) items.push(`<button type="button" data-bot="${k}">Add Bogey</button>`); }   // host only
           // vote to kick: any seated player, on anyone still in the game, once per player per game, one vote at a time.
           // no draw offers while a Bogey is still playing
           if (mid && you && !counting() && !kick) {
@@ -1287,7 +1276,6 @@ export function mount(o) {
           }
         }
       }
-      if (armed !== null && where === "online" && canDeploy(k)) right = `<button class="btn" type="button" data-bot="${k}"><span class="t">Deploy</span></button>`;
       // host, lobby: ⋯ → Swap seat lists the other players inside this row; one tap trades colors (in Teams, teams too) (tano 12-26)
       if (where === "online" && host && !started && seats[k] && seats[k].taken) {
         if (taken().length > 1) items.push(`<button type="button" data-swap="${k}">Swap seat</button>`);
@@ -1596,11 +1584,8 @@ export function mount(o) {
   const onVis = () => { showTitle(); if (!document.hidden && gid) { poll(); if (liveApi && !sock) connect(); } else if (!document.hidden && where === "online") checkLast(); };   // phones drop sockets in the background
   document.addEventListener("visibilitychange", onVis);
   // a tap anywhere outside an open row menu closes it (composedPath: the panel may sit in a shadow root)
-  const outside = (e) => {
-    if (armed !== null && !e.composedPath().some((n) => n.classList && (n.classList.contains("f4-air") || n.classList.contains("f4-seats")))) { armed = null; draw(); }
-    if (kMenu && !e.composedPath().some((n) => n.classList && (n.classList.contains("f4-kmenu") || n.classList.contains("f4-km")))) { kMenu = null; draw(); }
-  };
-  const onEsc = (e) => { if (e.key === "Escape" && (kMenu || levelPick || armed !== null)) { kMenu = levelPick = armed = null; draw(); } };
+  const outside = (e) => { if (kMenu && !e.composedPath().some((n) => n.classList && (n.classList.contains("f4-kmenu") || n.classList.contains("f4-km")))) { kMenu = null; draw(); } };
+  const onEsc = (e) => { if (e.key === "Escape" && (kMenu || levelPick)) { kMenu = levelPick = null; draw(); } };
   document.addEventListener("click", outside);
   document.addEventListener("keydown", onEsc);
   // resync: forget what we think we know and load the whole table again (a full answer, never "same")
@@ -1661,7 +1646,7 @@ export function mount(o) {
     const rl = e.target.closest("[data-relevel]");
     if (rl) { kMenu = null; levelPick = rl.dataset.relevel; draw(); return; }
     const bt = e.target.closest("[data-bot]");
-    if (bt) { armed = null; kMenu = null; levelPick = bt.dataset.on !== "0" ? bt.dataset.bot : null; send("bot", { seat: bt.dataset.bot, on: bt.dataset.on !== "0" }); return; }
+    if (bt) { kMenu = null; levelPick = bt.dataset.on !== "0" ? bt.dataset.bot : null; send("bot", { seat: bt.dataset.bot, on: bt.dataset.on !== "0" }); return; }
     if (e.target.closest(".f4-cw")) { if (!e.target.closest(".f4-cw").disabled) { clkOpen = !clkOpen; draw(); } return; }
     const w = e.target.closest(".f4-wopt:not(.f4-cw)");
     if (w) { const k = w.dataset.w; openW = (k === where && openW === k) ? null : k; setWhere(k); return; }
