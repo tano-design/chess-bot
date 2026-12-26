@@ -30,7 +30,7 @@ const THEME_SETS = [
   ["standard", "Standard"],
   ["signal", "Signal", ["Light orange", "Dark orange", "Light steel", "Dark steel"], ["#f2a65a", "#c4601a", "#a3c0d8", "#55799a"], ["#f0a04e", "#b9560f", "#79b1e4", "#416d97"],
     ["White", "Red", "Green", "Amber"], ["#ece7dc", "#e2533f", "#45b58a", "#f0b13a"], ["#ffffff", "#d94a38", "#36a67c", "#eda52a"]],
-  ["hazard", "Hazard", ["Light yellow", "Dark yellow", "Light earth", "Dark earth"], ["#f2c71e", "#947000", "#e8e3da", "#b09c90"], ["#f0c010", "#a87e00", "#d98c6a", "#7d3f2b"],
+  ["hazard", "Hazard", ["Light yellow", "Dark yellow", "Light bone", "Dark bone"], ["#f2c71e", "#947000", "#e8e3da", "#b09c90"], ["#f5c400", "#dc6803", "#fffaf0", "#9a8468"],
     ["Yellow", "Orange", "White", "Teal"], ["#eccb4c", "#e8692e", "#f1f1f1", "#3e9ea6"], ["#edbd14", "#df5c1c", "#ffffff", "#2b8e97"]],
   ["arctic", "Arctic", ["Light ice", "Dark ice", "Light frost", "Dark frost"], ["#86e0f4", "#2c92b4", "#c8b8fa", "#7f6bd0"], ["#6fd0ea", "#1c7a99", "#b7a3f2", "#6d58c4"],
     ["White", "Ice", "Cobalt", "Frost"], ["#f6f6f0", "#74d6ee", "#4a78e2", "#b794ee"], ["#ffffff", "#54c4e0", "#3a63cc", "#a67ee4"]],
