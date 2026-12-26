@@ -276,7 +276,10 @@ const css = (o) => `
   @keyframes f4-hud { 50% { opacity: .15; } }
   .f4-cur.evade:not(.thrust) .bob { animation: none !important; }
   .f4-cur.evade svg { animation: f4-evade .7s steps(1, end) infinite !important; }
-  .f4-cur.flip:not(.thrust) .nose svg { transform-origin: 7.2px 50%; transform: scaleX(-1); }
+  /* a Bogey on the right or the far side faces left, its name flush right with the triangle's back edge (tano 12-26, Ace Combat radar) */
+  .f4-cur.west span { left: auto; right: 7.6px; }
+  .f4-cur.evade:not(.flip) span { left: auto; right: 1px; }   /* beside its king the name runs away from it */
+  .f4-cur.evade.flip span { left: -5px; right: auto; }
   @keyframes f4-evade { 50% { opacity: .15; } }
   .f4-cur.cover:not(.thrust) .bob { width: 21px; height: 17px; transform-origin: 7.2px 8.5px; animation: f4-orbit 3.8s linear infinite !important; }
   .f4-cur.cover:not(.thrust) span { transform-origin: 6.2px calc(100% + 10.5px); animation: f4-level 3.8s linear infinite; }
@@ -1019,7 +1022,7 @@ export function mount(o) {
         el.innerHTML = `<div class="bob"><div class="nose"><i class="jet"></i>${BOGEY_MARK}</div><span></span></div>`;
         Object.assign(el.firstChild.style, { animationDelay: (-3 * Math.random()).toFixed(2) + "s", animationDuration: (1.2 + Math.random() * 1.1).toFixed(2) + "s" });   // each hovers at its own pace
         bgl.appendChild(el);
-        cu = curs[k] = { el, home: roam(k), wT: 0, at: null, ghost: null, cell: null, t: [] };
+        cu = curs[k] = { el, home: roam(k), wT: 0, at: null, ghost: null, cell: null, t: [], ang: 0, face: 0 };
         put(el, dock(i, spot(...cu.home))); void el.offsetWidth; cu.taxi = true; patrol(k, 1300 + Math.random() * 1500);
       }
       cu.el.classList.toggle("ally", ally(k)); cu.slot = i;
@@ -1028,12 +1031,15 @@ export function mount(o) {
       const flip = !!(cu.guard && cu.evade && at[1] < 6.5);
       if (cu.guard && cu.evade) at[1] += flip ? .62 : -.62;   // beside its king on the inner side, nose toward it
       cu.el.classList.toggle("flip", flip);
+      cu.west = faceLeft(k, spot); cu.el.classList.toggle("west", cu.west && !cu.guard);
+      cu.face = cu.guard ? (flip ? 180 : 0) : cu.west ? 180 : 0;   // which way it points while it hovers
+      if (!cu.el.classList.contains("thrust")) turn(cu, cu.face);
       if (!(cu.taxi && !launch)) {
         const wide = cu.guard && !cu.evade ? .85 : 0;   // it circles, so it needs more room
         const spots = NUDGE.map(([r, c]) => [at[0] + r, at[1] + c]).filter(([r, c], i) => !i || (r > -.4 && r < 13.4 && c > -.3 && c < 13.3));
-        const free = spots.find((x) => placed.every((q) => clear(x, q, wide + q[2])));
+        const free = spots.find((x) => placed.every((q) => clear([...x, 0, cu.west], q, wide + q[2])));
         if (free) { at[0] = free[0]; at[1] = free[1]; }
-        cu.rest = [at[0], at[1], wide]; placed.push(cu.rest);
+        cu.rest = [at[0], at[1], wide, cu.west]; placed.push(cu.rest);
       } else if (cu.rest) placed.push(cu.rest);
       if (!(mv && mv.seat === k && mv.from) && !cu.ghost && !(cu.taxi && !launch)) {
         if (launch) {   // taxi down the runway, then take off for its seat
@@ -1064,7 +1070,7 @@ export function mount(o) {
       const v = document.createElement("div"); v.className = "f4-ghost"; v.innerHTML = pieceSvg(mv.cap.s, mv.cap.t, 0, gone(mv.cap.s));
       put(v, spot(...mv.to)); bgl.insertBefore(v, ghost); cu.victim = v;
     }
-    const was = posOf(cu); cu.guard = null; cu.rest = [...spot(...mv.to), 0];
+    const was = posOf(cu); cu.guard = null; cu.rest = [...spot(...mv.to), 0, cu.west];
     cell.dataset.fly = "1"; cu.ghost = ghost; cu.cell = cell; cu.at = mv.to; clearTimeout(cu.wT);
     put(cu.el, spot(...mv.from));
     // nose toward where it's headed, jet on; it levels out on arrival. A take is a victory roll, a check locks on to the king
@@ -1121,15 +1127,15 @@ export function mount(o) {
   }
   // roll = victory roll, dip = wings left and right
   function show1(cu, kind) {
-    const nose = cu.el.querySelector(".nose"); if (!nose.animate) return;
-    const f = kind === "roll" ? [1, -1, 1, -1, 1].map((y) => ({ transform: `scaleY(${y})` })) : [0, -32, 32, -32, 32, 0].map((a) => ({ transform: `rotate(${a}deg)` }));
+    const nose = cu.el.querySelector(".nose"), dir = `rotate(${cu.ang}deg) `; if (!nose.animate) return;
+    const f = kind === "roll" ? [1, -1, 1, -1, 1].map((y) => ({ transform: dir + `scaleY(${y})` })) : [0, -32, 32, -32, 32, 0].map((a) => ({ transform: dir + `rotate(${a}deg)` }));
     nose.animate(f, { duration: kind === "roll" ? 700 : 1100, easing: "ease-in-out" });
   }
   // knocked out: it spins where it is, then limps home with no jet
   function eject(k, cu, off, pad) {
     const el = cu.el, tag = el.querySelector("span");
     away.add(k); tag.textContent = "Eject"; tag.classList.remove("hud"); void tag.offsetWidth; tag.classList.add("hud");
-    const nose = el.querySelector(".nose"); if (nose.animate) nose.animate([{ transform: "rotate(0deg)" }, { transform: "rotate(1080deg)" }], { duration: 1000, easing: "cubic-bezier(.2,.6,.4,1)" });
+    const nose = el.querySelector(".nose"); if (nose.animate) nose.animate([{ transform: `rotate(${cu.ang}deg)` }, { transform: `rotate(${cu.ang + 1080}deg)` }], { duration: 1000, easing: "cubic-bezier(.2,.6,.4,1)" });
     setTimeout(() => { el.classList.add("limp"); aim(cu, posOf(cu), off); el.classList.remove("thrust"); putAt(cu, off, 1700, "linear"); }, 1050);
     setTimeout(() => { tag.textContent = ""; aim(cu, off, pad); el.classList.remove("thrust"); putAt(cu, pad, 700, "linear"); }, 2760);
     setTimeout(() => { away.delete(k); if (alive) draw(); }, 2600);   // the pad fades back in just as it gets there
@@ -1143,8 +1149,8 @@ export function mount(o) {
       const cu = curs[k], mid = [6.5 + (i - (n - 1) / 2) * 1.1, 6.5 - (n === 3 && i !== 1 ? .8 : 0)];
       dropBogey(cu); clearTimeout(cu.wT); cu.taxi = true; say(k, "Scramble", 1700);
       aim(cu, posOf(cu), mid); putAt(cu, mid, 750);
-      cu.t = [setTimeout(() => { cu.el.classList.remove("thrust"); cu.el.querySelector(".nose").style.transform = ""; }, 760),
-        setTimeout(() => { cu.home = openHome(k); const to = flySpot(...cu.home); cu.rest = [to[0], to[1], 0]; aim(cu, mid, to); putAt(cu, to, 700); }, 1350 + i * 140),
+      cu.t = [setTimeout(() => { cu.el.classList.remove("thrust"); turn(cu, cu.face); }, 760),
+        setTimeout(() => { cu.home = openHome(k); const to = flySpot(...cu.home); cu.rest = [to[0], to[1], 0, cu.west]; aim(cu, mid, to); putAt(cu, to, 700); }, 1350 + i * 140),
         setTimeout(() => { dropBogey(cu); if (curs[k] === cu && !cu.at) patrol(k, 900 + Math.random() * 1500); }, 2080 + i * 140)];
     });
   }
@@ -1160,14 +1166,22 @@ export function mount(o) {
   }
   function aim(cu, from, to) {
     cu.el.classList.add("thrust");
-    cu.el.querySelector(".nose").style.transform = `rotate(${Math.round(Math.atan2(to[0] - from[0], to[1] - from[1]) * 180 / Math.PI)}deg)`;
+    turn(cu, Math.round(Math.atan2(to[0] - from[0], to[1] - from[1]) * 180 / Math.PI));
   }
+  // turn the nose the short way round
+  function turn(cu, deg) {
+    cu.ang += ((deg - cu.ang) % 360 + 540) % 360 - 180;
+    cu.el.querySelector(".nose").style.transform = cu.ang ? `rotate(${cu.ang}deg)` : "";
+  }
+  // Bogeys face into the board from where they sit on your screen: left side and yours face right, right side and far side face left
+  const faceLeft = (k, spot) => { const [r, c] = spot(...{ S: [13, 6.5], N: [0, 6.5], W: [6.5, 0], E: [6.5, 13] }[k]); return c > 10 || r < 3; };
   // before its first move a Bogey patrols its own side: a random start, then it keeps drifting to new spots at its own pace (tano 12-26)
   let flySpot = null;
   // two cursors are clear of each other when neither the triangles nor the names touch (in board squares; a name is about two wide)
-  const clear = (a, b, more) => Math.abs(a[0] - b[0]) >= .85 + (more || 0) || Math.abs(a[1] - b[1]) >= 2.1 + (more || 0);
-  const NUDGE = [[0, 0], [.9, 0], [-.9, 0], [0, 2.1], [0, -2.1], [1.75, 0], [-1.75, 0], [.9, 2.1], [-.9, -2.1], [2.6, 0], [-2.6, 0]];
-  const openHome = (k) => { let h; for (let i = 0; i < 20; i++) { h = roam(k); const x = flySpot(...h); if (Object.keys(curs).every((j) => j === k || !curs[j].rest || clear(x, curs[j].rest, curs[j].rest[2]))) break; } return h; };
+  // entry 3 = faces left, so its name runs to the left
+  const clear = (a, b, more) => Math.abs(a[0] - b[0]) >= .85 + (more || 0) || Math.abs(a[1] + (a[3] ? -.8 : .8) - b[1] - (b[3] ? -.8 : .8)) >= 2.1 + (more || 0);
+  const NUDGE = [[0, 0], [.9, 0], [-.9, 0], [0, 2.1], [0, -2.1], [1.75, 0], [-1.75, 0], [.9, 2.1], [-.9, -2.1], [2.6, 0], [-2.6, 0], [.9, -2.1], [-.9, 2.1], [0, 3.7], [0, -3.7]];
+  const openHome = (k) => { let h; for (let i = 0; i < 20; i++) { h = roam(k); const x = flySpot(...h); if (Object.keys(curs).every((j) => j === k || !curs[j].rest || clear([...x, 0, curs[k].west], curs[j].rest, curs[j].rest[2]))) break; } return h; };
   const roam = (k) => { const along = 3 + Math.random() * 7, deep = -.2 + Math.random() * 2.4; return { S: [13 - deep, along], N: [deep, along], W: [along, deep], E: [along, 13 - deep] }[k]; };
   function patrol(k, wait) {
     const cu = curs[k]; clearTimeout(cu.wT);
@@ -1176,7 +1190,7 @@ export function mount(o) {
       if (!alive || curs[k] !== cu || cu.at || st.over) return;   // it has a piece to follow now
       if (!cu.ghost && !cu.taxi && !cu.guard && !document.hidden) {
         const from = flySpot(...cu.home); cu.home = openHome(k);
-        const to = flySpot(...cu.home), far = Math.hypot(to[0] - from[0], to[1] - from[1]), ms = Math.round(500 + far * 170); cu.rest = [to[0], to[1], 0];
+        const to = flySpot(...cu.home), far = Math.hypot(to[0] - from[0], to[1] - from[1]), ms = Math.round(500 + far * 170); cu.rest = [to[0], to[1], 0, cu.west];
         cu.el.style.transitionDuration = `${ms}ms, ${ms}ms, .3s`;
         aim(cu, from, to); cu.el.style.left = (to[1] + .5) / .14 + "%"; cu.el.style.top = (to[0] + .5) / .14 + "%";
         cu.t.push(setTimeout(() => dropBogey(cu), ms));
@@ -1190,7 +1204,7 @@ export function mount(o) {
     if (cu.ghost) { cu.ghost.remove(); cu.ghost = null; }
     if (cu.victim) { cu.victim.remove(); cu.victim = null; }
     if (cu.cell) { delete cu.cell.dataset.fly; cu.cell = null; }
-    cu.el.classList.remove("thrust"); cu.el.querySelector(".nose").style.transform = "";
+    cu.el.classList.remove("thrust"); turn(cu, cu.face);
   }
 
   // a player in a sentence = their color swatch (no color names on screen; the name is only read out by screen readers)
@@ -1857,6 +1871,8 @@ export function mount(o) {
   async function send(a, body) {
     // a move is shown before the server answers; if anything stops it from going through, reload the real state, or the
     // board would keep showing the next player's turn until a refresh (tano's test: "it was my move but it showed the next player's")
+    // the difficulty card can show up (over the socket) before the answer to "Add Bogey" is in: a quick pick waits for it, or that Bogey never takes off
+    if (a === "level") for (let i = 0; busy && i < 80; i++) await new Promise((r) => setTimeout(r, 60));
     if (busy) { if (a === "move") { err("Too fast, try again."); resync(); } return; }
     busy = true;
     try {
