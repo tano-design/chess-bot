@@ -236,20 +236,16 @@ const css = (o) => `
   .f4-seat .f4-km { margin-left: auto; }
   .f4-seat .st ~ .f4-km, .f4-seat .clk ~ .f4-km, .f4-seat .btn ~ .f4-km { margin-left: .2rem; }
   /* Bogey difficulty: three buttons in a row, blinking a few times when the first Bogey sits down */
-  .f4-lvl { border: 1px solid var(--btn-line); }
-  .f4-lvl[hidden] { display: none; }
-  .f4-lvl .h { padding: .7rem .8rem .8rem; font-size: 1rem; font-weight: 500; line-height: 1.1; color: var(--strong); }   /* same type as the Clock row */
-  .f4-lvl .seg { width: auto; padding: 0 6px 6px; }
-  .f4-lvl .seg button { flex: 1; }
-  .f4-lvl .seg button:disabled[aria-pressed="true"] { opacity: 1; }
   .f4-bgl { position: absolute; pointer-events: none; z-index: 5; }
+  .f4-nudge { position: absolute; left: 0; top: 0; z-index: 7; pointer-events: none; font: 500 1rem/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--pink); text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg); }
+  .f4-nudge[hidden], .f4-nudge.off { visibility: hidden; }
+  .light .f4-nudge { color: var(--pink-dark); }
   .f4-cur, .f4-ghost { position: absolute; transition: left .45s cubic-bezier(.6,0,.2,1), top .45s cubic-bezier(.6,0,.2,1), opacity .3s; }
   .f4-ghost { width: calc(100% / 14); height: calc(100% / 14); transform: translate(-50%, -50%); }
   .f4-ghost svg { display: block; width: 100%; height: 100%; }
   .f4-cur svg { display: block; width: 17px; height: 17px; color: var(--pink); }
-  .f4-cur span { position: absolute; left: 15px; top: 14px; white-space: nowrap; font: 700 11px/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--pink); text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg), 0 0 2px var(--bg); }
+  .f4-cur span { position: absolute; left: 50%; top: 19px; transform: translateX(-50%); white-space: nowrap; font: 700 11px/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--pink); text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg), 0 0 2px var(--bg); }
   .light .f4-cur svg, .light .f4-cur span { color: var(--pink-dark); }
-  .f4-cur.left span { left: auto; right: 2px; }
   .f4-sq[data-fly] > svg { visibility: hidden; }
   .f4-seat .td { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--pink); display: none; }   /* takes no room unless it is showing, so the right padding matches the left (tano) */
   .f4-seat.up .td { display: block; }
@@ -309,6 +305,8 @@ const css = (o) => `
   .f4-kc .btns button:disabled { cursor: default; opacity: .3; }
   .f4-kc .btns button.on { opacity: 1; }
   .f4-kc .btns .wide { grid-column: 1 / -1; }
+  .f4-kc .btns.three { grid-template-columns: repeat(3, 1fr); }
+  .f4-kc .btns.three button[aria-pressed="true"] { background: var(--field); }
   .f4-kc .name .sq + .sq { margin-left: -.2rem; }
   .f4-kc .name.win .t { color: var(--pink); }
   .light .f4-kc .name.win .t { color: var(--pink-dark); }
@@ -332,14 +330,15 @@ const css = (o) => `
   .f4-km svg { width: 14px; height: 4px; }
   .f4-km:hover, .f4-km[aria-expanded="true"] { color: var(--strong); }
   .f4-km:focus-visible { outline: 2px solid var(--pink); }
-  .f4-kmenu { flex: 0 0 100%; display: flex; gap: 6px; margin-top: -.15rem; animation: f4-menu .14s cubic-bezier(.2,.8,.2,1) both; }
+  /* the ⋯ dropdown (tano 12-26): hangs from its own button, right edges lined up */
+  .f4-kmenu { position: absolute; right: .55rem; top: calc(100% - .35rem); z-index: 8; min-width: 12.5rem; display: flex; flex-direction: column; background: var(--bg); border: 1px solid var(--btn-line); box-shadow: 0 8px 22px rgba(0, 0, 0, .35); animation: f4-menu .14s cubic-bezier(.2,.8,.2,1) both; }
   @keyframes f4-menu { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { .f4-kmenu { animation: none; } }
-  .f4-kmenu button { all: unset; box-sizing: border-box; flex: 1 1 0; text-align: center; padding: .55rem .3rem; cursor: pointer; white-space: nowrap; font-size: ${o.small}; color: var(--fg); box-shadow: inset 0 0 0 1px var(--btn-line); }
+  .f4-kmenu button { all: unset; box-sizing: border-box; padding: .65rem .8rem; cursor: pointer; white-space: nowrap; font-size: ${o.small}; color: var(--fg); }
+  .f4-kmenu button + button { border-top: 1px solid var(--line); }
   .f4-kmenu button:hover { background: var(--field); }
-  .f4-kmenu.list { flex-direction: column; gap: 4px; }
-  .f4-kmenu .h { font: 500 ${o.small}/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); padding: .15rem 0; }
-  .f4-kmenu button.w { flex: none; display: flex; align-items: center; gap: .7rem; text-align: left; padding: .55rem .6rem; }
+  .f4-kmenu .h { font: 500 ${o.small}/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); padding: .65rem .8rem .5rem; }
+  .f4-kmenu button.w { display: flex; align-items: center; gap: .7rem; }
   .f4-kmenu button.w .sw { width: 12px; height: 12px; flex: none; box-shadow: 0 0 0 1px var(--mute); }
   .f4-kmenu button.w .bg { color: var(--pink); }
   .light .f4-kmenu button.w .bg { color: var(--pink-dark); }
@@ -463,6 +462,17 @@ export function mount(o) {
   kickEl.className = "f4-kick"; kickEl.hidden = true;
   kickEl.innerHTML = `<div class="f4-kc" role="dialog" aria-live="polite"></div>`;
   box.appendChild(kickEl);
+  // the difficulty card: comes up over the board when the host adds a Bogey, and from its ⋯ menu; a pick closes it (tano 12-26)
+  const pickEl = document.createElement("div");
+  pickEl.className = "f4-kick"; pickEl.hidden = true;
+  box.appendChild(pickEl);
+  pickEl.addEventListener("click", (e) => {   // a level picks and closes; a tap beside the card keeps the level it has
+    const lv = e.target.closest("[data-level]"), at = levelPick;
+    if (!lv && e.target !== pickEl) return;
+    levelPick = null;
+    if (lv && at && host) send("level", { seat: at, level: lv.dataset.level });
+    draw();
+  });
   const kcEl = kickEl.firstElementChild;
   // rules: a permanent (i) in the board's empty bottom-left corner; its card opens over the board (tano)
   const infoEl = document.createElement("button");
@@ -496,6 +506,28 @@ export function mount(o) {
     boardEl.appendChild(el);
     cells.push({ el, cls: "", pc: "" });
   }
+  // full table and you haven't tapped Ready: the cursor over the board blinks READY UP instead of naming squares (tano 12-26).
+  // With the site's cursor on the page (#xh3) its own label says it; without it (the invite page) a label follows the mouse
+  const tag = document.createElement("div"); tag.className = "f4-nudge"; tag.textContent = "Ready up"; tag.hidden = true; tag.setAttribute("aria-hidden", "true");
+  box.appendChild(tag);
+  let nudgeT = null, nudgeOn = false, mouse = null;
+  const setSquares = (text) => cells.forEach(({ el }) => { if (el.dataset.sq !== undefined) el.dataset.sq = text === null ? R.sqName([+el.dataset.r, +el.dataset.c]) : text; });
+  const redrawCursor = () => { if (mouse && document.getElementById("xh3")) document.dispatchEvent(new MouseEvent("mousemove", { clientX: mouse[0], clientY: mouse[1] })); };
+  function nudge(on) {
+    if (on === !!nudgeT) return;
+    clearInterval(nudgeT); nudgeT = null; nudgeOn = false;
+    if (on) {
+      const beat = () => { nudgeOn = !nudgeOn; setSquares(nudgeOn ? "Ready up" : " "); tag.classList.toggle("off", !nudgeOn); redrawCursor(); };
+      nudgeT = setInterval(beat, 600); beat();
+    } else { setSquares(null); tag.hidden = true; redrawCursor(); }
+  }
+  const onMove = (e) => {
+    if (e.isTrusted) mouse = [e.clientX, e.clientY];
+    const r = box.getBoundingClientRect(), over = !!nudgeT && !document.getElementById("xh3") && e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom;
+    tag.hidden = !over;
+    if (over) tag.style.transform = `translate(${e.clientX - r.left + 16}px, ${e.clientY - r.top + 12}px)`;
+  };
+  document.addEventListener("mousemove", onMove, { passive: true });
   const svgCache = new Map();
 
   // ── board size: as big as the column allows, but never taller than the window, so the whole board is always in view.
@@ -573,7 +605,6 @@ export function mount(o) {
     <div class="f4-err"></div>
     <div class="f4-invite" hidden><input class="lnk" type="text" readonly spellcheck="false" aria-label="Invite link"><button class="btn" type="button" data-act="copy"><span class="t">Copy invite</span></button></div>
     <div class="f4-clock" hidden><div class="mode-list f4-slist"><button type="button" class="mode-opt f4-wopt f4-cw" aria-expanded="false"><span class="nm">Clock<span class="f4-rv"><span class="v"></span><svg class="f4-chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.25L5 6.75L8.5 3.25" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="square"/></svg></span></span></button><div class="f4-sub f4-csub" hidden>${["5+3", "10+5", "15+10", "off"].map((k) => `<button type="button" class="mode-opt f4-ropt f4-copt" data-tc="${k}"><span class="nm">${CLOCK_NAME(k)}</span><span class="ck" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M1.8 5.2L4 7.3L8.3 2.8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="square"/></svg></span></button>`).join("")}</div></div></div>
-    <div class="f4-lvl" hidden><div class="h" id="f4-lvl-h">Bogey difficulty</div><div class="seg" role="group" aria-labelledby="f4-lvl-h">${Object.keys(LEVEL_NAMES).map((k) => `<button type="button" data-level="${k}"><span class="t">${LEVEL_NAMES[k]}</span></button>`).join("")}</div></div>
     <div class="f4-seats"></div>
     <div class="f4-feed" aria-live="polite"></div>
     <div class="row-btns">
@@ -678,7 +709,18 @@ export function mount(o) {
   const partner = (s) => R.SEATS[(R.SEATS.indexOf(s) + 2) % 4];
   const ally = (s) => !st.ffa && !!(seats[partner(s)] && seats[partner(s)].taken && !seats[partner(s)].bot);
   const botNo = (s) => (isBot(s) && !ally(s) ? 1 + R.SEATS.filter((x) => isBot(x) && !ally(x) && seats[x].bot < seats[s].bot).length : 0);
-  const NAME = (s) => (botNo(s) ? "Bogey-" + botNo(s) : isBot(s) ? TEAM_NAME(R.TEAM[s]) : names()[R.SEATS.indexOf(s)]);
+  const friendNo = (s) => 1 + R.SEATS.filter((x) => isBot(x) && ally(x) && seats[x].bot < seats[s].bot).length;
+  const NAME = (s) => (botNo(s) ? "Bogey-" + botNo(s) : isBot(s) ? "Friendly-" + friendNo(s) : names()[R.SEATS.indexOf(s)]);
+  let levelPick = null;   // the seat whose difficulty card is up
+  function drawLevel() {
+    const s = levelPick, up = !!(s && host && isBot(s) && !st.over && !kick);
+    pickEl.hidden = !up;
+    if (!up) { pickEl.innerHTML = ""; return; }
+    const key = s + NAME(s) + seats[s].level + seats[s].picked;
+    if (pickEl.dataset.key === key && pickEl.firstChild) return;   // don't rebuild under the pointer
+    pickEl.dataset.key = key;
+    pickEl.innerHTML = `<div class="f4-kc" role="dialog" aria-label="${NAME(s)} difficulty"><div class="row lab"><span class="t">${NAME(s)} difficulty</span></div><div class="btns three">${Object.keys(LEVEL_NAMES).map((k) => `<button type="button" data-level="${k}" aria-pressed="${!!seats[s].picked && seats[s].level === k}"><span class="t">${LEVEL_NAMES[k]}</span></button>`).join("")}</div></div>`;
+  }
   const savePref = () => { try { localStorage.setItem(PREF_KEY, JSON.stringify({ where, game: pref.game || null, left: !!pref.left, ffa: ffaPref })); } catch (e) {} };
 
   function replay(moves, over, ffa, first) {
@@ -800,7 +842,6 @@ export function mount(o) {
       }
       cu.el.querySelector("span").textContent = NAME(k);
       const at = spot(...(cu.at || HOME[k]));
-      cu.el.classList.toggle("left", at[1] > 9);   // near the right edge the name hangs the other way
       if (!(mv && mv.seat === k && mv.from) && !cu.ghost) put(cu.el, at);
     }
     const cu = mv && mv.from && curs[mv.seat];
@@ -1109,7 +1150,8 @@ export function mount(o) {
         }
         else if (t.bot) {
           if (!started && !you) right = `<button class="btn" type="button" data-seat="${k}"><span class="t">Take seat</span></button>`;
-          if (!started && host) items.push(`<button type="button" data-bot="${k}" data-on="0">Remove Bogey</button>`);
+          if (!gone) right = `<span class="st">${LEVEL_NAMES[t.level] || ""}</span>` + right;
+          if (!started && host) items.push(`<button type="button" data-relevel="${k}">Change difficulty</button>`, `<button type="button" data-bot="${k}" data-on="0">Remove Bogey</button>`);
         }
         else if (k === you) right = `<span class="st you">You${mark ? " · " + mark : ""}</span>`;
         else {
@@ -1131,12 +1173,12 @@ export function mount(o) {
         if (k !== you && !seats[k].bot) items.push(`<button type="button" data-boot="${k}">Kick</button>`);
       }
       let drawer = items.join("");
-      if (swapPick === k && kMenu === k) drawer = `<span class="h">Swap with</span>` + taken().filter((x) => x !== k).map((x) => `<button type="button" class="w" data-with="${x}">${sw(x)}<span class="${botNo(x) ? "bg" : ""}">${st.ffa ? NAME(x) : botNo(x) ? NAME(x) : x === you ? "You" : TEAM_NAME(R.TEAM[x])}</span></button>`).join("");
-      if (items.length) right += `<button class="f4-km" type="button" data-kmenu="${k}" aria-label="More" aria-expanded="${kMenu === k}">${DOTS}</button>${kMenu === k ? `<div class="f4-kmenu${swapPick === k ? " list" : ""}">${drawer}</div>` : ""}`;
+      if (swapPick === k && kMenu === k) drawer = `<span class="h">Swap with</span>` + taken().filter((x) => x !== k).map((x) => `<button type="button" class="w" data-with="${x}">${sw(x)}<span class="${isBot(x) ? "bg" : ""}">${st.ffa || isBot(x) ? NAME(x) : x === you ? "You" : TEAM_NAME(R.TEAM[x])}</span></button>`).join("");
+      if (items.length) right += `<button class="f4-km" type="button" data-kmenu="${k}" aria-label="More" aria-expanded="${kMenu === k}">${DOTS}</button>${kMenu === k ? `<div class="f4-kmenu">${drawer}</div>` : ""}`;
       // swatch, team (teams only), status, then the pink turn dot on the far right
       const crown = where === "online" && !started && k === hostSeat ? `<svg class="f4-crown" viewBox="0 0 14 11" role="img" aria-label="Host"><path d="M0 2.5L3.6 5.4L7 0L10.4 5.4L14 2.5L12.6 11H1.4Z" fill="currentColor"/></svg>` : "";
       const time = where === "online" && clk && started && !isBot(k) ? `<span class="clk" data-clk="${k}"></span>` : "";
-      return `<div class="f4-seat${up ? " up" : ""}${gone ? " gone" : ""}">${sw(k)}<span class="who"><span class="nm${botNo(k) ? " bg" : ""}">${botNo(k) || st.ffa ? NAME(k) : TEAM_NAME(R.TEAM[k])}</span>${crown}</span>${time}${right}${dot(up)}</div>`;
+      return `<div class="f4-seat${up ? " up" : ""}${gone ? " gone" : ""}">${sw(k)}<span class="who"><span class="nm${isBot(k) ? " bg" : ""}">${isBot(k) || st.ffa ? NAME(k) : TEAM_NAME(R.TEAM[k])}</span>${crown}</span>${time}${right}${dot(up)}</div>`;
     }).join("");
     tickClocks();
     // clock picker: before creating a table (your pick) and in the lobby (host picks, everyone else sees it)
@@ -1155,10 +1197,8 @@ export function mount(o) {
       if (!sub.hidden) { const os = sub.querySelectorAll(".f4-copt"), f = os[0], l = os[os.length - 1];
         sub.style.setProperty("--bt", (f.offsetTop + f.offsetHeight / 2) + "px"); sub.style.setProperty("--bb", (sub.clientHeight - l.offsetTop - l.offsetHeight / 2) + "px"); stems(sub, os); centreCaps(os); }
     }
-    // Bogey difficulty: shows in the lobby once one is seated; the host picks, everyone sees it
-    const lvlEl = panel.querySelector(".f4-lvl"), showLvl = !!(where === "online" && gid && !started && R.SEATS.some((k) => seats[k] && seats[k].bot));
-    lvlEl.hidden = !showLvl;
-    lvlEl.querySelectorAll("[data-level]").forEach((b) => { b.setAttribute("aria-pressed", String(b.dataset.level === level)); b.disabled = !host; });
+    drawLevel();
+    nudge(!!(where === "online" && gid && !started && you && full() && seats[you] && !seats[you].ready));
     // activity: who joined, left or is ready (online only), newest first
     const WORD = { join: "joined", left: "left the table", gone: "dropped out, color is free", opened: "seat opened by the host", takeover: "took over", switch: "switched color", ready: "is ready", unready: "isn't ready", ffa: "switched to free for all", swapped: "traded colors (host)", teams: "switched to teams", kicked: "was kicked", clock: "changed the clock (host)", lobby: "took the table back to the lobby", bot: "is now a Bogey", botout: "Bogey removed" };
     feedEl.innerHTML = online() ? feed.slice().reverse().map((x) => `<span>${chip(x.s)} ${WORD[x.e] || ""}</span>`).join("") : "";
@@ -1435,7 +1475,7 @@ export function mount(o) {
   document.addEventListener("visibilitychange", onVis);
   // a tap anywhere outside an open row menu closes it (composedPath: the panel may sit in a shadow root)
   const outside = (e) => { if (kMenu && !e.composedPath().some((n) => n.classList && (n.classList.contains("f4-kmenu") || n.classList.contains("f4-km")))) { kMenu = null; draw(); } };
-  const onEsc = (e) => { if (e.key === "Escape" && kMenu) { kMenu = null; draw(); } };
+  const onEsc = (e) => { if (e.key === "Escape" && (kMenu || levelPick)) { kMenu = levelPick = null; draw(); } };
   document.addEventListener("click", outside);
   document.addEventListener("keydown", onEsc);
   // resync: forget what we think we know and load the whole table again (a full answer, never "same")
@@ -1463,7 +1503,7 @@ export function mount(o) {
       try { localStorage.setItem(k, token); } catch (e) {}
     }
     err("");
-    kick = kickRes = null; kMenu = null;
+    kick = kickRes = null; kMenu = levelPick = null;
     banned = false; creator = false;
     you = null; call = null; seats = {}; ver = 0; pv = ""; host = false; started = false; startAt = 0; feed = []; seenOver = null; st = R.initial(ffaPref); sel = null; targets = [];
     draw(); poll(); connect();
@@ -1474,7 +1514,7 @@ export function mount(o) {
     pref.left = true;   // you left: Online shows Create game + Rejoin last game, it doesn't drop you back in
     gid = null; you = null; seats = {}; ver = 0; pv = ""; host = false; started = false; startAt = 0; feed = []; seenOver = null; st = R.initial(ffaPref); sel = null; targets = [];
     clearTimeout(tickT); box.classList.remove("f4lost");
-    kick = kickRes = null; kMenu = null; drawKick();
+    kick = kickRes = null; kMenu = levelPick = null; drawKick();
     savePref(); draw(); checkLast();
   }
   function setWhere(w) {
@@ -1493,10 +1533,10 @@ export function mount(o) {
   // ── buttons ──
   panel.addEventListener("click", async (e) => {
     if (e.target.closest(".f4-i")) { toggleRules(); return; }
-    const lv = e.target.closest("[data-level]");
-    if (lv) { if (host && !started && lv.dataset.level !== level) send("level", { level: lv.dataset.level }); draw(); return; }
+    const rl = e.target.closest("[data-relevel]");
+    if (rl) { kMenu = null; levelPick = rl.dataset.relevel; draw(); return; }
     const bt = e.target.closest("[data-bot]");
-    if (bt) { kMenu = null; send("bot", { seat: bt.dataset.bot, on: bt.dataset.on !== "0" }); return; }
+    if (bt) { kMenu = null; levelPick = bt.dataset.on !== "0" ? bt.dataset.bot : null; send("bot", { seat: bt.dataset.bot, on: bt.dataset.on !== "0" }); return; }
     if (e.target.closest(".f4-cw")) { if (!e.target.closest(".f4-cw").disabled) { clkOpen = !clkOpen; draw(); } return; }
     const w = e.target.closest(".f4-wopt:not(.f4-cw)");
     if (w) { const k = w.dataset.w; openW = (k === where && openW === k) ? null : k; setWhere(k); return; }
@@ -1622,7 +1662,7 @@ export function mount(o) {
     destroy() {
       alive = false; clearTimeout(pollT); closeSock(); clearTimeout(clkT); clearTimeout(cmpT); clearTimeout(flipT); clearTimeout(errT); clearTimeout(tickT); clearTimeout(kickT);
       document.removeEventListener("visibilitychange", onVis);
-      document.removeEventListener("click", outside); document.removeEventListener("keydown", onEsc);
+      document.removeEventListener("click", outside); document.removeEventListener("keydown", onEsc); document.removeEventListener("mousemove", onMove); clearInterval(nudgeT);
       themeObs.disconnect(); fitObs.disconnect(); window.removeEventListener("resize", fit); zoomEl.remove(); o.boardCol.parentElement.style.gridTemplateColumns = o.boardCol.parentElement.style.marginRight = o.panel.style.justifySelf = o.panel.style.width = o.boardCol.parentElement.style.columnGap = ""; restoreTitle();
       box.remove(); panel.remove(); mv.remove(); style.remove();
     },
