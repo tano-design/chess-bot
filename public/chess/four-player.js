@@ -256,6 +256,9 @@ const css = (o) => `
   .f4-cur span { position: absolute; left: 1px; bottom: 19px; white-space: nowrap; font: 700 11px/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--pink); text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg), 0 0 2px var(--bg); }
   .light .f4-cur svg, .light .f4-cur span { color: var(--pink-dark); }
   .f4-sq[data-fly] > svg { visibility: hidden; }
+  /* the Bogeys' base: three parked side by side in the board's empty top left corner, grey until one is called to a seat */
+  .f4-base svg { position: absolute; width: 21px; height: 17px; transform: translate(-7.2px, -8.5px); color: var(--mute); opacity: .55; transition: opacity .2s .4s; }
+  .f4-base svg.out { opacity: 0; transition: opacity .1s; }
   .f4-seat .td { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--pink); display: none; }   /* takes no room unless it is showing, so the right padding matches the left (tano) */
   .f4-seat.up .td { display: block; }
   .f4-seat .sw.out { opacity: .3; }
@@ -505,6 +508,8 @@ export function mount(o) {
   rulesEl.addEventListener("click", toggleRules);   // a tap anywhere on it closes it
   const bgl = document.createElement("div");   // Bogey cursors, laid over the board (which turns; this doesn't)
   bgl.className = "f4-bgl"; bgl.setAttribute("aria-hidden", "true");
+  const base = document.createElement("div"); base.className = "f4-base"; base.innerHTML = BOGEY_MARK.repeat(BOGEY_MAX); base.hidden = true;
+  bgl.appendChild(base);
   box.appendChild(bgl);
   const curs = {};
   const boardEl = box.firstElementChild;
@@ -846,31 +851,45 @@ export function mount(o) {
     flyBogeys(rot, hl === lastHL + 1 ? lh : null);
     lastHL = hl;
   }
-  // each Bogey has a cursor on the board. On its turn the cursor flies to the piece, carries it over and rests there
+  // each Bogey has a cursor on the board. It waits at the base, flies out to its seat once it has a difficulty, carries its
+  // pieces on its turn, and flies home when it is removed, knocked out or the game ends
   function flyBogeys(rot, mv) {
-    const on = online() && started && !st.over && DESKTOP.matches;
-    const list = on ? R.SEATS.filter((k) => seats[k] && seats[k].bot && !(st.out && st.out[k])) : [];
-    for (const k in curs) if (!list.includes(k)) { dropBogey(curs[k]); if (!(mv && mv.seat === k && on)) { curs[k].el.remove(); delete curs[k]; } }
-    if (!list.length) return;
-    Object.assign(bgl.style, { left: boardEl.offsetLeft + "px", top: boardEl.offsetTop + "px", width: boardEl.offsetWidth + "px", height: boardEl.offsetHeight + "px" });
+    const show = online() && DESKTOP.matches, on = show && !st.over;
+    const list = on ? R.SEATS.filter((k) => seats[k] && seats[k].bot && seats[k].picked && !(st.out && st.out[k])) : [];
+    base.hidden = !show;
+    if (show) Object.assign(bgl.style, { left: boardEl.offsetLeft + "px", top: boardEl.offsetTop + "px", width: boardEl.offsetWidth + "px", height: boardEl.offsetHeight + "px" });
     const turns = ((Math.round(-rot / 90) % 4) + 4) % 4;
     const spot = (r, c) => { for (let i = 0; i < turns; i++) [r, c] = [13 - c, r]; return [r, c]; };
     const put = (el, [r, c]) => { el.style.left = (c + .5) / .14 + "%"; el.style.top = (r + .5) / .14 + "%"; };
+    const dock = (i) => [1, .25 + i * .75];   // centred in the 3x3 empty corner, which never turns, below the zoom buttons
+    [...base.children].forEach((el, i) => { put(el, dock(i)); el.classList.toggle("out", i < list.length); });
     const HOME = { S: [12.6, 9.6], W: [9.6, .4], N: [.4, 3.4], E: [3.4, 12.6] };   // waiting at its own edge
-    for (const k of list) {
+    let docked = list.length;
+    for (const k in curs) {
+      if (list.includes(k)) continue;
+      const cu = curs[k]; delete curs[k]; dropBogey(cu);
+      if (!show) { cu.el.remove(); continue; }
+      const to = dock(docked++); aim(cu, spot(...(cu.at || HOME[k])), to); put(cu.el, to);
+      setTimeout(() => cu.el.remove(), 500);
+    }
+    list.forEach((k, i) => {
       let cu = curs[k];
-      if (!cu) {
+      const launch = !cu;
+      if (launch) {
         const el = document.createElement("div"); el.className = "f4-cur";
         el.innerHTML = `<div class="bob"><div class="nose"><i class="jet"></i>${BOGEY_MARK}</div><span></span></div>`;
         el.firstChild.style.animationDelay = -R.SEATS.indexOf(k) * .55 + "s";   // out of step with each other
         bgl.appendChild(el);
         cu = curs[k] = { el, at: null, ghost: null, cell: null, t: [] };
-        put(el, spot(...HOME[k]));
+        put(el, dock(i)); void el.offsetWidth;
       }
       cu.el.querySelector("span").textContent = NAME(k);
       const at = spot(...(cu.at || HOME[k]));
-      if (!(mv && mv.seat === k && mv.from) && !cu.ghost) put(cu.el, at);
-    }
+      if (!(mv && mv.seat === k && mv.from) && !cu.ghost) {
+        if (launch) { aim(cu, dock(i), at); cu.t = [setTimeout(() => dropBogey(cu), 500)]; }
+        put(cu.el, at);
+      }
+    });
     const cu = mv && mv.from && curs[mv.seat];
     if (!cu || matchMedia("(prefers-reduced-motion: reduce)").matches) { if (cu && mv) cu.at = mv.to; return; }
     dropBogey(cu);
@@ -881,11 +900,13 @@ export function mount(o) {
     cell.dataset.fly = "1"; cu.ghost = ghost; cu.cell = cell; cu.at = mv.to;
     put(cu.el, spot(...mv.from));
     // nose toward where it's headed, jet on; it levels out on arrival and now and then shows off
-    const nose = cu.el.querySelector(".nose");
-    const aim = (from, to) => { cu.el.classList.add("thrust"); nose.style.transform = `rotate(${Math.round(Math.atan2(to[0] - from[0], to[1] - from[1]) * 180 / Math.PI)}deg)`; };
-    aim(spot(...(prev || HOME[mv.seat])), spot(...mv.from));
-    cu.t = [setTimeout(() => { aim(spot(...mv.from), spot(...mv.to)); put(ghost, spot(...mv.to)); put(cu.el, spot(...mv.to)); }, 480),
+    aim(cu, spot(...(prev || HOME[mv.seat])), spot(...mv.from));
+    cu.t = [setTimeout(() => { aim(cu, spot(...mv.from), spot(...mv.to)); put(ghost, spot(...mv.to)); put(cu.el, spot(...mv.to)); }, 480),
       setTimeout(() => { dropBogey(cu); trick(cu.el); }, 960)];
+  }
+  function aim(cu, from, to) {
+    cu.el.classList.add("thrust");
+    cu.el.querySelector(".nose").style.transform = `rotate(${Math.round(Math.atan2(to[0] - from[0], to[1] - from[1]) * 180 / Math.PI)}deg)`;
   }
   // tricks: a barrel roll, a spin or a loop, about one landing in three
   function trick(el) {
