@@ -241,9 +241,9 @@ const css = (o) => `
   /* Bogey difficulty: three buttons in a row, blinking a few times when the first Bogey sits down */
   .f4-lvl { border: 1px solid var(--btn-line); }
   .f4-lvl[hidden] { display: none; }
-  .f4-lvl .h { padding: .6rem .8rem .45rem; font: 500 ${o.small}/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--strong); }
+  .f4-lvl .h { padding: .7rem .8rem .55rem; font-size: 1rem; font-weight: 500; line-height: 1.1; color: var(--strong); }   /* same type as the Clock row */
   .f4-lvl .r { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 0 6px 6px; }
-  .f4-lvl .r button { all: unset; box-sizing: border-box; text-align: center; padding: .6rem 0; cursor: pointer; box-shadow: inset 0 0 0 1px var(--btn-line); color: var(--mute); }
+  .f4-lvl .r button { all: unset; box-sizing: border-box; text-align: center; padding: .45rem 0; font-size: ${o.small}; font-weight: 500; line-height: 1.1; cursor: pointer; box-shadow: inset 0 0 0 1px var(--btn-line); color: var(--mute); }   /* seat button size */
   .f4-lvl .r button[aria-pressed="true"] { color: var(--pink); box-shadow: inset 0 0 0 1.5px var(--pink); }
   .light .f4-lvl .r button[aria-pressed="true"] { color: var(--pink-dark); box-shadow: inset 0 0 0 1.5px var(--pink-dark); }
   .f4-lvl .r button:disabled { cursor: default; }
@@ -276,6 +276,7 @@ const css = (o) => `
   .f4-err:empty { display: none; }
   .f4-panel .row-btns { display: flex; flex-wrap: wrap; gap: 6px; }
   .f4-panel .row-btns .btn { flex: none; }
+  .f4-panel .row-btns .btn[data-act="leave"] { background: color-mix(in srgb, #767776 30%, transparent); color: var(--fg); }   /* leaving is the quiet choice */
   .f4-panel .row-btns .btn[hidden] { display: none; }
   .f4-panel .caps .who { width: 8.6em; white-space: nowrap; }   /* fits the longest designation, "Wintermute-00" */
   .f4-panel .caps.ffa .who { width: 1.2em; }
@@ -324,8 +325,6 @@ const css = (o) => `
   .f4-kc .sub .t { font: 400 .8rem/1 ${o.num}; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
   .f4-kc .tally.four i { width: 16px; }
   .f4-kc .tally i.gone { background: var(--mute); box-shadow: none; opacity: .5; }
-  .f4-peek { all: unset; box-sizing: border-box; position: absolute; left: 8px; top: 8px; z-index: 6; font-weight: 500; font-size: .85rem; line-height: 1; padding: .55rem .7rem; cursor: pointer; color: var(--strong); background: var(--bg); box-shadow: inset 0 0 0 1px var(--btn-line); user-select: none; -webkit-user-select: none; }
-  .f4-peek[hidden] { display: none; }
   .f4-kc .bar { height: 3px; background: var(--field); position: relative; overflow: hidden; }
   .f4-kc .bar i { position: absolute; inset: 0; background: var(--pink); transform-origin: left; animation: f4-drain var(--dur) linear var(--delay) both; }
   @keyframes f4-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
@@ -470,9 +469,6 @@ export function mount(o) {
   kickEl.innerHTML = `<div class="f4-kc" role="dialog" aria-live="polite"></div>`;
   box.appendChild(kickEl);
   const kcEl = kickEl.firstElementChild;
-  const peekEl = document.createElement("button");   // game over card closed: brings it back
-  peekEl.type = "button"; peekEl.className = "f4-peek"; peekEl.textContent = "Results"; peekEl.hidden = true;
-  box.appendChild(peekEl);
   // rules: a permanent (i) in the board's empty bottom-left corner; its card opens over the board (tano)
   const infoEl = document.createElement("button");
   infoEl.type = "button"; infoEl.className = "f4-info"; infoEl.title = "Rules";
@@ -592,6 +588,7 @@ export function mount(o) {
       <button class="btn" type="button" data-act="undo"><span class="t">Undo</span></button>
       <button class="btn primary" type="button" data-act="ready"><span class="t">Ready</span></button>
       <button class="btn primary" type="button" data-act="rematch"><span class="t">Rematch</span></button>
+      <button class="btn" type="button" data-act="results" hidden><span class="t">Results</span></button>
       <button class="btn ic" type="button" data-act="pause" aria-label="Pause clock" title="Pause"><span class="t">${PAUSE_ICON}</span></button>
       <button class="btn" type="button" data-act="resign"><span class="t">Resign</span></button>
       <button class="btn" type="button" data-act="leave"><span class="t">Leave table</span></button>
@@ -605,6 +602,7 @@ export function mount(o) {
   const mainEl = q(".status .main"), subEl = q(".status .sub"), errEl = q(".f4-err"), seatsEl = q(".f4-seats"), clockEl = q(".f4-clock"), capsEl = q(".f4-caps"), feedEl = q(".f4-feed");
   const invEl = q(".f4-invite"), lnkEl = q(".f4-invite .lnk"), movesEl = mv.querySelector(".moves"), mvTog = mv.querySelector(".mv-tog");
   const btn = (a) => q(`[data-act="${a}"]`);
+  const peekEl = btn("results");   // game over card closed: this brings it back, next to Rematch (tano 12-26)
   const bandEl = q(".f4-band"), hzEl = q(".f4-band .hz");
 
   // ── state ──
