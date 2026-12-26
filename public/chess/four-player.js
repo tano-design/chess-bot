@@ -456,7 +456,7 @@ export function mount(o) {
   cmpEl.className = "f4-cmp"; cmpEl.hidden = true; cmpEl.setAttribute("aria-hidden", "true");
   const MARK = '<path class="mk" d="M50 7.5 L56.5 18.5 L43.5 18.5 Z"/>';   // small and tight to the ring, so it clears the time on every side
   cmpEl.innerHTML = `<svg viewBox="0 0 100 100"><circle class="ring" cx="50" cy="50" r="46"/><path class="tm"/><path class="trail"/><g class="gh">${MARK}</g><g class="gh">${MARK}</g><g class="mg">${MARK}</g>`
-    + `<text class="ct" x="50" y="58" text-anchor="middle"></text><text class="cl" x="50" y="66" text-anchor="middle"></text></svg>`;
+    + `<text class="ct" x="50" y="58" text-anchor="middle"></text><text class="cl" x="50" y="68" text-anchor="middle"></text></svg>`;
   const cmpTm = cmpEl.querySelector(".tm"), cmpCt = cmpEl.querySelector(".ct"), cmpCl = cmpEl.querySelector(".cl");
   // the site font has proportional digits (tabular-nums does nothing), so a centered "9:59" -> "10:04" or a 1 -> 4 nudged the
   // whole time sideways after a move (tano). Each character gets its own fixed slot, centered in it: the time never shifts
