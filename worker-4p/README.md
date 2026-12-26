@@ -14,5 +14,8 @@ is set to that address (set it to "" to go back to the Vercel function, api/4p.j
 Workers Builds (connected 2026-12-18; root directory fixed to `worker-4p` the same night): repo tano-design/chess-bot, root directory `worker-4p`, deploy command
 `npx wrangler deploy`. Every merge to main redeploys it.
 
+Bogeys (bot players) move from the same alarm: public/chess/bogey-bot.js searches to a fixed node count, well inside the
+Durable Object CPU limit. They only play while a person is at the table.
+
 Local: `npm i && npx wrangler dev`, then in the page's console `localStorage.setItem("tanomate-4p-api", "http://127.0.0.1:8787")`.
 Tests: `npm test`.
