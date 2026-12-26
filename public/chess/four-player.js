@@ -255,6 +255,10 @@ const css = (o) => `
   .f4-seat .f4-km { margin-left: auto; }
   .f4-seat .st ~ .f4-km, .f4-seat .clk ~ .f4-km, .f4-seat .btn ~ .f4-km { margin-left: .2rem; }
   /* Bogey difficulty: three buttons in a row, blinking a few times when the first Bogey sits down */
+  /* a small pink crosshair on the grid lines at the board's exact center (tano 12-26, trial) */
+  .f4-mid { position: absolute; left: 50%; top: 50%; width: 15px; height: 15px; transform: translate(-50%, -50%); z-index: 3; pointer-events: none;
+    background: linear-gradient(var(--pink), var(--pink)) center / 1px 100% no-repeat, linear-gradient(var(--pink), var(--pink)) center / 100% 1px no-repeat; }
+  .light .f4-mid { --pink: var(--pink-dark); }
   .f4-bgl { position: absolute; pointer-events: none; z-index: 5; }
   .f4-cur, .f4-ghost { position: absolute; transition: left .45s cubic-bezier(.6,0,.2,1), top .45s cubic-bezier(.6,0,.2,1), opacity .3s; }
   .f4-ghost { width: calc(100% / 14); height: calc(100% / 14); transform: translate(-50%, -50%); }
@@ -278,8 +282,6 @@ const css = (o) => `
   .f4-cur.evade svg { animation: f4-evade .7s steps(1, end) infinite !important; }
   /* a Bogey on the right or the far side faces left, its name flush right with the triangle's back edge (tano 12-26, Ace Combat radar) */
   .f4-cur.west span { left: auto; right: 7.6px; }
-  .f4-cur.evade:not(.flip) span { left: auto; right: 1px; }   /* beside its king the name runs away from it */
-  .f4-cur.evade.flip span { left: -5px; right: auto; }
   @keyframes f4-evade { 50% { opacity: .15; } }
   .f4-cur.cover:not(.thrust) .bob { width: 21px; height: 17px; transform-origin: 7.2px 8.5px; animation: f4-orbit 3.8s linear infinite !important; }
   .f4-cur.cover:not(.thrust) span { transform-origin: 6.2px calc(100% + 10.5px); animation: f4-level 3.8s linear infinite; }
@@ -297,21 +299,6 @@ const css = (o) => `
   @keyframes f4-lock { from { transform: scale(2.4); opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { .f4-cur *, .f4-lock::before { animation: none !important; } }
   .f4-sq[data-fly] > svg { visibility: hidden; }
-  /* the runway: the last row of the player list (tano 12-26). The Bogeys wait on the right, nose to the board; click one to add it */
-  .f4-air { position: relative; display: flex; align-items: center; gap: .55rem; height: 2.6rem; padding: 0 .8rem; box-sizing: border-box; border: 1px solid var(--btn-line); border-top: 0; font: 500 ${o.small}/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
-  .f4-air .lb { text-box: trim-both cap alphabetic; }
-  .f4-air .f4-i { margin: 0; vertical-align: 0; flex: none; }
-  .f4-air .way { flex: 1; margin: 0 .3rem; border-top: 1px dashed var(--btn-line); }
-  .f4-air .bay { all: unset; box-sizing: border-box; position: relative; display: grid; place-items: center; width: 25px; height: 21px; }
-  .f4-air .bay:not(:disabled) { cursor: var(--tano-cursor, pointer); color: var(--fg); }
-  .f4-air .bay:not(:disabled)::before { content: ""; position: absolute; inset: -9px -3px; }   /* bigger target */
-  .f4-air .bay:not(:disabled):hover { color: var(--pink); }
-  .light .f4-air .bay:not(:disabled):hover { color: var(--pink-dark); }
-  .f4-air .bay:focus-visible { outline: 1px solid var(--strong); }
-  .f4-air .pad { position: relative; display: block; width: 21px; height: 17px; transform: scaleX(-1); }
-  .f4-air .pad svg { display: block; width: 21px; height: 17px; transition: opacity .2s .9s; }
-  .f4-air .out .pad svg { opacity: 0; transition: opacity .1s; }
-  .f4-tip { position: absolute; left: -1px; right: -1px; bottom: calc(100% + 4px); z-index: 8; padding: .7rem .8rem; background: var(--bg); border: 1px solid var(--btn-line); font: 400 ${o.small}/1.4 inherit; font-family: inherit; letter-spacing: 0; text-transform: none; color: var(--fg); }
   .f4-seat .td { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--pink); display: none; }   /* takes no room unless it is showing, so the right padding matches the left (tano) */
   .f4-seat.up .td { display: block; }
   .f4-seat .sw.out { opacity: .3; }
@@ -409,7 +396,7 @@ const css = (o) => `
   .f4-seat > .sw.tri, .f4-kmenu button.w .sw.tri { width: 14px; height: 16px; margin: -2px -1px -2px 0; overflow: visible; }
   /* Friendly: the same triangle as an outline, no fill (tano 12-26) */
   .sw.tri polygon { fill: currentColor; }
-  .sw.tri.ally polygon, .f4-cur.ally .nose polygon, .f4-air .ally .pad polygon { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: miter; }
+  .sw.tri.ally polygon, .f4-cur.ally .nose polygon { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: miter; }
   .f4-km { all: unset; box-sizing: border-box; flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin: -3px -4px -3px 0; cursor: pointer; color: var(--mute); }
   .f4-km svg { width: 14px; height: 4px; }
   .f4-km:hover, .f4-km[aria-expanded="true"] { color: var(--strong); }
@@ -583,6 +570,8 @@ export function mount(o) {
   box.appendChild(bgl);
   const curs = {};
   const boardEl = box.firstElementChild;
+  const midEl = document.createElement("div"); midEl.className = "f4-mid"; midEl.setAttribute("aria-hidden", "true");
+  box.insertBefore(midEl, bgl);
   boardEl.appendChild(bgEl);
   const cells = [];   // [r*14+c] -> { el, cls, pc }
   for (let r = 0; r < 14; r++) for (let c = 0; c < 14; c++) {
@@ -944,15 +933,10 @@ export function mount(o) {
     cell.el.appendChild(fx); cell.el.classList.remove("f4flash"); void cell.el.offsetWidth; cell.el.classList.add("f4flash");
     setTimeout(() => { fx.remove(); cell.el.classList.remove("f4flash"); }, o.killMs + 40);
   }
-  // the runway: last row of the player list. Its pads are built once; draw() only updates them, so a returning Bogey can fade back in
-  const airEl = document.createElement("div"); airEl.className = "f4-air"; airEl.hidden = true;
-  airEl.innerHTML = `<span class="lb">Bogeys</span><button type="button" class="f4-i" data-tip aria-label="About Bogeys" aria-expanded="false">${INFO_ICON}</button><span class="way"></span>`
-    + Array.from({ length: BOGEY_MAX }, () => `<button type="button" class="bay" data-launch><span class="pad">${BOGEY_MARK}</span></button>`).join("")
-    + `<div class="f4-tip" hidden></div>`;
-  panel.querySelector(".f4-tbl").appendChild(airEl);
-  const pads = [...airEl.querySelectorAll(".bay")], tipEl = airEl.querySelector(".f4-tip");
-  let tipOpen = false;
-  // the seat a click on the runway fills: the next free one after yours, going round (null = nothing to add right now)
+  // the Bogeys' base is the pinned box (bogey-box.js): draw() tells it who is out, and they fly from its pads
+  const pad = (i) => window.__tanoBogeys && window.__tanoBogeys.pad(i);
+  const tellBox = (state) => { window.__tanoBogeyChess = state; window.dispatchEvent(new Event("tano-bogeys")); };
+  // the seat "Add Bogey" in the box fills: the next free one after yours, going round (null = nothing to add right now)
   const nextSeat = () => {
     if (!online() || !host || !DESKTOP.matches || st.over || botSeats().length >= BOGEY_MAX) return null;
     const i0 = you ? R.SEATS.indexOf(you) + 1 : 0;
@@ -964,23 +948,17 @@ export function mount(o) {
   const away = new Set();   // knocked out, still limping home: its pad stays empty
   const flying = (k) => !!(online() && DESKTOP.matches && upNow(k) && seats[k] && seats[k].bot && seats[k].picked && !(st.out && st.out[k]));
   const botSeats = () => R.SEATS.filter((k) => seats[k] && seats[k].bot).sort((a, b) => seats[a].bot - seats[b].bot);
-  function drawAir(show) {
-    airEl.hidden = !show;
-    if (!show) tipOpen = false;
-    const bots = show ? botSeats() : [], next = nextSeat();
-    pads.forEach((b, i) => {
-      const k = bots[i];
-      b.classList.toggle("out", !!k && (flying(k) || away.has(k)));
-      b.classList.toggle("ally", !!k && ally(k));
-      b.disabled = !!k || !next;
-      b.title = k ? NAME(k) : next ? "Add a Bogey" : "Bogey, ready";
-      b.setAttribute("aria-label", k ? `${NAME(k)}, ${C()[k][1]}` : b.title);
+  function drawBase() {
+    const on = online() && DESKTOP.matches, bots = on ? botSeats() : [], next = nextSeat();
+    const full = bots.length >= BOGEY_MAX;
+    tellBox({
+      out: Array.from({ length: BOGEY_MAX }, (_, i) => !!bots[i] && (flying(bots[i]) || away.has(bots[i]))),
+      ally: Array.from({ length: BOGEY_MAX }, (_, i) => !!bots[i] && ally(bots[i])),
+      add: { on: !!next, note: next ? "" : where !== "online" ? "Online only" : !gid ? "Create a table first" : !host ? "Host only" : full ? "All three are in" : "No open seat" },
+      run() { const k = nextSeat(); if (k) { kMenu = null; levelPick = k; send("bot", { seat: k, on: true }); } },
     });
-    tipEl.hidden = !tipOpen;
-    airEl.querySelector("[data-tip]").setAttribute("aria-expanded", String(tipOpen));
-    tipEl.textContent = host ? "Bogeys are computer players. Click one to fill the next open seat, or pick the seat yourself from its \u22ef menu." : "Bogeys are computer players. The host can add up to three.";
   }
-  // each Bogey has a cursor on the board. It waits on the flight line, flies out to its seat once it has a difficulty, carries its
+  // each Bogey has a cursor on the board. It waits in the pinned box, flies out to its seat once it has a difficulty, carries its
   // pieces on its turn, and flies home when it is removed, knocked out or the game ends
   function flyBogeys(rot, mv) {
     const show = online() && DESKTOP.matches, calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -989,12 +967,13 @@ export function mount(o) {
     const turns = ((Math.round(-rot / 90) % 4) + 4) % 4;
     const spot = (r, c) => { for (let i = 0; i < turns; i++) [r, c] = [13 - c, r]; return [r, c]; };
     const put = (el, [r, c]) => { el.style.left = (c + .5) / .14 + "%"; el.style.top = (r + .5) / .14 + "%"; };
-    // spots on the runway, in board squares (it sits right of the board): a Bogey's pad, and the end nearest the board, where it takes off
-    const at2 = (el, left, home) => {
+    // its pad in the box, in board squares, and the point just above it where it takes off and lands
+    const at2 = (el, home) => {
+      if (!el) return home;
       const a = el.getBoundingClientRect(), b = bgl.getBoundingClientRect();
-      return a.width && b.width ? [(a.top + a.height / 2 - b.top) / b.height * 14 - .5, ((left ? a.left : a.left + a.width / 2) - b.left) / b.width * 14 - .5] : home;
+      return a.width && b.width ? [(a.top + a.height / 2 - b.top) / b.height * 14 - .5, (a.left + a.width / 2 - b.left) / b.width * 14 - .5] : home;
     };
-    const dock = (i, home) => at2(pads[i].querySelector(".pad"), false, home), end = (home) => at2(airEl.querySelector(".way"), true, home);
+    const dock = (i, home) => at2(pad(i), home), lift = (i, home) => { const [r, c] = dock(i, home); return [r - (pad(i) ? 1 : 0), c]; };
     const bots = show ? botSeats() : [];
     flySpot = spot;
     for (const k in curs) {
@@ -1003,10 +982,10 @@ export function mount(o) {
       if (out && (holding() || Date.now() < landAt)) continue;   // the move that beat it is still in the air
       const cu = curs[k]; delete curs[k]; clearTimeout(cu.wT); clearTimeout(cu.sayT); dropBogey(cu); cu.el.classList.remove("evade", "cover", "bingo");
       if (!show) { cu.el.remove(); continue; }
-      if (out && !calm) { eject(k, cu, end(posOf(cu)), dock(cu.slot, posOf(cu))); continue; }
+      if (out && !calm) { eject(k, cu, lift(cu.slot, posOf(cu)), dock(cu.slot, posOf(cu))); continue; }
       cu.el.querySelector("span").textContent = NAME(k);
-      const from = posOf(cu), off = end(from), to = dock(cu.slot, off);
-      aim(cu, from, off); put(cu.el, off);   // land at the far end, then taxi back to its pad
+      const from = posOf(cu), off = lift(cu.slot, from), to = dock(cu.slot, off);
+      aim(cu, from, off); put(cu.el, off);   // over the box, then down onto its pad
       setTimeout(() => { aim(cu, off, to); put(cu.el, to); }, 480);
       setTimeout(() => cu.el.remove(), 980);
     }
@@ -1028,11 +1007,10 @@ export function mount(o) {
       cu.el.classList.toggle("ally", ally(k)); cu.slot = i;
       mood(k, cu, calm);
       const at = spot(...(mv && mv.seat === k && mv.from ? mv.to : cu.guard || cu.at || cu.home));   // the others clear its landing spot as it takes off
-      const flip = !!(cu.guard && cu.evade && at[1] < 6.5);
-      if (cu.guard && cu.evade) at[1] += flip ? .62 : -.62;   // beside its king on the inner side, nose toward it
-      cu.el.classList.toggle("flip", flip);
-      cu.west = faceLeft(k, spot); cu.el.classList.toggle("west", cu.west && !cu.guard);
-      cu.face = cu.guard ? (flip ? 180 : 0) : cu.west ? 180 : 0;   // which way it points while it hovers
+      const right = at[1] < 6.5, evading = !!(cu.guard && cu.evade);
+      if (evading) at[1] += right ? .76 : -.76;   // beside its king on the inner side, nose away from it, so the name runs clear of the king
+      cu.west = evading ? !right : faceLeft(k, spot); cu.el.classList.toggle("west", cu.west && (evading || !cu.guard));
+      cu.face = (evading || !cu.guard) && cu.west ? 180 : 0;   // which way it points while it hovers
       if (!cu.el.classList.contains("thrust")) turn(cu, cu.face);
       if (!(cu.taxi && !launch)) {
         const wide = cu.guard && !cu.evade ? .85 : 0;   // it circles, so it needs more room
@@ -1042,8 +1020,8 @@ export function mount(o) {
         cu.rest = [at[0], at[1], wide, cu.west]; placed.push(cu.rest);
       } else if (cu.rest) placed.push(cu.rest);
       if (!(mv && mv.seat === k && mv.from) && !cu.ghost && !(cu.taxi && !launch)) {
-        if (launch) {   // taxi down the runway, then take off for its seat
-          const pad = dock(i, at), off = end(at);
+        if (launch) {   // straight up out of the box, then off to its seat
+          const pad = dock(i, at), off = lift(i, at);
           aim(cu, pad, off); put(cu.el, off);
           cu.t = [setTimeout(() => { aim(cu, off, at); put(cu.el, at); }, 480), setTimeout(() => dropBogey(cu), 980)];
         } else {
@@ -1496,7 +1474,7 @@ export function mount(o) {
     // seats
     const showSeats = where !== "local" && gid;   // local has no seat rows: the band shows turns and times (tano)
     seatsEl.hidden = !showSeats;
-    drawAir(!!(showSeats && where === "online" && DESKTOP.matches));
+    drawBase();
     const sw = (k) => {
       const out = st.out && st.out[k] ? " out" : "", label = `role="img" aria-label="${S[k][1]}${isBot(k) ? (ally(k) ? " Friendly" : " Bogey") : ""}${out ? ", out" : ""}"`;
       return isBot(k) ? `<svg class="sw tri${ally(k) ? " ally" : ""}${out}" viewBox="0 0 14 16" style="color:${S[k][0]}" ${label}><polygon points="${ally(k) ? "1.2,2.2 12,8 1.2,13.8" : "0,0 14,8 0,16"}"/></svg>` : `<i class="sw${out}" style="background:${S[k][0]}" ${label}></i>`;
@@ -1863,7 +1841,7 @@ export function mount(o) {
   // a tap anywhere outside an open row menu closes it (composedPath: the panel may sit in a shadow root)
   const outside = (e) => { if (kMenu && !e.composedPath().some((n) => n.classList && (n.classList.contains("f4-kmenu") || n.classList.contains("f4-km")))) { kMenu = null; draw(); } };
   const onEsc = (e) => {
-    if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && canReview() && showing() && !e.target.closest?.("input, textarea, select, [contenteditable]")) { step(e.key === "ArrowLeft" ? -1 : 1); e.preventDefault(); return; } if (e.key === "Escape" && (kMenu || levelPick || tipOpen)) { kMenu = levelPick = null; tipOpen = false; draw(); } };
+    if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && canReview() && showing() && !e.target.closest?.("input, textarea, select, [contenteditable]")) { step(e.key === "ArrowLeft" ? -1 : 1); e.preventDefault(); return; } if (e.key === "Escape" && (kMenu || levelPick)) { kMenu = levelPick = null; draw(); } };
   document.addEventListener("click", outside);
   document.addEventListener("keydown", onEsc);
   // resync: forget what we think we know and load the whole table again (a full answer, never "same")
@@ -1924,10 +1902,6 @@ export function mount(o) {
   panel.addEventListener("click", async (e) => {
     const stp = e.target.closest("[data-step]");
     if (stp) { if (!stp.disabled) step(+stp.dataset.step); return; }
-    if (e.target.closest("[data-tip]")) { tipOpen = !tipOpen; draw(); return; }
-    if (tipOpen) { tipOpen = false; draw(); }
-    const ln = e.target.closest("[data-launch]");
-    if (ln) { const k = !ln.disabled && nextSeat(); if (k) { kMenu = null; levelPick = k; send("bot", { seat: k, on: true }); } return; }
     if (e.target.closest(".f4-i")) { toggleRules(); return; }
     const rl = e.target.closest("[data-relevel]");
     if (rl) { kMenu = null; levelPick = rl.dataset.relevel; draw(); return; }
@@ -2059,7 +2033,7 @@ export function mount(o) {
       alive = false; clearTimeout(pollT); closeSock(); clearTimeout(clkT); clearTimeout(cmpT); clearTimeout(flipT); clearTimeout(errT); clearTimeout(tickT); clearTimeout(kickT);
       document.removeEventListener("visibilitychange", onVis);
       document.removeEventListener("click", outside); document.removeEventListener("keydown", onEsc); document.removeEventListener("mousemove", onMove); document.removeEventListener("mouseout", onOut); nudge(false);
-      themeObs.disconnect(); fitObs.disconnect(); window.removeEventListener("resize", fit); zoomEl.remove(); airEl.remove(); o.boardCol.parentElement.style.gridTemplateColumns = o.boardCol.parentElement.style.marginRight = o.panel.style.justifySelf = o.panel.style.width = o.boardCol.parentElement.style.columnGap = ""; restoreTitle();
+      themeObs.disconnect(); fitObs.disconnect(); window.removeEventListener("resize", fit); zoomEl.remove(); tellBox(null); o.boardCol.parentElement.style.gridTemplateColumns = o.boardCol.parentElement.style.marginRight = o.panel.style.justifySelf = o.panel.style.width = o.boardCol.parentElement.style.columnGap = ""; restoreTitle();
       box.remove(); panel.remove(); mv.remove(); style.remove();
     },
   };
