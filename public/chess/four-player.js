@@ -51,7 +51,8 @@ const PAUSE_ICON = '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden=
 const PLAY_ICON = '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 1 L11 6 L3 11 Z" fill="currentColor"/></svg>';
 const LEVEL_NAMES = { rookie: "Rookie", veteran: "Veteran", ace: "Ace" };   // Bogey difficulty (same keys as lib/four-table.js)
 const BOGEY_MAX = 3;
-const BOGEY_MARK = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 0.5L11.5 6.2L6.4 7L4 11.5Z" fill="currentColor"/></svg>';   // the Bogey: a pink pointer
+const BOGEY_MARK = '<svg viewBox="-8 -9 18 18" aria-hidden="true"><polygon points="-7,-8 9,0 -7,8" fill="currentColor"/></svg>';   // the Bogey: the pink triangle from the site's Bogeys
+const DOTS = '<svg viewBox="0 0 14 4" aria-hidden="true"><circle cx="2" cy="2" r="1.6" fill="currentColor"/><circle cx="7" cy="2" r="1.6" fill="currentColor"/><circle cx="12" cy="2" r="1.6" fill="currentColor"/></svg>';
 const OUT_WORD = { mate: "Mated", stalemate: "Stuck", resign: "Resigned", kingtaken: "King taken", kicked: "Kicked", time: "Time" };   // piece outline, same as the 2 player board
 // names: random callsigns per table (R.CALLSIGNS, tano). Teams: call[0] = S + N, call[1] = W + E. Free for all: call[i] = seat SEATS[i]
 const ROT = { S: 0, W: -90, N: -180, E: -270 };          // board turn so that seat sits at the bottom
@@ -229,9 +230,27 @@ const css = (o) => `
   .light .f4-seat .st.you { color: var(--pink-dark); }
   /* whose move: a pink dot on the right, it walks down the list one row per move */
   /* Bogeys (bot players): a pink triangle in the row, and on the board a cursor that carries their pieces (tano 12-25) */
-  .f4-seat .bg { display: inline-flex; align-items: center; gap: .4rem; color: var(--pink); }
-  .light .f4-seat .bg { color: var(--pink-dark); }
-  .f4-seat .bg svg { width: 9px; height: 9px; flex: none; }
+  .f4-seat .nm.bg { color: var(--pink); }
+  .light .f4-seat .nm.bg { color: var(--pink-dark); }
+  .f4-seat .nm svg:not(.f4-crown) { color: var(--pink); }
+  .light .f4-seat .nm svg:not(.f4-crown) { color: var(--pink-dark); }
+  .f4-seat .nm svg:not(.f4-crown) { width: 9px; height: 9px; margin-left: .45rem; }
+  .f4-seat .clk + .f4-km, .f4-seat .st + .f4-km { margin-left: .2rem; }
+  .f4-seat .f4-km { margin-left: auto; }
+  .f4-seat .st ~ .f4-km, .f4-seat .clk ~ .f4-km, .f4-seat .btn ~ .f4-km { margin-left: .2rem; }
+  /* Bogey difficulty: three buttons in a row, blinking a few times when the first Bogey sits down */
+  .f4-lvl { border: 1px solid var(--btn-line); }
+  .f4-lvl[hidden] { display: none; }
+  .f4-lvl .h { padding: .6rem .8rem .45rem; font: 500 ${o.small}/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--strong); }
+  .f4-lvl .r { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 0 6px 6px; }
+  .f4-lvl .r button { all: unset; box-sizing: border-box; text-align: center; padding: .6rem 0; cursor: pointer; box-shadow: inset 0 0 0 1px var(--btn-line); color: var(--mute); }
+  .f4-lvl .r button[aria-pressed="true"] { color: var(--pink); box-shadow: inset 0 0 0 1.5px var(--pink); }
+  .light .f4-lvl .r button[aria-pressed="true"] { color: var(--pink-dark); box-shadow: inset 0 0 0 1.5px var(--pink-dark); }
+  .f4-lvl .r button:disabled { cursor: default; }
+  .f4-lvl .r button:focus-visible { outline: 2px solid var(--pink); }
+  .f4-lvl.new { animation: f4-lvl .5s steps(1, end) 5; }
+  @keyframes f4-lvl { 50% { border-color: var(--pink); background: color-mix(in srgb, var(--pink) 22%, transparent); } }
+  @media (prefers-reduced-motion: reduce) { .f4-lvl.new { animation: none; border-color: var(--pink); } }
   .f4-bgl { position: absolute; pointer-events: none; z-index: 5; }
   .f4-cur, .f4-ghost { position: absolute; transition: left .45s cubic-bezier(.6,0,.2,1), top .45s cubic-bezier(.6,0,.2,1), opacity .3s; }
   .f4-ghost { width: calc(100% / 14); height: calc(100% / 14); transform: translate(-50%, -50%); }
@@ -312,14 +331,25 @@ const css = (o) => `
   @keyframes f4-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
   /* seat row: ... opens "Vote to kick" */
   .f4-seat { position: relative; }
-  .f4-km { all: unset; cursor: pointer; color: var(--mute); padding: 0 .2rem; font-size: 1rem; line-height: 1; letter-spacing: .05em; }
-  .f4-km:hover { color: var(--strong); }
-  .f4-kmenu { position: absolute; right: .5rem; top: calc(100% - 4px); z-index: 7; background: var(--bg); border: 1px solid var(--btn-line);
-    transform-origin: top right; animation: f4-menu .14s cubic-bezier(.2,.8,.2,1) both; }   /* grows out of the ... it came from (tano) */
-  @keyframes f4-menu { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
+  /* a row's ⋯ (tano 12-26): the actions open inside the row itself, as buttons under the name. Tap anywhere else to close */
+  .f4-seat { flex-wrap: wrap; }
+  .f4-seat .nm { flex-basis: 0; }
+  .f4-km { all: unset; box-sizing: border-box; flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin: -3px -4px -3px 0; cursor: pointer; color: var(--mute); }
+  .f4-km svg { width: 14px; height: 4px; }
+  .f4-km:hover, .f4-km[aria-expanded="true"] { color: var(--strong); }
+  .f4-km:focus-visible { outline: 2px solid var(--pink); }
+  .f4-kmenu { flex: 0 0 100%; display: flex; gap: 6px; margin-top: -.15rem; animation: f4-menu .14s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes f4-menu { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { .f4-kmenu { animation: none; } }
-  .f4-kmenu button { all: unset; box-sizing: border-box; display: block; padding: .6rem .8rem; cursor: pointer; white-space: nowrap; color: var(--fg); position: relative; }
+  .f4-kmenu button { all: unset; box-sizing: border-box; flex: 1 1 0; text-align: center; padding: .55rem .3rem; cursor: pointer; white-space: nowrap; font-size: ${o.small}; color: var(--fg); box-shadow: inset 0 0 0 1px var(--btn-line); }
   .f4-kmenu button:hover { background: var(--field); }
+  .f4-kmenu.list { flex-direction: column; gap: 4px; }
+  .f4-kmenu .h { font: 500 ${o.small}/1 ${o.mono}; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); padding: .15rem 0; }
+  .f4-kmenu button.w { flex: none; display: flex; align-items: center; gap: .7rem; text-align: left; padding: .55rem .6rem; }
+  .f4-kmenu button.w .sw { width: 12px; height: 12px; flex: none; box-shadow: 0 0 0 1px var(--mute); }
+  .f4-kmenu button.w .bg { color: var(--pink); }
+  .light .f4-kmenu button.w .bg { color: var(--pink-dark); }
+  .f4-kmenu button:focus-visible { outline: 2px solid var(--pink); }
   /* whose move (tano, 2026-12-18): a hazard stripe band in the mover's color, local + online. Both plates share one height and
      the same inset, centered on the band. Your own move online: the band turns pink and pulses. Under it, the turn order as 4 segments */
   .f4-band { display: grid; gap: 4px; }
@@ -351,7 +381,7 @@ const css = (o) => `
      marker, shrinks as their time runs out; their time in the middle, one small line under it. No pink on the ring or
      marker, ever: on your move they're your own color. Pink is only for text (YOUR MOVE, CHECK, under 30s) */
   .f4-cmp .tm { fill: none; stroke: var(--ac); stroke-width: 3; }
-  .f4-cmp .ct { fill: var(--strong); font-weight: 300; font-size: 24px; font-variant-numeric: tabular-nums; }
+  .f4-cmp .ct { fill: var(--strong); font-weight: 300; font-size: 22px; font-variant-numeric: tabular-nums; }
   .f4-cmp .cl { fill: var(--mute); font: 8.6px/1 ${o.mono}; letter-spacing: .6px; text-transform: uppercase; }
   .f4-cmp.mine .cl, .f4-cmp .cl.hot, .f4-cmp .ct.low { fill: var(--pink); }
   .light .f4-cmp.mine .cl, .light .f4-cmp .cl.hot, .light .f4-cmp .ct.low { fill: var(--pink-dark); }
@@ -419,13 +449,13 @@ export function mount(o) {
   const thmW = thmEl.querySelector(".w");
   const cmpEl = document.createElement("div");
   cmpEl.className = "f4-cmp"; cmpEl.hidden = true; cmpEl.setAttribute("aria-hidden", "true");
-  const MARK = '<path class="mk" d="M50 9 L59 24 L41 24 Z"/>';   // a bit smaller than v1 so it clears the time at the bottom
+  const MARK = '<path class="mk" d="M50 7.5 L56.5 18.5 L43.5 18.5 Z"/>';   // small and tight to the ring, so it clears the time on every side
   cmpEl.innerHTML = `<svg viewBox="0 0 100 100"><circle class="ring" cx="50" cy="50" r="46"/><path class="tm"/><path class="trail"/><g class="gh">${MARK}</g><g class="gh">${MARK}</g><g class="mg">${MARK}</g>`
     + `<text class="ct" x="50" y="58" text-anchor="middle"></text><text class="cl" x="50" y="71" text-anchor="middle"></text></svg>`;
   const cmpTm = cmpEl.querySelector(".tm"), cmpCt = cmpEl.querySelector(".ct"), cmpCl = cmpEl.querySelector(".cl");
   // the site font has proportional digits (tabular-nums does nothing), so a centered "9:59" -> "10:04" or a 1 -> 4 nudged the
   // whole time sideways after a move (tano). Each character gets its own fixed slot, centered in it: the time never shifts
-  const CT_DIGIT = 12.4, CT_COLON = 6;
+  const CT_DIGIT = 11.3, CT_COLON = 5.4;
   let ctLast = "";
   const setCt = (txt) => {
     if (txt === ctLast) return;
@@ -456,7 +486,7 @@ export function mount(o) {
       <button type="button" class="x" aria-label="Close rules"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 1l8 8M9 1L1 9" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></button>
       <div><h4>Every game</h4><p>Turns pass clockwise. There is no en passant.</p><p>Pawns become queens on the 8th row from your side in Free for all, and on the 11th in Teams.</p></div>
       <div data-rm="teams"><h4>Teams</h4><p>Partners sit across from each other. Each team has two kings: checkmate either enemy king to win.</p><p>Resign or run out of time and only you're out. Your grey pieces can be taken, and your partner plays on.</p></div>
-      <div data-rm="ffa"><h4>Free for all</h4><p>Every player for themselves. Get mated or stalemated, resign or run out of time and you're out. Your grey pieces can be taken.</p><p>Last player standing wins.</p></div>
+      <div data-rm="ffa"><h4>Free for all</h4><p>Every player for themselves. Get mated or stalemated, resign or run out of time and you're out. Your grey pieces can be taken.</p><p>Last player standing wins. A stalemate between the last two is a draw.</p></div>
     </div>`;
   box.appendChild(rulesEl);
   const toggleRules = () => { rulesOpen = !rulesOpen; draw(); };
@@ -552,7 +582,7 @@ export function mount(o) {
     <div class="f4-err"></div>
     <div class="f4-invite" hidden><input class="lnk" type="text" readonly spellcheck="false" aria-label="Invite link"><button class="btn" type="button" data-act="copy"><span class="t">Copy invite</span></button></div>
     <div class="f4-clock" hidden><div class="mode-list f4-slist"><button type="button" class="mode-opt f4-wopt f4-cw" aria-expanded="false"><span class="nm">Clock<span class="f4-rv"><span class="v"></span><svg class="f4-chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.25L5 6.75L8.5 3.25" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="square"/></svg></span></span></button><div class="f4-sub f4-csub" hidden>${["5+3", "10+5", "15+10", "off"].map((k) => `<button type="button" class="mode-opt f4-ropt f4-copt" data-tc="${k}"><span class="nm">${CLOCK_NAME(k)}</span><span class="ck" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M1.8 5.2L4 7.3L8.3 2.8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="square"/></svg></span></button>`).join("")}</div></div></div>
-    <div class="f4-lvl" hidden><div class="mode-list f4-slist"><button type="button" class="mode-opt f4-wopt f4-cw f4-lw" aria-expanded="false"><span class="nm">Bogeys<span class="f4-rv"><span class="v"></span><svg class="f4-chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.25L5 6.75L8.5 3.25" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="square"/></svg></span></span></button><div class="f4-sub f4-csub f4-lsub" hidden>${Object.keys(LEVEL_NAMES).map((k) => `<button type="button" class="mode-opt f4-ropt f4-copt f4-lopt" data-level="${k}"><span class="nm">${LEVEL_NAMES[k]}</span><span class="ck" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M1.8 5.2L4 7.3L8.3 2.8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="square"/></svg></span></button>`).join("")}</div></div></div>
+    <div class="f4-lvl" hidden><div class="h" id="f4-lvl-h">Bogey difficulty</div><div class="r" role="group" aria-labelledby="f4-lvl-h">${Object.keys(LEVEL_NAMES).map((k) => `<button type="button" data-level="${k}">${LEVEL_NAMES[k]}</button>`).join("")}</div></div>
     <div class="f4-seats"></div>
     <div class="f4-feed" aria-live="polite"></div>
     <div class="row-btns">
@@ -607,7 +637,7 @@ export function mount(o) {
   // online
   let gid = null, token = null, you = null, seats = {}, ver = 0, pv = "", pollT = null, busy = false, alive = true;
   let call = null;   // this game's callsigns
-  let level = "veteran", lvlOpen = false;   // the table's Bogey level
+  let level = "veteran";   // the table's Bogey level
   const DESKTOP = matchMedia("(min-width: 760px) and (pointer: fine)");   // Bogeys are added and drawn on desktop only for now (tano)
   let banned = false, creator = false, kickedFrom = null, swapPick = null;   // host, lobby: first seat picked for a swap
   let goClosed = null, goT = null;   // game over card: the game it was closed for
@@ -649,7 +679,13 @@ export function mount(o) {
   // shown game's callsigns: online = the table's, same device = drawn per local game
   const names = () => (where === "online" && gid ? call : localCall) || ["Team A", "Team B", "Team C", "Team D"];
   const TEAM_NAME = (t) => names()[t];
-  const NAME = (s) => names()[R.SEATS.indexOf(s)];
+  const isBot = (s) => !!(where === "online" && gid && seats[s] && seats[s].bot);
+  // teams: a Bogey partnering a person is on their side and goes by the team's callsign (tano 12-26). Every other Bogey is
+  // Bogey-1, 2, 3
+  const partner = (s) => R.SEATS[(R.SEATS.indexOf(s) + 2) % 4];
+  const ally = (s) => !st.ffa && !!(seats[partner(s)] && seats[partner(s)].taken && !seats[partner(s)].bot);
+  const botNo = (s) => (isBot(s) && !ally(s) ? 1 + R.SEATS.filter((x) => isBot(x) && !ally(x) && seats[x].bot < seats[s].bot).length : 0);
+  const NAME = (s) => (botNo(s) ? "Bogey-" + botNo(s) : isBot(s) ? TEAM_NAME(R.TEAM[s]) : names()[R.SEATS.indexOf(s)]);
   const savePref = () => { try { localStorage.setItem(PREF_KEY, JSON.stringify({ where, game: pref.game || null, left: !!pref.left, ffa: ffaPref })); } catch (e) {} };
 
   function replay(moves, over, ffa, first) {
@@ -769,7 +805,7 @@ export function mount(o) {
         cu = curs[k] = { el, at: null, ghost: null, cell: null, t: [] };
         put(el, spot(...HOME[k]));
       }
-      cu.el.querySelector("span").textContent = st.ffa ? NAME(k) : "Bogey";
+      cu.el.querySelector("span").textContent = NAME(k);
       const at = spot(...(cu.at || HOME[k]));
       cu.el.classList.toggle("left", at[1] > 9);   // near the right edge the name hangs the other way
       if (!(mv && mv.seat === k && mv.from) && !cu.ghost) put(cu.el, at);
@@ -806,7 +842,7 @@ export function mount(o) {
   function overPlain(ov) {
     if (ov.result === "ffa") return [`${chip(ov.winner)} ${NAME(ov.winner)} wins${you === ov.winner ? "!" : ""}`, "Last king standing."];
     if (ov.result === "stalemate") return ["Draw", `${chip(ov.loser)} has no legal moves.`];
-    if (ov.result === "draw") return ["Draw", "Agreed by everyone still playing."];
+    if (ov.result === "draw") return ["Draw", ov.why === "repeat" ? "Same position three times." : ov.why === "quiet" ? "50 rounds with nothing taken." : "Agreed by everyone still playing."];
     const winTeam = ov.winners ? R.TEAM[ov.winners[0]] : 1 - R.TEAM[ov.loser];
     const main = `${TEAM_NAME(winTeam)} wins${you && R.TEAM[you] === winTeam ? "!" : ""}`;
     const sub = ov.result === "mate" ? `${chip(ov.loser)} is checkmated.` : ov.result === "resign" ? `${chip(ov.loser)} ${ov.kicked ? "was kicked" : ov.flagged ? "ran out of time" : "resigned"}.` : `${chip(ov.loser)} lost their king.`;
@@ -870,7 +906,8 @@ export function mount(o) {
       if (alive && !st.over) cmpT = setTimeout(cmpText, 250);
       return;
     }
-    const timed = !!(clk && TC_MS[tc]);
+    const timed = !!(clk && TC_MS[tc]) && !isBot(k);   // a Bogey's turn has no clock: just how long it has been
+    if (!timed) cmpTm.setAttribute("d", "");
     let left = 0;
     if (timed) {
       const run = st.over || kick ? null : clk.run;
@@ -965,7 +1002,6 @@ export function mount(o) {
         main = `Ready ${rc}/4`;
         sub = seats[you].ready ? "You're ready. Waiting on the others." : "Tap Ready to start.";
       }
-      if (host && swapPick) sub = `Pick who trades places with ${chip(swapPick)}.`;
     } else if (online() && counting()) {
       main = `Starting in ${Math.ceil((startAt - Date.now()) / 1000)}`;
       sub = `${chip(st.turn)} moves first${st.turn === you ? ": that's you" : ""}.`;
@@ -1066,44 +1102,48 @@ export function mount(o) {
       const up = !st.over && k === st.turn && (where === "local" || (started && !counting()));
       const gone = st.out && st.out[k];
       let right = "";
+      const items = [];   // what this row's ⋯ menu offers (tano 12-26: seat actions live in the menu)
       if (gone) right = `<span class="st">${OUT_WORD[gone] || "Out"}</span>`;
       else if (where === "online") {
         const t = seats[k] || {}, mid = started && !st.over;
         const bots = R.SEATS.filter((x) => seats[x] && seats[x].bot).length;
-        const addBogey = host && DESKTOP.matches && bots < BOGEY_MAX && !st.over ? `<button class="btn" type="button" data-bot="${k}"><span class="t">Add Bogey</span></button>` : "";
+        const addBogey = host && DESKTOP.matches && bots < BOGEY_MAX && !st.over;
         const mark = !started ? (t.ready ? "Ready" : full() ? "Not ready" : "") : st.over ? (t.rematch ? "Rematch" : "") : "";
-        // free color: take it, or (already seated, before the game starts) switch to it
-        if (!t.taken) right = !you ? `<button class="btn" type="button" data-seat="${k}"><span class="t">${mid ? "Take over" : "Take seat"}</span></button>`
-          : !started ? `<button class="btn" type="button" data-seat="${k}"><span class="t">Switch</span></button>` : `<span class="st">Open</span>`;
-        if (!t.taken) right += addBogey;
+        if (!t.taken) {   // free color: newcomers get a button; anyone seated (or hosting) uses the menu
+          if (!you) right = `<button class="btn" type="button" data-seat="${k}"><span class="t">${mid ? "Take over" : "Take seat"}</span></button>`;
+          else { right = `<span class="st">Open</span>`; if (!started) items.push(`<button type="button" data-seat="${k}">Switch here</button>`); }
+          if (addBogey) items.push(`<button type="button" data-bot="${k}">Add Bogey</button>`);
+        }
         else if (t.bot) {
-          right = `<span class="st bg">${BOGEY_MARK}Bogey</span>`;
-          if (!started) {
-            if (!you) right += `<button class="btn" type="button" data-seat="${k}"><span class="t">Take seat</span></button>`;
-            else if (host) right += `<button class="btn" type="button" data-bot="${k}" data-on="0"><span class="t">Remove</span></button>`;
-          } else if (mid && you && !counting() && !kick && !(st.out && st.out[you]) && !spared.includes("draw:" + you)) right += `<button class="f4-km" type="button" data-kmenu="${k}" aria-label="More" aria-expanded="${kMenu === k}">⋯</button>${kMenu === k ? `<div class="f4-kmenu"><button type="button" data-draw>Offer draw</button></div>` : ""}`;
+          if (!started && !you) right = `<button class="btn" type="button" data-seat="${k}"><span class="t">Take seat</span></button>`;
+          if (!started && host) items.push(`<button type="button" data-bot="${k}" data-on="0">Remove Bogey</button>`);
         }
         else if (k === you) right = `<span class="st you">You${mark ? " · " + mark : ""}</span>`;
         else {
           const word = t.left ? "Left" : !t.online ? "Away" : mark || (mid && clk ? "" : "Taken");   // never blank before the game: newcomers need to see the color is taken (tano); mid-game with a clock, the time says it
           right = word ? `<span class="st">${word}</span>` : "";
 
-          if (mid && t.canOpen) right += `<button class="btn" type="button" data-open="${k}"><span class="t">Open seat</span></button>` + addBogey;   // host only
-          // vote to kick: any seated player, on anyone still in the game, once per player per game, one vote at a time
-          const canKick = !spared.includes(k), canDraw = !(st.out && st.out[you]) && !spared.includes("draw:" + you);
-          if (mid && you && !counting() && !kick && (canKick || canDraw)) right += `<button class="f4-km" type="button" data-kmenu="${k}" aria-label="More" aria-expanded="${kMenu === k}">⋯</button>${kMenu === k ? `<div class="f4-kmenu">${canDraw ? `<button type="button" data-draw>Offer draw</button>` : ""}${canKick ? `<button type="button" data-kick="${k}">Vote to kick</button>` : ""}</div>` : ""}`;
+          if (mid && t.canOpen) { right += `<button class="btn" type="button" data-open="${k}"><span class="t">Open seat</span></button>`; if (addBogey) items.push(`<button type="button" data-bot="${k}">Add Bogey</button>`); }   // host only
+          // vote to kick: any seated player, on anyone still in the game, once per player per game, one vote at a time.
+          // no draw offers while a Bogey is still playing
+          if (mid && you && !counting() && !kick) {
+            if (!(st.out && st.out[you]) && !spared.includes("draw:" + you) && !R.SEATS.some((x) => seats[x] && seats[x].bot && !(st.out && st.out[x]))) items.push(`<button type="button" data-draw>Offer draw</button>`);
+            if (!spared.includes(k)) items.push(`<button type="button" data-kick="${k}">Vote to kick</button>`);
+          }
         }
       }
-      // host, lobby: Swap on two rows trades those players' colors (in Teams, that moves them to the other team) (tano)
-      // it starts from the row's ... menu; while picking, the rows show only Here / Cancel so nothing gets crowded
-      if (where === "online" && host && !started && seats[k] && seats[k].taken && (taken().length > 1 || k !== you)) {
-        if (swapPick) right = `<button class="btn" type="button" data-swap="${k}"><span class="t">${swapPick === k ? "Cancel" : "Here"}</span></button>`;
-        else right += `<button class="f4-km" type="button" data-kmenu="${k}" aria-label="More" aria-expanded="${kMenu === k}">⋯</button>${kMenu === k ? `<div class="f4-kmenu"><button type="button" data-swap="${k}">Swap seat</button>${k !== you && !seats[k].bot ? `<button type="button" data-boot="${k}">Kick</button>` : ""}</div>` : ""}`;
+      // host, lobby: ⋯ → Swap seat lists the other players inside this row; one tap trades colors (in Teams, teams too) (tano 12-26)
+      if (where === "online" && host && !started && seats[k] && seats[k].taken) {
+        if (taken().length > 1) items.push(`<button type="button" data-swap="${k}">Swap seat</button>`);
+        if (k !== you && !seats[k].bot) items.push(`<button type="button" data-boot="${k}">Kick</button>`);
       }
+      let drawer = items.join("");
+      if (swapPick === k && kMenu === k) drawer = `<span class="h">Swap with</span>` + taken().filter((x) => x !== k).map((x) => `<button type="button" class="w" data-with="${x}"><i class="sw" style="background:${S[x][0]}" role="img" aria-label="${S[x][1]}"></i><span class="${botNo(x) ? "bg" : ""}">${st.ffa ? NAME(x) : botNo(x) ? NAME(x) : x === you ? "You" : TEAM_NAME(R.TEAM[x])}</span></button>`).join("");
+      if (items.length) right += `<button class="f4-km" type="button" data-kmenu="${k}" aria-label="More" aria-expanded="${kMenu === k}">${DOTS}</button>${kMenu === k ? `<div class="f4-kmenu${swapPick === k ? " list" : ""}">${drawer}</div>` : ""}`;
       // swatch, team (teams only), status, then the pink turn dot on the far right
       const crown = where === "online" && k === hostSeat ? `<svg class="f4-crown" viewBox="0 0 14 11" role="img" aria-label="Host"><path d="M0 2.5L3.6 5.4L7 0L10.4 5.4L14 2.5L12.6 11H1.4Z" fill="currentColor"/></svg>` : "";
-      const time = where === "online" && clk && started ? `<span class="clk" data-clk="${k}"></span>` : "";
-      return `<div class="f4-seat${up ? " up" : ""}${gone ? " gone" : ""}">${sw(k)}<span class="nm">${st.ffa ? NAME(k) : TEAM_NAME(R.TEAM[k])}${crown}</span>${time}${right}${dot(up)}</div>`;
+      const time = where === "online" && clk && started && !isBot(k) ? `<span class="clk" data-clk="${k}"></span>` : "";
+      return `<div class="f4-seat${up ? " up" : ""}${gone ? " gone" : ""}">${sw(k)}<span class="nm${botNo(k) ? " bg" : ""}">${botNo(k) ? NAME(k) + BOGEY_MARK : (st.ffa ? NAME(k) : TEAM_NAME(R.TEAM[k])) + (isBot(k) ? BOGEY_MARK : crown)}</span>${time}${right}${dot(up)}</div>`;
     }).join("");
     tickClocks();
     // clock picker: before creating a table (your pick) and in the lobby (host picks, everyone else sees it)
@@ -1122,19 +1162,11 @@ export function mount(o) {
       if (!sub.hidden) { const os = sub.querySelectorAll(".f4-copt"), f = os[0], l = os[os.length - 1];
         sub.style.setProperty("--bt", (f.offsetTop + f.offsetHeight / 2) + "px"); sub.style.setProperty("--bb", (sub.clientHeight - l.offsetTop - l.offsetHeight / 2) + "px"); stems(sub, os); centreCaps(os); }
     }
-    // Bogey level: shows in the lobby once one is seated; the host picks, everyone sees it
-    const lvlEl = panel.querySelector(".f4-lvl");
-    lvlEl.hidden = !(where === "online" && gid && !started && R.SEATS.some((k) => seats[k] && seats[k].bot));
-    if (!lvlEl.hidden) {
-      const lw = lvlEl.querySelector(".f4-lw"), lsub = lvlEl.querySelector(".f4-lsub");
-      lw.querySelector(".v").textContent = LEVEL_NAMES[level];
-      lw.querySelector(".f4-chev").style.visibility = host ? "" : "hidden";
-      lw.setAttribute("aria-expanded", String(host && lvlOpen)); lw.disabled = !host;
-      lsub.hidden = !(host && lvlOpen);
-      lsub.querySelectorAll("[data-level]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.level === level)));
-      if (!lsub.hidden) { const os = lsub.querySelectorAll(".f4-lopt"), f = os[0], l = os[os.length - 1];
-        lsub.style.setProperty("--bt", (f.offsetTop + f.offsetHeight / 2) + "px"); lsub.style.setProperty("--bb", (lsub.clientHeight - l.offsetTop - l.offsetHeight / 2) + "px"); stems(lsub, os); centreCaps(os); }
-    }
+    // Bogey difficulty: shows in the lobby once one is seated; the host picks, everyone sees it
+    const lvlEl = panel.querySelector(".f4-lvl"), showLvl = !!(where === "online" && gid && !started && R.SEATS.some((k) => seats[k] && seats[k].bot));
+    if (showLvl && lvlEl.hidden) { lvlEl.classList.remove("new"); void lvlEl.offsetWidth; lvlEl.classList.add("new"); }
+    lvlEl.hidden = !showLvl;
+    lvlEl.querySelectorAll("[data-level]").forEach((b) => { b.setAttribute("aria-pressed", String(b.dataset.level === level)); b.disabled = !host; });
     // activity: who joined, left or is ready (online only), newest first
     const WORD = { join: "joined", left: "left the table", gone: "dropped out, color is free", opened: "seat opened by the host", takeover: "took over", switch: "switched color", ready: "is ready", unready: "isn't ready", ffa: "switched to free for all", swapped: "traded colors (host)", teams: "switched to teams", kicked: "was kicked", clock: "changed the clock (host)", lobby: "took the table back to the lobby", bot: "is now a Bogey", botout: "Bogey removed" };
     feedEl.innerHTML = online() ? feed.slice().reverse().map((x) => `<span>${chip(x.s)} ${WORD[x.e] || ""}</span>`).join("") : "";
@@ -1409,6 +1441,11 @@ export function mount(o) {
   }
   const onVis = () => { showTitle(); if (!document.hidden && gid) { poll(); if (liveApi && !sock) connect(); } else if (!document.hidden && where === "online") checkLast(); };   // phones drop sockets in the background
   document.addEventListener("visibilitychange", onVis);
+  // a tap anywhere outside an open row menu closes it (composedPath: the panel may sit in a shadow root)
+  const outside = (e) => { if (kMenu && !e.composedPath().some((n) => n.classList && (n.classList.contains("f4-kmenu") || n.classList.contains("f4-km")))) { kMenu = null; draw(); } };
+  const onEsc = (e) => { if (e.key === "Escape" && kMenu) { kMenu = null; draw(); } };
+  document.addEventListener("click", outside);
+  document.addEventListener("keydown", onEsc);
   // resync: forget what we think we know and load the whole table again (a full answer, never "same")
   function resync() { ver = 0; pv = ""; poll(); }
   async function send(a, body) {
@@ -1464,11 +1501,10 @@ export function mount(o) {
   // ── buttons ──
   panel.addEventListener("click", async (e) => {
     if (e.target.closest(".f4-i")) { toggleRules(); return; }
-    if (e.target.closest(".f4-lw")) { if (!e.target.closest(".f4-lw").disabled) { lvlOpen = !lvlOpen; draw(); } return; }
     const lv = e.target.closest("[data-level]");
-    if (lv) { lvlOpen = false; if (host && !started && lv.dataset.level !== level) send("level", { level: lv.dataset.level }); draw(); return; }
+    if (lv) { if (host && !started && lv.dataset.level !== level) send("level", { level: lv.dataset.level }); draw(); return; }
     const bt = e.target.closest("[data-bot]");
-    if (bt) { send("bot", { seat: bt.dataset.bot, on: bt.dataset.on !== "0" }); return; }
+    if (bt) { kMenu = null; send("bot", { seat: bt.dataset.bot, on: bt.dataset.on !== "0" }); return; }
     if (e.target.closest(".f4-cw")) { if (!e.target.closest(".f4-cw").disabled) { clkOpen = !clkOpen; draw(); } return; }
     const w = e.target.closest(".f4-wopt:not(.f4-cw)");
     if (w) { const k = w.dataset.w; openW = (k === where && openW === k) ? null : k; setWhere(k); return; }
@@ -1496,17 +1532,15 @@ export function mount(o) {
       draw(); return;
     }
     const seat = e.target.closest("[data-seat]");
-    if (seat) { send("claim", { seat: seat.dataset.seat }); return; }
+    if (seat) { kMenu = null; send("claim", { seat: seat.dataset.seat }); return; }
     const sw2 = e.target.closest("[data-swap]");
-    if (sw2) {
-      const k = sw2.dataset.swap; kMenu = null;
-      if (!swapPick || swapPick === k) { swapPick = swapPick === k ? null : k; draw(); return; }
-      const a2 = swapPick; swapPick = null; send("swap", { a: a2, b: k }); return;
-    }
+    if (sw2) { swapPick = sw2.dataset.swap; draw(); return; }
+    const sw3 = e.target.closest("[data-with]");
+    if (sw3) { const a2 = swapPick; swapPick = kMenu = null; if (a2) send("swap", { a: a2, b: sw3.dataset.with }); return; }
     const bo = e.target.closest("[data-boot]");
     if (bo) { kMenu = null; send("boot", { seat: bo.dataset.boot }); return; }
     const km = e.target.closest("[data-kmenu]");
-    if (km) { kMenu = kMenu === km.dataset.kmenu ? null : km.dataset.kmenu; draw(); return; }
+    if (km) { swapPick = null; kMenu = kMenu === km.dataset.kmenu ? null : km.dataset.kmenu; draw(); return; }
     const kk = e.target.closest("[data-kick]");
     if (kk) { kMenu = null; send("kick", { seat: kk.dataset.kick }); return; }
     if (e.target.closest("[data-draw]")) { kMenu = null; send("draw", {}); return; }
@@ -1596,6 +1630,7 @@ export function mount(o) {
     destroy() {
       alive = false; clearTimeout(pollT); closeSock(); clearTimeout(clkT); clearTimeout(cmpT); clearTimeout(flipT); clearTimeout(errT); clearTimeout(tickT); clearTimeout(kickT);
       document.removeEventListener("visibilitychange", onVis);
+      document.removeEventListener("click", outside); document.removeEventListener("keydown", onEsc);
       themeObs.disconnect(); fitObs.disconnect(); window.removeEventListener("resize", fit); zoomEl.remove(); o.boardCol.parentElement.style.gridTemplateColumns = o.boardCol.parentElement.style.marginRight = o.panel.style.justifySelf = o.panel.style.width = o.boardCol.parentElement.style.columnGap = ""; restoreTitle();
       box.remove(); panel.remove(); mv.remove(); style.remove();
     },

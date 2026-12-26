@@ -22,13 +22,14 @@ for (const ffa of [false, true]) for (const level of ["rookie", "veteran", "ace"
     now += 4000; touch(g, host, now);
     const vw = view(g, host);
     if (vw.over) break;
-    if (vw.seats[vw.turn].bot) { now += BOGEY_MS; touch(g, host, now); botMoves++; continue; }
+    if (vw.seats[vw.turn].bot) { now += 20000; touch(g, host, now); botMoves++; continue; }
     const st = R.initial(ffa, g.first); let s = st; for (const m of g.moves) s = m.resign ? R.resign(s, m.resign) : R.move(s, R.legal(s, ...m.from).find((x) => x.to + "" === m.to + ""));
     const all = R.allLegal(s, s.turn), m = all[i % all.length];
     ok(g, "move", { from: m.from, to: m.to });
   }
   assert(botMoves > 6 || view(g, host).over, "Bogeys move");
-  if (!view(g, host).over) assert(view(g, host).clock.left[open[0]] > 0);
+  // Bogeys have no clock; the person's still runs
+  if (!view(g, host).over) { const vc = view(g, host).clock; for (const s of open) assert.strictEqual(vc.left[s], null); assert(vc.left[R.SEATS.find((x) => !open.includes(x))] > 0); }
 }
 
 // no person around: the Bogeys wait
@@ -55,7 +56,8 @@ for (const ffa of [false, true]) for (const level of ["rookie", "veteran", "ace"
   ok(g, "leave", {}, friend);
   ok(g, "bot", { seat: open[0] });
   assert(g.seats[open[0]].bot);
-  assert.strictEqual(view(g, host).seats[open[0]].bot, true);
+  assert(view(g, host).seats[open[0]].bot >= 1);
+  assert.deepStrictEqual(R.SEATS.filter((s) => g.seats[s].bot).map((s) => g.seats[s].bot).sort(), [1, 2, 3]);   // Bogey-1, 2, 3
 }
 // the host can remove a player in the lobby, and they can't come back
 {
@@ -67,6 +69,24 @@ for (const ffa of [false, true]) for (const level of ["rookie", "veteran", "ace"
   assert(!g.seats[s]);
   no(g, "claim", { seat: s }, friend);
   assert(view(g, friend).banned);
+}
+// no draw offers against Bogeys
+{
+  const g = makeTable("abcdefgh", host, false, "off", "standard");
+  for (const s of R.SEATS.filter((x) => !g.seats[x])) ok(g, "bot", { seat: s });
+  ok(g, "ready", {}); now += 5000;
+  no(g, "draw", {});
+}
+// free for all, last two: a stalemate is a draw, not a win
+{
+  const st = R.initial(true, "S");
+  for (const row of st.board) row.fill(null);
+  st.out = { N: "mate", E: "mate" };
+  const put = (s, t, r, c) => (st.board[r][c] = { s, t, moved: true });
+  put("W", "k", 3, 0); put("S", "k", 9, 6); put("S", "q", 5, 2);
+  const n = R.move(st, R.legal(st, 5, 2).find((m) => m.to[0] === 4 && m.to[1] === 2));
+  assert.strictEqual(n.over && n.over.result, "stalemate");
+  assert(!n.over.winners);
 }
 Date.now = realNow;
 console.log("Bogey tables ok");
