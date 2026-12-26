@@ -1,0 +1,16 @@
+{
+ "pawn": 1,
+ "knight": 1.001,
+ "bishop": 1.338,
+ "rook": 1.769,
+ "queen": 5.804,
+ "mobility": 0.057,
+ "center": 0.036,
+ "advance": 0.338,
+ "kingShield": 0.036,
+ "kingDanger": -0.256,
+ "hanging": -0.4,
+ "threat": 0.375,
+ "undeveloped": -0.036,
+ "check": -0.68
+}

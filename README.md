@@ -41,6 +41,12 @@ Four-player chess on the classic cross-shaped board (14x14 with the corners cut 
 - **Real life happens.** A player whose page goes quiet shows as Away. The other three can vote to kick (clocks pause during the vote), and after 2 minutes away the host can open the seat so someone else can take it over. Tables close after 4 hours with nobody there, and Rejoin only shows up if your last table is still live.
 - **Game over.** A results card shows the winner and a live Rematch tally that needs all four votes. The host can also send everyone back to the lobby with the same seats and change the rules or clock.
 
+### Bogeys: bot players
+
+Short of four people? In an online lobby the host taps **Add Bogey** on any empty seat (up to three) and picks a level: **Rookie**, **Veteran** (default) or **Ace**. A Bogey can also take over mid-game from someone who left. On desktop, each one shows up on the board as a pink cursor with its callsign, which flies to its piece and carries it over.
+
+Stockfish only knows 8x8 two-player chess, so Bogeys run on their own small engine ([`public/chess/bogey-bot.js`](public/chess/bogey-bot.js)): alpha-beta search a few turns ahead, with a position score whose weights were fitted to thousands of games the bot played against itself ([`tools/bogey-train`](tools/bogey-train/train.mjs)). No neural net and no API costs. Moves are computed on the game server.
+
 ### Local: one screen
 
 Pass-and-play for four people on one device. The board turns (quick fade) to whoever is up, with an optional clock and a Pause button. As in 2 Player, tapping the paused board just resumes.
