@@ -32,9 +32,6 @@ const css = `
   .pad { display: block; width: 13px; height: 16px; position: relative; }
   .pad svg { position: absolute; left: -1.5px; top: 1.5px; width: 16px; height: 13px; transform: rotate(-90deg); overflow: visible; }
   .pad.out polygon { fill: none; stroke: var(--mute); stroke-width: 1.4; }   /* in use: its slot stays as a grey outline (tano 12-26) */
-  .w.fly { z-index: 2147483640; pointer-events: none; }   /* asteroids: the box sits on the dark screen and counts lives */
-  .fly .box { background: transparent; color: var(--pink); border-color: rgba(230,141,249,.4); }
-  .fly .pad.out polygon { stroke: rgba(230,141,249,.55); }
   .menu { position: absolute; right: 0; bottom: calc(100% + 6px); width: 232px; background: var(--bg); border: 1px solid var(--edge); }
   .menu[hidden] { display: none; }
   .it.top { min-height: 60px; }
@@ -92,8 +89,7 @@ export function start() {
     pads.forEach((p, i) => {
       p.classList.toggle("out", fly ? fly[i] || landing[i] > 0 : !!(g && g.out[i]) || landing[i] > 0 || out.some((c) => c.pad === i));
     });
-    wrap.classList.toggle("light", !fly && document.documentElement.getAttribute("data-theme") === "light");
-    wrap.classList.toggle("fly", !!fly);
+    wrap.classList.toggle("light", document.documentElement.getAttribute("data-theme") === "light");
     wrap.classList.toggle("open", open);
     box.setAttribute("aria-expanded", String(open));
     menu.hidden = !open;
@@ -105,9 +101,9 @@ export function start() {
       guide: out.length ? { act: "home", name: "Call them back", on: true, say: "They're out guiding you" } : { act: "guide", name: "Guide me", on: can, say: can ? "See where to start on this page" : free ? "No links in view" : "All flying" },
       add: chess() && { act: "add", name: "Add Bogey", on: add.on, say: add.on ? "Takes the next open seat" : add.note },
       match: { act: "match", name: "Chess vs Bogeys", short: "Chess", on: match.on, say: match.on ? "You and one Bogey against two" : match.note },
-      rocks: { act: "rocks", name: "Asteroids", on: true, say: "Three Bogeys, three lives" },
+      vector: { act: "vector", name: "Vector Intercept", short: "Intercept", on: true, say: "Six sectors to hold" },
     };
-    const order = (chess() ? ["add", "match", "guide", "rocks"] : ["guide", "match", "rocks"]).map((k) => all[k]);
+    const order = (chess() ? ["add", "match", "guide", "vector"] : ["guide", "match", "vector"]).map((k) => all[k]);
     const top = order.find((x) => x.on);
     const rest = order.filter((x) => x !== top && (x.on || x === all.guide));   // off items stay out of the way, except Guide me, which every page has
     const btn = (x, cls, inner) => `<button class="it ${cls}" type="button" role="menuitem" data-act="${x.act}"${x.on ? "" : ` disabled title="${x.say}"`}>${inner}</button>`;
@@ -184,23 +180,33 @@ export function start() {
     try { sessionStorage.setItem(MATCH_KEY, "1"); } catch (e) {}
     if (chess()) window.dispatchEvent(new Event(MATCH_KEY)); else location.href = CHESS_PAGE;
   }
-  // asteroids: fly[i] = Bogey i has left its slot, so the box shows the lives you have left
-  function rocks() {
-    import(new URL("./bogey-asteroids.js" + VERSION, import.meta.url).href).then((m) => {
-      if (out.length) recall();
-      fly = [false, false, false]; draw();
-      m.play({
-        slot: home,
-        used: (i) => { fly[i] = true; draw(); },
-        refill: () => { fly = [false, false, false]; draw(); },
-        onExit: (ship) => {
-          const g = game(); fly = [false, false, false];
-          if (ship && !(g && g.out[ship.pad])) land(ship.pad, ship.x, ship.y, ship.ang); else draw();
-          setTimeout(() => { fly = null; draw(); }, 380);   // once the dark screen has faded
-          box.focus({ preventScroll: true });
-        },
-      });
-    }).catch((e) => { fly = null; draw(); console.warn("[bogeys] asteroids didn't load", e); });
+  // Vector Intercept (the vector/ folder, a page of its own): a Bogey lifts out of its slot and the game opens over the site in a frame,
+  // so its keys and styles never touch the page underneath. It says "vector-ready" once drawn and "vector-exit" when you leave.
+  function intercept() {
+    if (fly) return;
+    if (out.length) recall();
+    const i = Math.max(0, pads.findIndex((p) => !p.classList.contains("out"))), page = document.documentElement, light = page.getAttribute("data-theme") === "light";
+    const over = document.createElement("tano-vector"), frame = document.createElement("iframe"), el = document.createElement("div"), c = { el, x: 0, y: 0 }, scroll = page.style.overflow;
+    over.style.cssText = `position:fixed;inset:0;z-index:2147483600;background:${light ? "#D9D9D9" : "#191919"};opacity:0;pointer-events:none;transition:opacity .4s;`;
+    frame.style.cssText = "display:block;width:100%;height:100%;border:0;"; frame.title = "Vector Intercept";
+    frame.src = new URL(`./vector/index.html?site&theme=${light ? "light" : "dark"}${VERSION.replace("?", "&")}`, import.meta.url).href;
+    over.append(frame); document.body.append(over);
+    el.className = "cur"; el.innerHTML = TRI; sky.appendChild(el); aim(c, ...home(i), PAD_SCALE); nose(c, -90); void el.offsetWidth;
+    fly = [0, 1, 2].map((n) => n === i || pads[n].classList.contains("out")); draw();
+    aim(c, c.x, c.y - 44);
+    let ready = false, up = false, done = false;
+    const show = () => { if (!ready || !up || done) return; over.style.opacity = 1; over.style.pointerEvents = "auto"; page.style.overflow = "hidden"; frame.focus(); };
+    setTimeout(() => { const x = innerWidth / 2, y = innerHeight / 2; toward(c, x, y); aim(c, x, y); }, 420);
+    setTimeout(() => { up = true; show(); }, 900);
+    const late = setTimeout(() => { if (!ready) { console.warn("[bogeys] Vector Intercept didn't load"); close(); } }, 12000);
+    const heard = (e) => { if (e.source !== frame.contentWindow) return; if (e.data === "vector-ready") { ready = true; clearTimeout(late); show(); } if (e.data === "vector-exit") close(); };
+    const esc = (e) => { if (e.key === "Escape") close(); };   // only heard here while the game is not open yet
+    function close() {
+      if (done) return; done = true; clearTimeout(late); window.removeEventListener("message", heard); document.removeEventListener("keydown", esc);
+      over.style.opacity = 0; over.style.pointerEvents = "none"; page.style.overflow = scroll; el.remove(); fly = null;
+      land(i, innerWidth / 2, innerHeight / 2, 90); setTimeout(() => over.remove(), 420); box.focus({ preventScroll: true });
+    }
+    window.addEventListener("message", heard); document.addEventListener("keydown", esc);
   }
 
   const shut = () => { if (open) { open = false; draw(); } };
@@ -208,7 +214,7 @@ export function start() {
   menu.addEventListener("click", (e) => {
     const b = e.target.closest("[data-act]"); if (!b || b.disabled) return;
     const act = b.dataset.act, g = game();
-    if (act === "guide") guide(); else if (act === "home") recall(); else if (act === "add" && g) g.run(); else if (act === "match") match(); else if (act === "rocks") rocks();
+    if (act === "guide") guide(); else if (act === "home") recall(); else if (act === "add" && g) g.run(); else if (act === "match") match(); else if (act === "vector") intercept();
     shut();
   });
   document.addEventListener("pointerdown", (e) => { if (!e.composedPath().includes(host)) shut(); }, true);
