@@ -17,6 +17,8 @@ for (const ffa of [false, true]) for (const level of ["rookie", "veteran", "ace"
   ok(g, "ready", {});
   assert(g.started, "three Bogeys + host ready starts the game");
   assert.strictEqual(view(g, host).level, level);
+  for (const s of open) assert.strictEqual(view(g, host).seats[s].level, level);
+  no(g, "level", { level: "ace" });   // the game is on
   let botMoves = 0;
   for (let i = 0; i < 60; i++) {
     now += 4000; touch(g, host, now);
@@ -30,6 +32,18 @@ for (const ffa of [false, true]) for (const level of ["rookie", "veteran", "ace"
   assert(botMoves > 6 || view(g, host).over, "Bogeys move");
   // Bogeys have no clock; the person's still runs
   if (!view(g, host).over) { const vc = view(g, host).clock; for (const s of open) assert.strictEqual(vc.left[s], null); assert(vc.left[R.SEATS.find((x) => !open.includes(x))] > 0); }
+}
+
+// each Bogey keeps its own level
+{
+  const g = makeTable("abcdefgh", host, "teams", "10+5", "standard");
+  const [a, b, c] = R.SEATS.filter((x) => !g.seats[x]);
+  ok(g, "bot", { seat: a }); ok(g, "bot", { seat: b });
+  ok(g, "level", { seat: a, level: "ace" });
+  ok(g, "level", { seat: b, level: "rookie" });
+  assert.strictEqual(view(g, host).seats[a].level, "ace");
+  assert.strictEqual(view(g, host).seats[b].level, "rookie");
+  no(g, "level", { seat: c, level: "ace" });   // no Bogey there
 }
 
 // no person around: the Bogeys wait
