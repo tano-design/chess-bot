@@ -581,7 +581,7 @@ export function mount(o) {
   // full table and you haven't tapped Ready: "Ready up" blinks beside the cursor anywhere on the page, in place of the square
   // names (tano 12-26). It goes on <body> so it isn't boxed into the board; it stops with the lobby, or when chess isn't on screen
   let nudgeT = null, nudgeOn = false, mouse = null, tag = null, mute = null, mid = null;
-  const showing = () => box.isConnected && box.getClientRects().length > 0;
+  const showing = () => box.isConnected && box.getClientRects().length > 0 && !document.querySelector("tano-vector");   // Vector Intercept covers the page
   const placeTag = () => {
     if (!tag) return;
     const up = !!mouse && showing();
@@ -616,6 +616,7 @@ export function mount(o) {
   const onOut = (e) => { if (!e.relatedTarget) { mouse = null; placeTag(); } };   // the mouse left the window
   document.addEventListener("mousemove", onMove, { passive: true });
   document.addEventListener("mouseout", onOut, { passive: true });
+  window.addEventListener("tano-vector", placeTag);   // it opened or closed
   const svgCache = new Map();
 
   // ── board size: as big as the column allows, but never taller than the window, so the whole board is always in view.
@@ -1002,15 +1003,14 @@ export function mount(o) {
       const at = spot(...(mv && mv.seat === k && mv.from ? mv.to : cu.guard || cu.at || cu.home));   // the others clear its landing spot as it takes off
       const right = at[1] < 6.5, evading = !!(cu.guard && cu.evade);
       if (evading) at[1] += right ? .76 : -.76;   // beside its king on the inner side, nose away from it, so the name runs clear of the king
-      cu.west = evading ? !right : faceLeft(k, spot); cu.el.classList.toggle("west", cu.west && (evading || !cu.guard));
-      cu.face = (evading || !cu.guard) && cu.west ? 180 : 0;   // which way it points while it hovers
-      if (!cu.el.classList.contains("thrust")) turn(cu, cu.face);
       if (!(cu.taxi && !launch)) {
         const wide = cu.guard && !cu.evade ? .85 : 0;   // it circles, so it needs more room
+        const half = (x) => (evading ? !right : !cu.guard && west(x));   // circling a king it flies nose first
         const spots = NUDGE.map(([r, c]) => [at[0] + r, at[1] + c]).filter(([r, c], i) => !i || (r > -.4 && r < 13.4 && c > -.3 && c < 13.3));
-        const free = spots.find((x) => placed.every((q) => clear([...x, 0, cu.west], q, wide + q[2])));
+        const free = spots.find((x) => placed.every((q) => clear([...x, 0, half(x)], q, wide + q[2])));
         if (free) { at[0] = free[0]; at[1] = free[1]; }
-        cu.rest = [at[0], at[1], wide, cu.west]; placed.push(cu.rest);
+        settle(cu, at, wide, half(at)); placed.push(cu.rest);
+        if (!cu.el.classList.contains("thrust")) turn(cu, cu.face);
       } else if (cu.rest) placed.push(cu.rest);
       if (!(mv && mv.seat === k && mv.from) && !cu.ghost && !(cu.taxi && !launch)) {
         if (launch) {   // straight up out of the box, then off to its seat
@@ -1041,7 +1041,7 @@ export function mount(o) {
       const v = document.createElement("div"); v.className = "f4-ghost"; v.innerHTML = pieceSvg(mv.cap.s, mv.cap.t, 0, gone(mv.cap.s));
       put(v, spot(...mv.to)); bgl.insertBefore(v, ghost); cu.victim = v;
     }
-    const was = posOf(cu); cu.guard = null; cu.rest = [...spot(...mv.to), 0, cu.west];
+    const was = posOf(cu); cu.guard = null; settle(cu, spot(...mv.to));
     cell.dataset.fly = "1"; cu.ghost = ghost; cu.cell = cell; cu.at = mv.to; clearTimeout(cu.wT);
     put(cu.el, spot(...mv.from));
     // nose toward where it's headed, jet on; it levels out on arrival. A take is a victory roll, a check locks on to the king
@@ -1124,7 +1124,7 @@ export function mount(o) {
       dropBogey(cu); clearTimeout(cu.wT); cu.taxi = true; say(k, "Scramble", 1700);
       aim(cu, posOf(cu), mid); putAt(cu, mid, 750);
       cu.t = [setTimeout(() => { cu.el.classList.remove("thrust"); turn(cu, cu.face); }, 760),
-        setTimeout(() => { cu.home = openHome(k); const to = flySpot(...cu.home); cu.rest = [to[0], to[1], 0, cu.west]; aim(cu, mid, to); putAt(cu, to, 700); }, 1350 + i * 140),
+        setTimeout(() => { cu.home = openHome(k); const to = flySpot(...cu.home); settle(cu, to); aim(cu, mid, to); putAt(cu, to, 700); }, 1350 + i * 140),
         setTimeout(() => { dropBogey(cu); if (curs[k] === cu && !cu.at) patrol(k, 900 + Math.random() * 1500); }, 2080 + i * 140)];
     });
   }
@@ -1147,15 +1147,19 @@ export function mount(o) {
     cu.ang += ((deg - cu.ang) % 360 + 540) % 360 - 180;
     cu.el.querySelector(".nose").style.transform = cu.ang ? `rotate(${cu.ang}deg)` : "";
   }
-  // Bogeys face into the board from where they sit on your screen: left side and yours face right, right side and far side face left
-  const faceLeft = (k, spot) => { const [r, c] = spot(...{ S: [13, 6.5], N: [0, 6.5], W: [6.5, 0], E: [6.5, 13] }[k]); return c > 10 || r < 3; };
+  // a hovering Bogey points at the board's vertical center line from wherever it is on your screen: left half faces right, right half
+  // faces left with its name flush right. Whose side it plays makes no difference (tano 12-28)
+  const west = (at) => at[1] > 6.5;
+  function settle(cu, at, wide = 0, left = west(at)) {
+    cu.west = left; cu.face = left ? 180 : 0; cu.rest = [at[0], at[1], wide, left]; cu.el.classList.toggle("west", left);
+  }
   // before its first move a Bogey patrols its own side: a random start, then it keeps drifting to new spots at its own pace (tano 12-26)
   let flySpot = null;
   // two cursors are clear of each other when neither the triangles nor the names touch (in board squares; a name is about two wide)
   // entry 3 = faces left, so its name runs to the left
   const clear = (a, b, more) => Math.abs(a[0] - b[0]) >= .85 + (more || 0) || Math.abs(a[1] + (a[3] ? -.8 : .8) - b[1] - (b[3] ? -.8 : .8)) >= 2.1 + (more || 0);
   const NUDGE = [[0, 0], [.9, 0], [-.9, 0], [0, 2.1], [0, -2.1], [1.75, 0], [-1.75, 0], [.9, 2.1], [-.9, -2.1], [2.6, 0], [-2.6, 0], [.9, -2.1], [-.9, 2.1], [0, 3.7], [0, -3.7]];
-  const openHome = (k) => { let h; for (let i = 0; i < 20; i++) { h = roam(k); const x = flySpot(...h); if (Object.keys(curs).every((j) => j === k || !curs[j].rest || clear([...x, 0, curs[k].west], curs[j].rest, curs[j].rest[2]))) break; } return h; };
+  const openHome = (k) => { let h; for (let i = 0; i < 20; i++) { h = roam(k); const x = flySpot(...h); if (Object.keys(curs).every((j) => j === k || !curs[j].rest || clear([...x, 0, west(x)], curs[j].rest, curs[j].rest[2]))) break; } return h; };
   const roam = (k) => { const along = 3 + Math.random() * 7, deep = -.2 + Math.random() * 2.4; return { S: [13 - deep, along], N: [deep, along], W: [along, deep], E: [along, 13 - deep] }[k]; };
   function patrol(k, wait) {
     const cu = curs[k]; clearTimeout(cu.wT);
@@ -1164,7 +1168,7 @@ export function mount(o) {
       if (!alive || curs[k] !== cu || cu.at || st.over) return;   // it has a piece to follow now
       if (!cu.ghost && !cu.taxi && !cu.guard && !document.hidden) {
         const from = flySpot(...cu.home); cu.home = openHome(k);
-        const to = flySpot(...cu.home), far = Math.hypot(to[0] - from[0], to[1] - from[1]), ms = Math.round(500 + far * 170); cu.rest = [to[0], to[1], 0, cu.west];
+        const to = flySpot(...cu.home), far = Math.hypot(to[0] - from[0], to[1] - from[1]), ms = Math.round(500 + far * 170); settle(cu, to);
         cu.el.style.transitionDuration = `${ms}ms, ${ms}ms, .3s`;
         aim(cu, from, to); cu.el.style.left = (to[1] + .5) / .14 + "%"; cu.el.style.top = (to[0] + .5) / .14 + "%";
         cu.t.push(setTimeout(() => dropBogey(cu), ms));
@@ -2058,7 +2062,7 @@ export function mount(o) {
     destroy() {
       alive = false; clearTimeout(pollT); closeSock(); clearTimeout(clkT); clearTimeout(cmpT); clearTimeout(flipT); clearTimeout(errT); clearTimeout(tickT); clearTimeout(kickT);
       document.removeEventListener("visibilitychange", onVis);
-      document.removeEventListener("click", outside); document.removeEventListener("keydown", onEsc); document.removeEventListener("mousemove", onMove); document.removeEventListener("mouseout", onOut); nudge(false);
+      document.removeEventListener("click", outside); document.removeEventListener("keydown", onEsc); document.removeEventListener("mousemove", onMove); document.removeEventListener("mouseout", onOut); window.removeEventListener("tano-vector", placeTag); nudge(false);
       themeObs.disconnect(); fitObs.disconnect(); window.removeEventListener("resize", fit); zoomEl.remove(); tellBox(null); o.boardCol.parentElement.style.gridTemplateColumns = o.boardCol.parentElement.style.marginRight = o.panel.style.justifySelf = o.panel.style.width = o.boardCol.parentElement.style.columnGap = ""; restoreTitle();
       box.remove(); panel.remove(); mv.remove(); style.remove();
     },
