@@ -190,7 +190,7 @@ export function start() {
     over.style.cssText = `position:fixed;inset:0;z-index:2147483600;background:${light ? "#D9D9D9" : "#191919"};opacity:0;pointer-events:none;transition:opacity .4s;`;
     frame.style.cssText = "display:block;width:100%;height:100%;border:0;"; frame.title = "Vector Intercept";
     frame.src = new URL(`./vector/index.html?site&theme=${light ? "light" : "dark"}${VERSION.replace("?", "&")}`, import.meta.url).href;
-    over.append(frame); document.body.append(over);
+    over.append(frame); document.body.append(over); window.dispatchEvent(new Event("tano-vector"));   // chess hides its "Ready up" label
     el.className = "cur"; el.innerHTML = TRI; sky.appendChild(el); aim(c, ...home(i), PAD_SCALE); nose(c, -90); void el.offsetWidth;
     fly = [0, 1, 2].map((n) => n === i || pads[n].classList.contains("out")); draw();
     aim(c, c.x, c.y - 44);
@@ -204,7 +204,7 @@ export function start() {
     function close() {
       if (done) return; done = true; clearTimeout(late); window.removeEventListener("message", heard); document.removeEventListener("keydown", esc);
       over.style.opacity = 0; over.style.pointerEvents = "none"; page.style.overflow = scroll; el.remove(); fly = null;
-      land(i, innerWidth / 2, innerHeight / 2, 90); setTimeout(() => over.remove(), 420); box.focus({ preventScroll: true });
+      land(i, innerWidth / 2, innerHeight / 2, 90); setTimeout(() => { over.remove(); window.dispatchEvent(new Event("tano-vector")); }, 420); box.focus({ preventScroll: true });
     }
     window.addEventListener("message", heard); document.addEventListener("keydown", esc);
   }
