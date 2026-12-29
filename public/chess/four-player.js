@@ -371,6 +371,11 @@ const css = (o) => `
   .f4-kc .btns button:disabled { cursor: default; opacity: .3; }
   .f4-kc .btns button.on { opacity: 1; }
   .f4-kc .btns .wide { grid-column: 1 / -1; }
+  .f4-kc .btns .fill { background: ${o.btnBg}; color: ${o.btnFg}; box-shadow: none; }
+  .f4-kc .x { all: unset; position: relative; margin-left: auto; width: 10px; height: 10px; color: var(--mute); cursor: var(--tano-cursor, pointer); }
+  .f4-kc .x::before { content: ""; position: absolute; inset: -11px; }
+  .f4-kc .x svg { display: block; width: 100%; height: 100%; }
+  .f4-kc .x:hover, .f4-kc .x:focus-visible { color: var(--strong); }
   .f4-kc .btns.three { grid-template-columns: repeat(3, 1fr); }
   .f4-kc .btns.three button[aria-pressed="true"] { background: var(--field); }
   .f4-kc .name .sq + .sq { margin-left: -.2rem; }
@@ -1752,7 +1757,7 @@ export function mount(o) {
     }
     kickT = setTimeout(() => { if (kick) { kick = null; poll(); } drawKick(); draw(); }, Math.max(50, (kick ? kickEnd : kickResEnd) - Date.now() + 60));
   }
-  // game over card (tano): who won, live rematch tally, Rematch / Close, and Back to lobby for the host. Same look as the kick card
+  // game over card (tano): who won, live rematch tally, Rematch (grey) beside Back to lobby (host only, no fill), x in the corner closes it. Same look as the kick card
   function drawOver(now) {
     clearTimeout(goT);
     const okey = gid + ":" + st.history.length + ":" + first;
@@ -1775,11 +1780,11 @@ export function mount(o) {
     }
     const tally = `<span class="tally four" role="img" aria-label="${n} of ${tot} want a rematch">${[0, 1, 2, 3].map((i) => `<i class="${i < n ? "on" : i < tot ? "" : "gone"}"></i>`).join("")}</span>`;
     const ok = tot === 4;
-    kcEl.innerHTML = `<div class="row lab"><span class="t">Game over</span></div>`
+    kcEl.innerHTML = `<div class="row lab"><span class="t">Game over</span><button type="button" class="x" data-go="close" aria-label="Close"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 1l8 8M9 1L1 9" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></button></div>`
       + `<div class="row name${side ? " win" : ""}">${sqs}<span class="t">${name}</span></div>`
       + `<div class="row sub"><span class="t">Rematch ${n}/${tot}${ok ? "" : " · seat open"}</span>${tally}</div>`
-      + `<div class="row btns"><button type="button" data-go="rematch" ${ok ? "" : "disabled"}><span class="t">${mine ? "Cancel" : "Rematch"}</span></button><button type="button" data-go="close"><span class="t">Close</span></button>`
-      + (host ? `<button type="button" class="wide" data-go="lobby"><span class="t">Back to lobby</span></button>` : "") + `</div>`;
+      + `<div class="row btns"><button type="button" class="fill${host ? "" : " wide"}" data-go="rematch" ${ok ? "" : "disabled"}><span class="t">${mine ? "Cancel" : "Rematch"}</span></button>`
+      + (host ? `<button type="button" data-go="lobby"><span class="t">Back to lobby</span></button>` : "") + `</div>`;
   }
   // 3, 2, 1: redraw the status every quarter second until the game starts
   function countdown() {
