@@ -1757,7 +1757,7 @@ export function mount(o) {
     }
     kickT = setTimeout(() => { if (kick) { kick = null; poll(); } drawKick(); draw(); }, Math.max(50, (kick ? kickEnd : kickResEnd) - Date.now() + 60));
   }
-  // game over card (tano): who won, live rematch tally, Rematch (grey) beside Back to lobby (host only, no fill), x in the corner closes it. Same look as the kick card
+  // game over card (tano): who won, live rematch tally, Rematch (grey) beside Back to lobby (host) or View board (everyone else, same as the x), no fill. Same look as the kick card
   function drawOver(now) {
     clearTimeout(goT);
     const okey = gid + ":" + st.history.length + ":" + first;
@@ -1783,8 +1783,8 @@ export function mount(o) {
     kcEl.innerHTML = `<div class="row lab"><span class="t">Game over</span><button type="button" class="x" data-go="close" aria-label="Close"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 1l8 8M9 1L1 9" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></button></div>`
       + `<div class="row name${side ? " win" : ""}">${sqs}<span class="t">${name}</span></div>`
       + `<div class="row sub"><span class="t">Rematch ${n}/${tot}${ok ? "" : " · seat open"}</span>${tally}</div>`
-      + `<div class="row btns"><button type="button" class="fill${host ? "" : " wide"}" data-go="rematch" ${ok ? "" : "disabled"}><span class="t">${mine ? "Cancel" : "Rematch"}</span></button>`
-      + (host ? `<button type="button" data-go="lobby"><span class="t">Back to lobby</span></button>` : "") + `</div>`;
+      + `<div class="row btns"><button type="button" class="fill" data-go="rematch" ${ok ? "" : "disabled"}><span class="t">${mine ? "Cancel" : "Rematch"}</span></button>`
+      + `<button type="button" data-go="${host ? "lobby" : "close"}"><span class="t">${host ? "Back to lobby" : "View board"}</span></button>` + `</div>`;
   }
   // 3, 2, 1: redraw the status every quarter second until the game starts
   function countdown() {
