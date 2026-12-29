@@ -317,7 +317,10 @@ const css = (o) => `
   .f4-rv2 button { all: unset; box-sizing: border-box; width: 2.8rem; display: grid; place-items: center; cursor: var(--tano-cursor, pointer); color: var(--fg); }
   .f4-rv2 button:first-child { border-right: 1px solid var(--btn-line); } .f4-rv2 button:last-child { border-left: 1px solid var(--btn-line); }
   .f4-rv2 button svg { width: 11px; height: 11px; }
-  .f4-rv2 .n b { font-weight: 500; margin-left: .9em; color: var(--strong); }
+  .f4-rv2 .n i { width: 6px; height: 6px; border-radius: 50%; margin-left: .8em; background: var(--pink); animation: f4-live 1.8s ease-in-out infinite; }   /* looking back: the game is still on, tap to return (tano 12-28) */
+  .light .f4-rv2 .n i { background: var(--pink-dark); }
+  @keyframes f4-live { 50% { opacity: .15; } }
+  @media (prefers-reduced-motion: reduce) { .f4-rv2 .n i { animation: none; } }
   .f4-rv2 button.n { display: flex; justify-content: center; align-items: center; width: auto; border: 0; }
   .f4-rv2 button.n:disabled { opacity: 1; }
   .f4-past .f4-cur { opacity: 0 !important; }   /* the Bogeys are in the present, not in the move being looked at */
@@ -1352,7 +1355,7 @@ export function mount(o) {
     const up = canReview(), n = st.history.length, at = rv === null ? n : rv;
     rvEl.hidden = !up; if (!up) return;
     const nb = rvEl.querySelector(".n"), past = rv !== null;
-    nb.innerHTML = past ? `Move ${at} / ${n}${st.over ? "" : "<b>Live</b>"}` : st.over ? `Move ${n} / ${n}` : `Move ${n}`;
+    nb.innerHTML = past ? `Move ${at} / ${n}${st.over ? "" : "<i></i>"}` : st.over ? `Move ${n} / ${n}` : `Move ${n}`;
     nb.disabled = !past; nb.title = past ? (st.over ? "Last move" : "Back to the game") : "";
     rvEl.querySelector('[data-step="-1"]').disabled = at === 0; rvEl.querySelector('[data-step="1"]').disabled = at === n;
   }
