@@ -317,7 +317,9 @@ const css = (o) => `
   .f4-rv2 button { all: unset; box-sizing: border-box; width: 2.8rem; display: grid; place-items: center; cursor: var(--tano-cursor, pointer); color: var(--fg); }
   .f4-rv2 button:first-child { border-right: 1px solid var(--btn-line); } .f4-rv2 button:last-child { border-left: 1px solid var(--btn-line); }
   .f4-rv2 button svg { width: 11px; height: 11px; }
-  .f4-rv2 .n i { width: 6px; height: 6px; border-radius: 50%; margin-left: .8em; background: var(--pink); animation: f4-live 1.8s ease-in-out infinite; }   /* looking back: the game is still on, tap to return (tano 12-28) */
+  /* the dot and the swatches stand on the numbers' baseline, raised to the middle of the digits (--numcap: digit height in em, measured) */
+  .f4-rv2 .ln { display: inline-flex; align-items: baseline; }
+  .f4-rv2 .n i { position: relative; bottom: calc((var(--numcap, .7) * 1em - 6px) / 2); width: 6px; height: 6px; border-radius: 50%; margin-left: .8em; background: var(--pink); animation: f4-live 1.8s ease-in-out infinite; }   /* looking back: the game is still on, tap to return (tano 12-28) */
   .light .f4-rv2 .n i { background: var(--pink-dark); }
   @keyframes f4-live { 50% { opacity: .15; } }
   @media (prefers-reduced-motion: reduce) { .f4-rv2 .n i { animation: none; } }
@@ -334,8 +336,8 @@ const css = (o) => `
   .f4-panel .row-btns .btn[hidden] { display: none; }
   .f4-panel .f4-caps { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.4rem; }
   .f4-panel .f4-caps[hidden] { display: none; }
-  .f4-caps .pts { display: inline-flex; align-items: center; gap: .5rem; font: 400 ${o.small}/1 ${o.num || o.mono}; color: var(--fg); font-variant-numeric: tabular-nums; }
-  .f4-caps .sws { display: inline-flex; gap: 3px; }
+  .f4-caps .pts { display: inline-flex; align-items: baseline; gap: .5rem; font: 400 ${o.small}/1 ${o.num || o.mono}; color: var(--fg); font-variant-numeric: tabular-nums; }
+  .f4-caps .sws { display: inline-flex; gap: 3px; position: relative; bottom: calc((var(--numcap, .7) * 1em - .72em) / 2); }
   .f4-caps .f4-chip { margin: 0; vertical-align: 0; }
   .f4-mv .moves { grid-template-columns: 2em repeat(4, minmax(0, 6.2em)); max-width: 30rem; }
   .f4-mv .moves span { overflow: hidden; white-space: nowrap; }
@@ -1355,7 +1357,7 @@ export function mount(o) {
     const up = canReview(), n = st.history.length, at = rv === null ? n : rv;
     rvEl.hidden = !up; if (!up) return;
     const nb = rvEl.querySelector(".n"), past = rv !== null;
-    nb.innerHTML = past ? `Move ${at} / ${n}${st.over ? "" : "<i></i>"}` : st.over ? `Move ${n} / ${n}` : `Move ${n}`;
+    nb.innerHTML = past ? `<span class="ln">Move ${at} / ${n}${st.over ? "" : "<i></i>"}</span>` : st.over ? `Move ${n} / ${n}` : `Move ${n}`;
     nb.disabled = !past; nb.title = past ? (st.over ? "Last move" : "Back to the game") : "";
     rvEl.querySelector('[data-step="-1"]').disabled = at === 0; rvEl.querySelector('[data-step="1"]').disabled = at === n;
   }
@@ -1364,7 +1366,9 @@ export function mount(o) {
     const top = parseFloat(d.style.getPropertyValue("--bt")) + 1;
     d.style.setProperty("--st", [...os].slice(1, -1).map((b) => `linear-gradient(var(--btn-line), var(--btn-line)) 0 ${Math.round(b.offsetTop + b.offsetHeight / 2 - top)}px / 100% 1px no-repeat`).join(",") || "none");
   }
-  if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", () => centreCaps(panel.querySelectorAll(".f4-copt")));
+  const numCap = () => { capCv.font = `100px ${o.num || o.mono}`; panel.style.setProperty("--numcap", (capCv.measureText("0").actualBoundingBoxAscent / 100).toFixed(3)); };
+  numCap();
+  if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", () => { numCap(); centreCaps(panel.querySelectorAll(".f4-copt")); });
   function draw() {
     if (rv !== null && (!canReview() || rv >= st.history.length)) rv = null;
     drawBoard();
