@@ -91,6 +91,18 @@ for (const ffa of [false, true]) for (const level of ["rookie", "veteran", "ace"
   ok(g, "ready", {}); now += 5000;
   no(g, "draw", {});
 }
+// everyone who's a person is out: the Bogeys play on, or someone at the table ends it
+for (const ffa of [false, true]) {
+  const g = makeTable("abcdefgh", host, ffa, "off", "standard");
+  const open = R.SEATS.filter((x) => !g.seats[x]);
+  ok(g, "claim", { seat: open[0] }, friend);
+  for (const s of open.slice(1)) ok(g, "bot", { seat: s });
+  ok(g, "ready", {}); ok(g, "ready", {}, friend); now += 5000;
+  no(g, "end", {}); ok(g, "resign", {}); no(g, "end", {});   // the friend still plays
+  const over = view(g, host).over;
+  if (!over) { ok(g, "resign", {}, friend); if (!view(g, host).over) { ok(g, "end", {}); assert.strictEqual(view(g, host).over.why, "ended"); assert(!view(g, host).over.winner); } }
+  no(g, "end", {});
+}
 // free for all, last two: a stalemate is a draw, not a win
 {
   const st = R.initial(true, "S");
