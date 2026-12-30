@@ -83,7 +83,7 @@ const PIXEL_PIECES_ON_PHONES = false; // false = phones use tano's handmade piec
 const TACTICAL_ON_PHONES = true;     // tactical board on phones too (halftone, grid, reticles, eval bar). set false to revert phones to the plain board
 const HATCH_TILE = 6 * Math.SQRT2;    // one hatch period, keeps the drift seamless
 // shown when a visitor beats the bot: a button that emails Chris
-const WIN_EMAIL = "cdegaetadesign@gmail.com";
+const WIN_EMAIL = "hi@tanodsgn.com";
 const WIN_LINE = "You beat Chris. Go ahead, tell him. He hates that.";
 // ── trash talk ── one line is picked at random from a group when that moment happens. {piece} = the piece's name.
 const QUIPS = {
